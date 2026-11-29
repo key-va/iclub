@@ -217,7 +217,7 @@ test('match defender permissions, competitor names and messages survive the look
     assert.match(challenger, /aria-label="More Options"[\s\S]*aria-label="forfeit"/);
     assert.equal(hasAction(html, 'withdraw'), false);
 });
-test('team rosters sort by name and selected round lineups sort by rank', async () => {
+test('team rosters sort by name and upcoming rounds sort by rank regardless of selection', async () => {
     const rows = fixture();
     rows.find(row => row.pk === 'team_test' && row.rk === 'user_alice').rank = 2;
     const bob = rows.find(row => row.pk === 'team_test' && row.rk === 'user_bob');
@@ -253,6 +253,15 @@ test('team rosters sort by name and selected round lineups sort by rank', async 
         row.role = row.rk === 'user_admin' ? 'pending' : 'available';
     const available = await output('round', 'user_admin', undefined, rows);
     assert.match(available, /Bob<\/a><p>available • played 0 • rank 1[\s\S]*Alice<\/a><p>available • played 1 • rank 2[\s\S]*Administrator<\/a><p>pending • played 0 • unranked/);
+
+    rows.find(row => row.pk === 'round_test' && row.rk === 'user_alice').role = 'selected';
+    const mixed = await output('round', 'user_admin', undefined, rows);
+    assert.match(mixed, /Bob<\/a><p>available • played 0 • rank 1[\s\S]*Alice<\/a><p>playing • played 1 • rank 2/);
+
+    delete bob.rank;
+    delete rows.find(row => row.pk === 'team_test' && row.rk === 'user_alice').rank;
+    const unranked = await output('round', 'user_admin', undefined, rows);
+    assert.match(unranked, /Administrator<\/a><p>pending[\s\S]*Alice<\/a><p>playing[\s\S]*Bob<\/a><p>available/);
 });
 
 test('user home resolves team details and outstanding round role/date separately', async () => {

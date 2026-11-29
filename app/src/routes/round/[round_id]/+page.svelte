@@ -51,17 +51,14 @@
 		}
 		return counts;
 	});
-	const showRanks = $derived(!!round && !round.result &&
-		!['complete', 'eliminated'].includes(String(round.state)) &&
+	const upcoming = $derived(!!round && !round.result &&
+		!['complete', 'eliminated'].includes(String(round.state)));
+	const showRanks = $derived(upcoming &&
 		players.some((player) => teamRankOrder(teamMembers.get(player.rk)) < Infinity));
-	const displayPlayers = $derived.by(() => {
-		if (!showRanks) return players;
-		return [...players].sort((first, second) => {
-			const selectionOrder = Number(second.role === 'selected') - Number(first.role === 'selected');
-			if (selectionOrder) return selectionOrder;
-			return teamRankOrder(teamMembers.get(first.rk)) - teamRankOrder(teamMembers.get(second.rk));
-		});
-	});
+	const displayPlayers = $derived(upcoming ? [...players].sort((first, second) =>
+		teamRankOrder(teamMembers.get(first.rk)) - teamRankOrder(teamMembers.get(second.rk)) ||
+		nameOf(first.rk).localeCompare(nameOf(second.rk))
+	) : players);
 </script>
 
 <div class="page">
