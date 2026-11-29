@@ -18,6 +18,7 @@
 		isTeamAdmin,
 		jsonArray,
 		roundView,
+		teamRankOrder,
 		teamView
 	} from '#lib/components/rounds/roundRules.ts';
 
@@ -56,7 +57,8 @@
 			)
 			.sort((a, b) => a.date.localeCompare(b.date))
 	);
-	const members = $derived(users.filter((u) => isTeamMember(u)));
+	const members = $derived(users.filter((u) => isTeamMember(u) && u.state !== 'pending' && u.state !== 'rejecting')
+		.sort((a, b) => teamRankOrder(a) - teamRankOrder(b)));
 	const pending = $derived(users.filter((u) => u.state === 'pending'));
 	const standings = $derived(jsonArray(teamView(team).standings));
 	const nextRound = $derived(futureRounds.find((round) =>

@@ -29,15 +29,7 @@
 	);
 	const counts = $derived(roundAvailability(round.rk));
 	const colour = $derived(roundAvailabilityColour(counts, team.min_to_field));
-	const description = $derived(
-		featured
-			? [
-				typeof round.is_home === 'boolean' ? (round.is_home ? 'home' : 'away') : '',
-				`${counts.playing} playing`,
-				`${counts.available} available`
-			].filter(Boolean).join(' • ')
-			: futureRoundDescription(round, role)
-	);
+	const description = $derived(futureRoundDescription(round, role));
 	const editable = $derived(
 		member && !['complete', 'eliminated'].includes(String(round.state))
 	);

@@ -105,3 +105,22 @@ export async function migrateTeamRelations(
         });
     }
 }
+
+export function rankedTeamMembers(relations: Record<string, any>[]) {
+    return relations.filter((row) =>
+        row.rowKey.startsWith("user_") &&
+        row.state !== "left" && row.state !== "pending" && row.state !== "rejecting" &&
+        isTeamMember(row) && Number(row.rank) > 0
+    ).sort((a, b) => Number(a.rank) - Number(b.rank));
+}
+
+export async function saveTeamRank(teamId: string, row: Record<string, any>, rank: number) {
+    const { partitionKey, rowKey, timestamp, etag, ...attributes } = row;
+    await doUpsertRelation(teamId, rowKey, { ...attributes, rank });
+}
+
+export async function saveTeamRankOrder(teamId: string, ranked: Record<string, any>[]) {
+    // Repair either mirror on retry, including writes that already updated the team's row.
+    for (const [index, row] of ranked.entries())
+        await saveTeamRank(teamId, row, index + 1);
+}

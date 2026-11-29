@@ -118,8 +118,9 @@ test('team member roles and derived round details survive raw relation lookups',
     items.find((row) => row.pk === 'round' && row.rk === 'round_test').ext_number = 1;
     const html = await output('team', 'user_admin', undefined, items);
     assert.match(html, /Team A/);
-    assert.match(html, /data-colour="red" data-white="true"[^>]*><a href="\/round\/round_test">Round 1<\/a><p>away • 1 playing • 1 available/);
-    assert.match(html, /aria-label="refresh data"[\s\S]*1 available[\s\S]*aria-label="Leaderboard"[\s\S]*aria-label="Future Rounds"[\s\S]*Round 2[\s\S]*aria-label="Team Members"[\s\S]*aria-label="Past Rounds"/);
+    assert.doesNotMatch(html, /Division One • rank 2/);
+    assert.match(html, /data-colour="red" data-white="true"[^>]*><a href="\/round\/round_test">Round 1<\/a><p>no status • away • 2026-11-20/);
+    assert.match(html, /aria-label="refresh data"[\s\S]*no status • away • 2026-11-20[\s\S]*aria-label="Leaderboard"[\s\S]*aria-label="Future Rounds"[\s\S]*Round 2[\s\S]*aria-label="Team Members"[\s\S]*aria-label="Past Rounds"/);
     assert.match(html, /Round 1/);
     assert.match(html, /2026-11-27/);
     assert.equal((html.match(/href="\/round\/round_test"/g) ?? []).length, 1);
@@ -197,10 +198,43 @@ test('match defender permissions, competitor names and messages survive the look
     assert.match(challenger, /aria-label="More Options"[\s\S]*aria-label="forfeit"/);
     assert.equal(hasAction(html, 'withdraw'), false);
 });
+test('team ranks order the roster and selected lineup while round dots still show availability', async () => {
+    const rows = fixture();
+    rows.find(row => row.pk === 'team_test' && row.rk === 'user_alice').rank = 2;
+    const bob = rows.find(row => row.pk === 'team_test' && row.rk === 'user_bob');
+    Object.assign(bob, { state: '', is_member: true, rank: 1 });
+    rows.find(row => row.pk === 'round_test' && row.rk === 'user_bob').role = 'selected';
+    rows.push(
+        { pk: 'round_test', rk: 'user_admin', role: 'selected' },
+        { pk: 'round', rk: 'round_past', state: 'complete' },
+        { pk: 'team_test', rk: 'round_past', result: 'winner' },
+        { pk: 'round_past', rk: 'user_alice', role: 'selected' },
+        { pk: 'round_past', rk: 'user_bob', role: 'available' },
+        { pk: 'round', rk: 'round_other_team', state: 'complete' },
+        { pk: 'round_other_team', rk: 'user_alice', role: 'selected' },
+    );
+
+    const team = await output('team', 'user_admin', undefined, rows);
+    assert.match(team, /Team Members[\s\S]*data-colour="orange"[^>]*><a [^>]*>Bob<\/a><p>rank 1 • member[\s\S]*Alice<\/a><p>rank 2 • member[\s\S]*Administrator<\/a><p>unranked/);
+    assert.equal(hasAction(team, 'Unrank Bob'), true);
+    assert.equal(hasAction(team, 'Rank Administrator'), true);
+    const visitor = await output('team', 'user_visitor', undefined, rows);
+    assert.equal(hasAction(visitor, 'Unrank Bob'), false);
+
+    const upcoming = await output('round', 'user_admin', undefined, rows);
+    assert.match(upcoming, /data-colour="green"[^>]*><a [^>]*>Bob<\/a><p>playing • played 0 • rank 1[\s\S]*Alice<\/a><p>playing • played 1 • rank 2[\s\S]*Administrator<\/a><p>playing • played 0 • unranked/);
+    rows.find(row => row.pk === 'round' && row.rk === 'round_test').state = 'complete';
+    const finished = await output('round', 'user_admin', undefined, rows);
+    assert.match(finished, /Alice<\/a><p>playing[\s\S]*Bob<\/a><p>playing/);
+    assert.doesNotMatch(finished, /played \d+ • (?:rank|unranked)/);
+});
+
 test('user home resolves team details and outstanding round role/date separately', async () => {
-    const html = await output('user', 'user_alice');
-    assert.match(html, /Team A/);
-    assert.match(html, /Division One • rank 2/);
+    const rankedRows = fixture();
+    rankedRows.find(row => row.pk === 'user_alice' && row.rk === 'team_test').rank = 3;
+    const html = (await output('user', 'user_alice', undefined, rankedRows)).replaceAll(/<!--.*?-->/g, '');
+    assert.match(html, /Team A<\/a><p>Division One<\/p>rank 3/);
+    assert.doesNotMatch(html, /rank 2/);
     assert.match(html, /Round 1/);
     assert.match(html, /2026-11-20/);
     assert.match(html, /playing/);

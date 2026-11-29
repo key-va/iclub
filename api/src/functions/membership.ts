@@ -14,6 +14,7 @@ import { doGuidsToPublic } from '../services/doGuidsToPublic';
 import { doCompleteMatch } from '../services/doCompleteMatch';
 import { doCompetitorUsers } from '../services/doCompetitorUsers';
 import { doSendPush } from '../services/doSendPush';
+import { rankedTeamMembers, saveTeamRankOrder } from '../services/teamRelations';
 
 const client = new TableClient(
 	`https://${resourceName(resourceSuffix.storageAccount)}.table.core.windows.net`,
@@ -233,6 +234,8 @@ async function changeMembership(
 						rank: index + 1
 					});
 		}
+		if (type === 'team' && Number(mine.rank) > 0)
+			await saveTeamRankOrder(id, rankedTeamMembers(all).filter((row) => row.rowKey !== caller_id));
 		for (const user of users) {
 			const membership = attrs((await get(id, user)) ?? {});
 			delete membership.rank;

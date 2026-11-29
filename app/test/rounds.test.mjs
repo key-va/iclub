@@ -272,9 +272,9 @@ test("availability controls offer only valid choices for each round role", () =>
 });
 
 
-test('team summaries include association, section and rank, omitting competition',()=>{
- assert.equal(rounds.teamDescription({pk:'team',rk:'team_test',ext_association:'brta',ext_competition_name:'Tuesday Night',ext_section_name:'Section 1',ext_rank:3}), 'BRTA • Section 1 • rank 3');
- assert.equal(rounds.teamDescription({pk:'team',rk:'team_test',ext_section_name:'Section 1',ext_rank:0}), 'Section 1 • rank 0');
+test('team summaries include association and section without external rank',()=>{
+ assert.equal(rounds.teamDescription({pk:'team',rk:'team_test',ext_association:'brta',ext_competition_name:'Tuesday Night',ext_section_name:'Section 1',ext_rank:3}), 'BRTA • Section 1');
+ assert.equal(rounds.teamDescription({pk:'team',rk:'team_test',ext_section_name:'Section 1',ext_rank:0}), 'Section 1');
  assert.equal(rounds.teamDescription(), '');
 });
 

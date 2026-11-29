@@ -10,7 +10,7 @@
 	import { roundRoleColour, roundRoleLabel, isTeamAdmin, isTeamMember } from './roundRules.ts';
 	import RouteLinkHiddenAction from '../RouteLinkHiddenAction.svelte';
 	import RoundQuickOptions from './RoundQuickOptions.svelte';
-	let { round, team, user }: { round: GuidRow; team: GuidRow; user: GuidRow } =
+	let { round, team, user, played, rank }: { round: GuidRow; team: GuidRow; user: GuidRow; played: number; rank?: number } =
 		$props();
 	const membership = $derived(relationsOf(team.rk).find((row) => row.rk === $local.caller_id));
 	const admin = $derived(isTeamAdmin(membership));
@@ -25,7 +25,7 @@
 <RouteLinkHiddenAction
 	href={hrefOf(user.rk)}
 	title={nameOf(user.rk)}
-	description={roundRoleLabel(user.role)}
+	description={[roundRoleLabel(user.role), `played ${played}`, rank === undefined ? '' : rank === Infinity ? 'unranked' : `rank ${rank}`].filter(Boolean).join(' • ')}
 	image={imageOf(user.rk)}
 	colour={roundRoleColour[String(user.role)] ?? 'grey'}
 	children={canEditOwn || canManage ? rowActions : undefined}

@@ -12,6 +12,7 @@
 	import { acceptTeamMemberConfirmation } from '#lib/stores/remote.ts';
 	import {
 		teamDescription,
+		teamRankOrder,
 		isTeamAdmin,
 		isTeamMember,
 		outstandingTeamRounds
@@ -23,6 +24,7 @@
 	let { user, team }: { user: GuidRow; team: GuidRow } = $props();
 	const entity = $derived(entityOf(team.rk));
 	const member = $derived(isTeamMember(team));
+	const rank = $derived(teamRankOrder(team));
 	const admin = $derived(
 		isTeamAdmin(relationsOf(team.rk).find((row) => row.rk === $local.caller_id))
 	);
@@ -41,11 +43,14 @@
 	);
 </script>
 
+{#snippet rankDetail()}rank {rank}{/snippet}
+
 <div class="group">
 	<RouteLink
 		href={hrefOf(team.rk)}
 		title={nameOf(team.rk)}
 		{description}
+		detail={member && Number.isFinite(rank) ? rankDetail : undefined}
 		image={imageOf(team.rk)}
 	/>
 	{#if canAccept}

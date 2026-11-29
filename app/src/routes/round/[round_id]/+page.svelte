@@ -4,7 +4,7 @@
 	import MessageThread from '#lib/components/messages/MessageThread.svelte';
 
 	import { page } from '$app/state';
-	import { roundView } from '#lib/components/rounds/roundRules.ts';
+	import { roundView, teamRankOrder } from '#lib/components/rounds/roundRules.ts';
 
 	import {
 		guids,
@@ -34,6 +34,34 @@
 			(row) => typeOf(row.rk) === 'user' && entityOf(row.rk)
 		)
 	);
+	const teamMembers = $derived(new Map(
+		(team ? relationsOf(team.rk) : []).map((row) => [row.rk, row])
+	));
+	const playedByPlayer = $derived.by(() => {
+		const counts = new Map<string, number>();
+		if (!team) return counts;
+		for (const link of relationsOf(team.rk)) {
+			if (typeOf(link.rk) !== 'round') continue;
+			const pastRound = entityOf(link.rk);
+			if (!pastRound || roundView(pastRound, link).state !== 'complete') continue;
+			for (const player of relationsOf(link.rk)) {
+				if (typeOf(player.rk) === 'user' && player.role === 'selected')
+					counts.set(player.rk, (counts.get(player.rk) ?? 0) + 1);
+			}
+		}
+		return counts;
+	});
+	const showRanks = $derived(!!round && !round.result &&
+		!['complete', 'eliminated'].includes(String(round.state)) &&
+		players.some((player) => teamRankOrder(teamMembers.get(player.rk)) < Infinity));
+	const displayPlayers = $derived.by(() => {
+		if (!showRanks) return players;
+		return [...players].sort((first, second) => {
+			if (first.role !== 'selected') return second.role === 'selected' ? 1 : 0;
+			if (second.role !== 'selected') return -1;
+			return teamRankOrder(teamMembers.get(first.rk)) - teamRankOrder(teamMembers.get(second.rk));
+		});
+	});
 </script>
 
 <div class="page">
@@ -47,8 +75,9 @@
 				title={nameOf(team.rk)}
 				image={imageOf(team.rk)}
 			/>
-			{#each players as player (player.rk)}
-				<RoundUser {round} {team} user={player} />
+			{#each displayPlayers as player (player.rk)}
+				<RoundUser {round} {team} user={player} played={playedByPlayer.get(player.rk) ?? 0}
+					rank={showRanks ? teamRankOrder(teamMembers.get(player.rk)) : undefined} />
 			{/each}
 		</div>
 

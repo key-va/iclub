@@ -125,7 +125,7 @@ Module._load = function (id) {
     if (id.endsWith("/trols")) return { providerFor: () => provider };
     return originalLoad.apply(this, arguments);
 };
-const teamActions = ["options", "create", "activate", "join", "accept", "sync", "update", "leave"];
+const teamActions = ["options", "create", "activate", "join", "accept", "sync", "update", "leave", "rank"];
 for (const action of teamActions)
     require(`../dist/src/functions/team${action[0].toUpperCase()}${action.slice(1)}`);
 require("../dist/src/functions/roundRole");
@@ -327,6 +327,38 @@ test("membership requests require active team; only team admin accepts and all e
         ["role"],
     );
     assert.equal(get(U, "round_r").role, "pending");
+    mirrored();
+});
+test("team admins can rank and unrank members throughout the season", async () => {
+    seed();
+    round();
+    relation(T, OUT, { state: "pending" });
+    const rank = (caller, user, ranked) =>
+        routes.get("team/{team_id}/rank").handler(
+            request(caller, { user_id: user, ranked }, { team_id: T }), context,
+        );
+
+    assert.equal((await rank(U, B, true)).status, 403);
+    assert.equal((await rank(CLUBADMIN, B, true)).status, 403);
+    assert.equal((await rank(A, OUT, true)).status, 409);
+    assert.equal((await rank(A, U, "true")).status, 400);
+    assert.equal((await rank(A, U, true)).status, 200);
+    assert.equal((await rank(A, B, true)).status, 200);
+    assert.equal((await rank(A, U, true)).status, 200);
+    assert.deepEqual([get(T, U).rank, get(T, B).rank, get(T, A).rank], [1, 2, undefined]);
+
+    assert.equal((await rank(A, U, false)).status, 200);
+    assert.deepEqual([get(T, U).rank, get(T, B).rank], [0, 1]);
+    assert.equal((await rank(A, U, true)).status, 200);
+    assert.deepEqual([get(T, B).rank, get(T, U).rank], [1, 2]);
+    assert.equal(get("round_r", U).role, "pending");
+    assert.equal(get("round_r", U).rank, undefined);
+
+    assert.equal((await routes.get("team/{team_id}/leave").handler(
+        request(B, {}, { team_id: T }), context,
+    )).status, 200);
+    assert.equal(get(T, U).rank, 1);
+    assert.equal(get(T, B).rank, undefined);
     mirrored();
 });
 test("own availability transitions allow revisions but selected players can only become unavailable", async () => {
@@ -1248,9 +1280,10 @@ test('team icon editing enforces team-admin authority and rejects name changes a
 
 test("Team actions and round role keep their explicit POST routes and compatibility aliases", () => {
     const aliases = ["activate", "join", "accept", "sync", "update"];
+    const byIdOnly = ["leave", "rank"];
     const expected = [
-        ...teamActions.filter(action => action !== "leave").map(action => `team/${action}`),
-        ...[...aliases, "leave"].map(action => `team/{team_id}/${action}`),
+        ...teamActions.filter(action => !byIdOnly.includes(action)).map(action => `team/${action}`),
+        ...[...aliases, ...byIdOnly].map(action => `team/{team_id}/${action}`),
         "round/role", "round/{round_id}/role",
     ];
     const registered = [...routes.keys()].filter(route => /^(team|round)\//.test(route));

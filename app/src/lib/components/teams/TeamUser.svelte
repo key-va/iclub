@@ -9,7 +9,7 @@
 		type GuidRow
 	} from '#lib/stores/guids.ts';
 	import { isTeamAdmin } from '#lib/components/rounds/roundRules.ts';
-	import { acceptTeamMember } from '#lib/stores/remote.ts';
+	import { acceptTeamMember, setTeamMemberRank } from '#lib/stores/remote.ts';
 
 	import RouteLinkHiddenAction from '../RouteLinkHiddenAction.svelte';
 	import ActionQuick from '../ActionQuick.svelte';
@@ -18,8 +18,10 @@
 		isTeamAdmin(relationsOf(team.rk).find((row) => row.rk === $local.caller_id))
 	);
 	const pending = $derived(user.state === 'pending');
+	const ranked = $derived(Number(user.rank) > 0);
 	const description = $derived(
-		pending ? 'waiting to join' : isTeamAdmin(user) ? 'administrator' : 'member'
+		pending ? 'waiting to join' :
+			`${ranked ? `rank ${user.rank}` : 'unranked'} • ${isTeamAdmin(user) ? 'administrator' : 'member'}`
 	);
 </script>
 
@@ -31,11 +33,17 @@
 	/>
 	<RejectJoinRequest entityId={team.rk} userId={user.rk} />
 {/snippet}
+{#snippet rankActions()}
+	<ActionQuick inline name="rank" label={`Rank ${nameOf(user.rk)}`}
+		disabled={ranked} action={() => setTeamMemberRank(team.rk, user.rk, true)} />
+	<ActionQuick inline name="unrank" label={`Unrank ${nameOf(user.rk)}`}
+		disabled={!ranked} action={() => setTeamMemberRank(team.rk, user.rk, false)} />
+{/snippet}
 <RouteLinkHiddenAction
 	href={hrefOf(user.rk)}
 	title={nameOf(user.rk)}
 	{description}
 	image={imageOf(user.rk)}
 	colour="orange"
-	children={pending && admin ? actions : undefined}
+	children={admin ? (pending ? actions : rankActions) : undefined}
 />

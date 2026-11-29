@@ -59,6 +59,11 @@ export const isTeamMember = (relation?: Record<string, unknown>) =>
 	isTeamAdmin(relation) ||
 	relation?.is_member === true ||
 	relation?.role === 'is_member';
+export function teamRankOrder(member?: GuidRow) {
+	const rank = Number(member?.rank);
+	return rank > 0 ? rank : Infinity;
+}
+
 export function availabilityOptions(
 	role: unknown,
 	admin = false
@@ -221,8 +226,7 @@ export function teamDescription(team?: GuidRow): string {
 	const view = teamView(team);
 	return [
 		String(team.ext_association ?? team.association ?? '').toUpperCase(),
-		view.section_name,
-		view.rank != null ? `rank ${view.rank}` : null
+		view.section_name
 	]
 		.filter((value) => value != null && value !== '')
 		.join(' • ');

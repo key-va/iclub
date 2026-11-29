@@ -400,7 +400,7 @@ Keep shared infrastructure composable while implementing feature rules in their 
 
 - Membership mutations acquire an ETag-conditional, expiring `operation_guard` on their entity and re-read membership under it. This serializes partner changes and last-admin departures; team changes respect the existing sync lease. Busy/CAS conflicts return 409 for refresh/retry. The guard is released on success and rejection; graph writes remain sequential across mirrored rows.
 
-- `teamDescription` in `rounds/roundRules.ts` shares the association/section/rank summary between team pages and user-page team sections. Preserve source display names, uppercase the association code, and omit missing fields without empty separators.
+- `teamDescription` in `rounds/roundRules.ts` shares the association and section summary between team pages and user-page team sections. The user-page row appends the player’s own team rank when assigned. Preserve source display names, uppercase the association code, and omit missing fields without empty separators.
 
 - Action colour indicates interaction: enabled `ActionQuick` and `ActionLink` use background/blue; enabled `ActionConfirmation` uses foreground/pink. Disabled actions remain grey. Progress and arrow icons use a 24-unit viewBox, 1rem size, stroke width 3 and round caps/joins.
 - More Options marks its content as `action-options`; only the last button/link in each option row shows its decorative `.action-arrow`. Arrows stay available in component markup so conditional options and inline controls work without DOM mutation.
