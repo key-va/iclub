@@ -306,6 +306,40 @@ test('Browse shows About and lists active entities and competitions accepting en
     assert.doesNotMatch(profile, /Finished draw/);
 });
 
+test('doubles ladder pair pages show the ladder and match actions before the members', async () => {
+    const rows = [
+        ...fixture(),
+        { pk: 'ladder', rk: 'ladder_doubles', name: 'Doubles ladder', state: 'active', format: 'doubles', ladder_system: 'static_1' },
+        { pk: 'pair', rk: 'pair_first', name: 'Alice and Bob' },
+        { pk: 'pair', rk: 'pair_second', name: 'Second pair' },
+        { pk: 'match', rk: 'match_doubles', name: 'Second pair vs Alice and Bob', state: 'pending' }
+    ];
+    function link(a, b, attrs = {}) { rows.push({ pk: a, rk: b, ...attrs }, { pk: b, rk: a, ...attrs }); }
+    link('ladder_doubles', 'pair_first', { is_participant: true, state: 'busy', rank: 1 });
+    link('ladder_doubles', 'pair_second', { is_participant: true, state: 'active', rank: 2 });
+    link('pair_first', 'user_alice', { role: 'member' });
+    link('pair_first', 'user_bob', { role: 'member' });
+    link('pair_second', 'user_admin', { role: 'member' });
+    link('match_doubles', 'ladder_doubles');
+    link('match_doubles', 'pair_first', { role: 'defender' });
+    link('match_doubles', 'user_bob', { role: 'participant', competitor_id: 'pair_first' });
+
+    const pending = (await output('pair', 'user_bob', 'pair_first', rows)).replaceAll(/<!--.*?-->/g, '');
+    assert.match(pending, /0 won • lost 0[\s\S]*aria-label="help"[\s\S]*Doubles ladder<\/a><p>in a match<\/p>rank 1/);
+    assert.match(pending, /data-colour="red"[^>]*><a [^>]*>Second pair vs Alice and Bob<\/a>[\s\S]*aria-label="accept"[\s\S]*<\/div>\s*<div class="group">\s*<article[^>]*><a [^>]*>Alice<\/a><p>member[\s\S]*Bob<\/a><p>member[\s\S]*Match History[\s\S]*More Options/);
+    assert.doesNotMatch(pending, /No pending matches|issue challenge/);
+
+    rows.find(row => row.pk === 'match' && row.rk === 'match_doubles').state = 'complete';
+    rows.find(row => row.pk === 'pair_first' && row.rk === 'ladder_doubles').state = 'active';
+    const eligible = await output('pair', 'user_admin', 'pair_first', rows);
+    assert.equal(hasAction(eligible, 'issue challenge'), true);
+    assert.doesNotMatch(eligible, /No pending matches/);
+
+    const visitor = await output('pair', 'user_visitor', 'pair_first', rows);
+    assert.match(visitor, /No pending matches/);
+    assert.equal(hasAction(visitor, 'issue challenge'), false);
+});
+
 test('doubles comp displays pair seeding and lets either partner access the match actions', async () => {
     const rows = [
         ...fixture(),
@@ -345,10 +379,11 @@ test('doubles comp displays pair seeding and lets either partner access the matc
     assert.equal(hasAction(bob, 'forfeit'), false);
     rows.push({ pk: 'match', rk: 'match_previous', state: 'complete' });
     link('pair_first', 'match_previous', { result: 'loser' });
-    const pair = await output('pair', 'user_bob', 'pair_first', rows);
-    assert.match(pair, /0 won • lost 1/);
+    const pair = (await output('pair', 'user_bob', 'pair_first', rows)).replaceAll(/<!--.*?-->/g, '');
+    assert.match(pair, /0 won • lost 1[\s\S]*?aria-label="help"/);
+    assert.doesNotMatch(pair, /doubles partnership/);
     assert.match(pair, /public\/comp_test\.jpg/);
-    assert.match(pair, /Alice<\/a><p>member[\s\S]*Bob<\/a><p>member[\s\S]*Doubles knockout<\/a><p>ranked 1/);
+    assert.match(pair, /Doubles knockout<\/a><p>ranked 1[\s\S]*Alice and Bob vs Chris and Dana[\s\S]*<div class="group">\s*<article[^>]*><a [^>]*>Alice<\/a><p>member[\s\S]*Bob<\/a><p>member/);
     assert.match(pair, /aria-label="Match History"/);
     const match = await output('match', 'user_bob', 'match_doubles', rows);
     assert.equal((match.match(/background-image: url\('[^']*\/comp_test\.jpg'\)/g) ?? []).length >= 2, true);

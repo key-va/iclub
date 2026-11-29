@@ -1,6 +1,10 @@
 <script lang="ts">
 	import HelpText from '#lib/components/HelpText.svelte';
-	import SummaryHelp from '#lib/components/SummaryHelp.svelte';
+	import ActionConfirmation from '#lib/components/ActionConfirmation.svelte';
+	import HiddenOptions from '#lib/components/hiddenOptions.svelte';
+	import PairMembers from '#lib/components/pairs/PairMembers.svelte';
+	import { local } from '#lib/stores/local.ts';
+	import { retirePair } from '#lib/stores/remote.ts';
 	import { page } from '$app/state';
 	import {
 		guids,
@@ -16,9 +20,18 @@
 	import PairLadder from '#lib/components/pairs/PairLadder.svelte';
 	const id = $derived(page.params.pair_id ?? '');
 	const pair = $derived(entityOf(id));
-	const comp = $derived(relationsOf(id).find((row) => typeOf(row.rk) === 'comp'));
+	const relatedRows = $derived(relationsOf(id));
+	const comp = $derived(relatedRows.find((row) => typeOf(row.rk) === 'comp'));
 	const ladderRow = $derived(
-		relationsOf(id).find((row) => typeOf(row.rk) === 'ladder')
+		relatedRows.find((row) => typeOf(row.rk) === 'ladder')
+	);
+	const canRetire = $derived(
+		!comp && ladderRow?.is_participant === true &&
+			(relatedRows.some((row) => row.rk === $local.caller_id && row.role === 'member' &&
+				typeOf(row.rk) === 'user' && entityOf(row.rk)) ||
+				(!!entityOf(ladderRow.rk) && relationsOf(ladderRow.rk).some(
+					(row) => row.rk === $local.caller_id && row.is_admin === true
+				)))
 	);
 </script>
 
@@ -29,15 +42,27 @@
 			title={pair.name ?? 'Pair'}
 			image={comp ? imageOf(comp.rk) : ladderRow ? imageOf(ladderRow.rk) : null}
 		/>
-		<SummaryHelp summary="doubles partnership">
+		<MatchRecord parentId={id}>
 			{#snippet help()}<HelpText topic="feature.pair" />{/snippet}
-		</SummaryHelp>
-		<MatchRecord parentId={id} />
+		</MatchRecord>
 		{#if comp}
 			<UserCompetition user={pair} competition={comp} />
-			<MatchHistory parentId={id} />
-		{:else}
+		{:else if ladderRow}
 			<PairLadder {pair} {ladderRow} />
+		{/if}
+		<div class="group">
+			<PairMembers pairId={id} />
+		</div>
+		<MatchHistory parentId={id} />
+		{#if canRetire}
+			<HiddenOptions inline title="More Options">
+				<ActionConfirmation
+					inline
+					name="retire"
+					message={`retire ${pair.name ?? 'Pair'}? Ongoing matches will be forfeited`}
+					action={() => retirePair(id)}
+				/>
+			</HiddenOptions>
 		{/if}
 	{:else}<p>{$guids.loaded ? 'Not found' : 'Loading'}</p>{/if}
 </div>
