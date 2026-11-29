@@ -217,7 +217,7 @@ test('match defender permissions, competitor names and messages survive the look
     assert.match(challenger, /aria-label="More Options"[\s\S]*aria-label="forfeit"/);
     assert.equal(hasAction(html, 'withdraw'), false);
 });
-test('team ranks order the roster and selected lineup while round dots still show availability', async () => {
+test('team rosters sort by name and selected round lineups sort by rank', async () => {
     const rows = fixture();
     rows.find(row => row.pk === 'team_test' && row.rk === 'user_alice').rank = 2;
     const bob = rows.find(row => row.pk === 'team_test' && row.rk === 'user_bob');
@@ -234,7 +234,7 @@ test('team ranks order the roster and selected lineup while round dots still sho
     );
 
     const team = await output('team', 'user_admin', undefined, rows);
-    assert.match(team, /Team Members[\s\S]*data-colour="green"[^>]*><a [^>]*>Bob<\/a><p>rank 1<\/p>[\s\S]*Alice<\/a><p>rank 2<\/p>[\s\S]*data-colour="orange"[^>]*><a [^>]*>Administrator<\/a><p>unranked<\/p>/);
+    assert.match(team, /Team Members[\s\S]*data-colour="orange"[^>]*><a [^>]*>Administrator<\/a><p>unranked<\/p>[\s\S]*data-colour="green"[^>]*><a [^>]*>Alice<\/a><p>rank 2<\/p>[\s\S]*data-colour="green"[^>]*><a [^>]*>Bob<\/a><p>rank 1<\/p>/);
     assert.equal(hasAction(team, 'Unrank Bob'), true);
     assert.equal(hasAction(team, 'Rank Administrator'), true);
     const visitor = await output('team', 'user_visitor', undefined, rows);
