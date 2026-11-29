@@ -1,4 +1,5 @@
 <script lang="ts">
+	import EntityAdmins from '#lib/components/EntityAdmins.svelte';
 	import HelpText from '#lib/components/HelpText.svelte';
 	import RejectCreationRequest from '#lib/components/RejectCreationRequest.svelte';
 	import { matchFormatSetting, playerFormatSetting } from '#lib/components/ladders/ladderSettings.ts';
@@ -162,6 +163,7 @@
 			{/each}
 		{/if}
 
+		<EntityAdmins entityId={id} title="Competition Admins" />
 		{#if canLeave || canDraw || canEdit}
 			<EntityActions section="options">
 				{#snippet options()}

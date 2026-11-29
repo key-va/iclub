@@ -1,4 +1,5 @@
 <script lang="ts">
+	import EntityAdmins from '#lib/components/EntityAdmins.svelte';
 	import GroupActions from '#lib/components/groups/GroupActions.svelte';
 	import GroupSummary from '#lib/components/groups/GroupSummary.svelte';
 
@@ -18,6 +19,7 @@
 		<GroupSummary {group} />
 
 		{#if group.state !== 'rejected'}<MessageThread parentId={id} />{/if}
+		<EntityAdmins entityId={id} title="Group Admins" />
 		<GroupActions {group} section="options" />
 	{:else}
 		<div class="row right">

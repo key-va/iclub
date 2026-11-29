@@ -413,4 +413,6 @@ Keep shared infrastructure composable while implementing feature rules in their 
 
 - User-profile ladder sections show a plain No pending matches/dash row when there are no pending or active matches in that ladder, on both own and other profiles. If the viewer can challenge the user, show the challenge action instead of the empty row; do not render a disabled cannot challenge button. Team sections show No pending rounds/dash when there are no pending/selected unfinished rounds, for all viewers. These empty rows have no actions.
 
+- `EntityAdmins.svelte` lists current administrator profiles above More Options on ladder, competition, team and group pages. Teams use the existing legacy-compatible admin predicate.
+
 - Page-level More Options is the last item after content, history and messages. EntityActions and entity action components accept `section="primary"`/`section="options"` to place routine actions at the top and hidden options at the bottom without duplicating permission logic. More Options uses standard button/text margin and padding; allow wrapping rather than compressing controls. Group admin edit belongs after leave group in More Options.

@@ -225,7 +225,10 @@ test('ladder page chooses users or pairs and orders competitive standings by ran
         const second = format === 'singles' ? '/user/user_me' : '/pair/pair_mine';
         assert.ok(output.includes(`href="${first}"`));
         assert.ok(output.indexOf(`href="${first}"`) < output.indexOf(`href="${second}"`));
-        if (format === 'doubles') assert.doesNotMatch(output, /href="\/user\/user_(?:me|other)"/);
+        if (format === 'doubles') {
+            const standings = output.slice(0, output.indexOf('Ongoing Matches'));
+            assert.doesNotMatch(standings, /href="\/user\/user_(?:me|other)"/);
+        }
     }
 });
 

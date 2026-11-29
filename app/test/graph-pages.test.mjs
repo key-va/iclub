@@ -23,7 +23,7 @@ before(async () => {
     render = (await server.ssrLoadModule('svelte/server')).render;
     guids = (await server.ssrLoadModule('/src/lib/stores/guids.ts')).guids;
     local = await server.ssrLoadModule('/src/lib/stores/local.ts');
-    pages = Object.fromEntries(await Promise.all(['group', 'team', 'round', 'match', 'user', 'comp', 'pair', 'browse'].map(async type =>
+    pages = Object.fromEntries(await Promise.all(['group', 'team', 'ladder', 'round', 'match', 'user', 'comp', 'pair', 'browse'].map(async type =>
         [type, (await server.ssrLoadModule(type === 'browse' ? `/src/routes/${type}/+page.svelte` : `/src/routes/${type}/[${type}_id]/+page.svelte`)).default])));
 });
 after(async () => { await server?.close(); });
@@ -97,6 +97,25 @@ test('pending creations are visible to their creator and club approvals only to 
     assert.doesNotMatch(await output('user', 'user_alice', 'user_admin', rows), /Pending Approval|New ladder/);
 });
 
+test('entity pages list current admins above More Options', async () => {
+    const rows = [
+        ...fixture(),
+        { pk: 'comp', rk: 'comp_test', name: 'Open comp', state: 'open', comp_system: 'elimination' },
+        { pk: 'comp_test', rk: 'user_admin', is_admin: true, is_participant: true },
+        { pk: 'ladder_test', rk: 'user_bob', is_admin: true, state: 'left' },
+    ];
+    Object.assign(rows.find(row => row.pk === 'team_test' && row.rk === 'user_bob'), { state: '', role: 'is_admin' });
+    for (const [type, title] of [['ladder', 'Ladder'], ['comp', 'Competition'], ['team', 'Team'], ['group', 'Group']]) {
+        const html = await output(type, 'user_admin', undefined, rows);
+        const adminSection = html.match(new RegExp(`<section aria-label="${title} Admins">([\\s\\S]*?)</section>`));
+        assert.ok(adminSection, title);
+        assert.match(adminSection[1], /href="\/user\/user_admin">Administrator/);
+        assert.equal(adminSection[1].includes('>Bob<'), type === 'team');
+        assert.doesNotMatch(adminSection[1], />Alice</);
+        assert.ok(html.indexOf('aria-label="More Options"') > adminSection.index, title);
+    }
+});
+
 test('group names, participants, pending approvals and message senders resolve separately', async () => {
     const html = await output('group');
     assert.match(html, /Social group/);
@@ -159,7 +178,7 @@ test('round roles drive availability and selection while names come from entitie
     assert.match(otherRow, /no actions/);
     assert.doesNotMatch(otherRow, /aria-label="(?:out|available|playing)"/);
 });
-test('profile ladder match dots distinguish active, defending and waiting viewers', async () => {
+test('profile ladder match dots show orange for pending and green for active', async () => {
     const rows = fixture();
     rows.push(
         { pk: 'user_bob', rk: 'ladder_test', is_participant: true, state: 'busy', rank: 1 },
@@ -168,7 +187,7 @@ test('profile ladder match dots distinguish active, defending and waiting viewer
         { pk: 'user_alice', rk: 'match_test', role: 'challenger' }
     );
     const defender = await output('user', 'user_bob', 'user_bob', rows);
-    assert.match(defender, /data-colour="red"[^>]*><a [^>]*>Alice versus Bob/);
+    assert.match(defender, /data-colour="orange"[^>]*><a [^>]*>Alice versus Bob/);
     assert.match(defender, /<button class="blue" aria-label="accept"/);
     assert.match(defender, /<button class="grey" aria-label="withdraw"[^>]*disabled/);
     for (const viewer of ['user_alice', 'user_visitor', 'user_admin']) {
@@ -215,11 +234,12 @@ test('team ranks order the roster and selected lineup while round dots still sho
     );
 
     const team = await output('team', 'user_admin', undefined, rows);
-    assert.match(team, /Team Members[\s\S]*data-colour="orange"[^>]*><a [^>]*>Bob<\/a><p>rank 1 • member[\s\S]*Alice<\/a><p>rank 2 • member[\s\S]*Administrator<\/a><p>unranked/);
+    assert.match(team, /Team Members[\s\S]*data-colour="green"[^>]*><a [^>]*>Bob<\/a><p>rank 1<\/p>[\s\S]*Alice<\/a><p>rank 2<\/p>[\s\S]*data-colour="orange"[^>]*><a [^>]*>Administrator<\/a><p>unranked<\/p>/);
     assert.equal(hasAction(team, 'Unrank Bob'), true);
     assert.equal(hasAction(team, 'Rank Administrator'), true);
     const visitor = await output('team', 'user_visitor', undefined, rows);
     assert.equal(hasAction(visitor, 'Unrank Bob'), false);
+    assert.match(visitor, /data-colour="green"[^>]*><a [^>]*>Bob<\/a><p>rank 1<\/p>/);
 
     const upcoming = await output('round', 'user_admin', undefined, rows);
     assert.match(upcoming, /data-colour="green"[^>]*><a [^>]*>Bob<\/a><p>playing • played 0 • rank 1[\s\S]*Alice<\/a><p>playing • played 1 • rank 2[\s\S]*Administrator<\/a><p>playing • played 0 • unranked/);

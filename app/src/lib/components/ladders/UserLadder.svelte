@@ -92,6 +92,7 @@
 	{:else if matches.length}
 		{#each matches as match (match.rk)}<UserMatch
 				match={entityOf(match.rk)!}
+				acceptanceColour="orange"
 			/>{/each}
 	{:else if eligible}
 		<ActionConfirmation

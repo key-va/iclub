@@ -1,4 +1,5 @@
 <script lang="ts">
+	import EntityAdmins from '#lib/components/EntityAdmins.svelte';
 	import TeamActions from './TeamActions.svelte';
 	import TeamRound from '#lib/components/teams/TeamRound.svelte';
 	import TeamUser from '#lib/components/teams/TeamUser.svelte';
@@ -131,4 +132,5 @@
 	</HiddenOptions>
 {/if}
 
+<EntityAdmins entityId={id} title="Team Admins" isAdmin={isTeamAdmin} />
 <TeamActions {team} section="options" />

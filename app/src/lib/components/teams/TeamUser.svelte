@@ -19,10 +19,7 @@
 	);
 	const pending = $derived(user.state === 'pending');
 	const ranked = $derived(Number(user.rank) > 0);
-	const description = $derived(
-		pending ? 'waiting to join' :
-			`${ranked ? `rank ${user.rank}` : 'unranked'} • ${isTeamAdmin(user) ? 'administrator' : 'member'}`
-	);
+	const description = $derived(pending ? 'waiting to join' : ranked ? `rank ${user.rank}` : 'unranked');
 </script>
 
 {#snippet actions()}
@@ -44,6 +41,7 @@
 	title={nameOf(user.rk)}
 	{description}
 	image={imageOf(user.rk)}
-	colour="orange"
+	colour={!pending && ranked ? 'green' : 'orange'}
+	currentSelection={!pending && !admin ? 'no actions' : undefined}
 	children={admin ? (pending ? actions : rankActions) : undefined}
 />

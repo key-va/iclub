@@ -1,4 +1,5 @@
 <script lang="ts">
+	import EntityAdmins from '#lib/components/EntityAdmins.svelte';
 	import UserMatch from '#lib/components/matches/UserMatch.svelte';
 	import LadderActions from '#lib/components/ladders/LadderActions.svelte';
 	import EntityHeader from '#lib/components/EntityHeader.svelte';
@@ -127,6 +128,7 @@
 				/>
 			{/each}
 		</HiddenOptions>
+		<EntityAdmins entityId={ladderId} title="Ladder Admins" />
 		<LadderActions {ladder} section="options" />
 	{:else}
 		<div class="row right">
