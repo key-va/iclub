@@ -247,6 +247,12 @@ test('team rosters sort by name and selected round lineups sort by rank', async 
     const finished = await output('round', 'user_admin', undefined, rows);
     assert.match(finished, /Alice<\/a><p>playing[\s\S]*Bob<\/a><p>playing/);
     assert.doesNotMatch(finished, /played \d+ • (?:rank|unranked)/);
+
+    rows.find(row => row.pk === 'round' && row.rk === 'round_test').state = 'pending';
+    for (const row of rows.filter(row => row.pk === 'round_test' && row.role === 'selected'))
+        row.role = row.rk === 'user_admin' ? 'pending' : 'available';
+    const available = await output('round', 'user_admin', undefined, rows);
+    assert.match(available, /Bob<\/a><p>available • played 0 • rank 1[\s\S]*Alice<\/a><p>available • played 1 • rank 2[\s\S]*Administrator<\/a><p>pending • played 0 • unranked/);
 });
 
 test('user home resolves team details and outstanding round role/date separately', async () => {

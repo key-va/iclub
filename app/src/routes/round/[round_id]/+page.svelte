@@ -57,8 +57,8 @@
 	const displayPlayers = $derived.by(() => {
 		if (!showRanks) return players;
 		return [...players].sort((first, second) => {
-			if (first.role !== 'selected') return second.role === 'selected' ? 1 : 0;
-			if (second.role !== 'selected') return -1;
+			const selectionOrder = Number(second.role === 'selected') - Number(first.role === 'selected');
+			if (selectionOrder) return selectionOrder;
 			return teamRankOrder(teamMembers.get(first.rk)) - teamRankOrder(teamMembers.get(second.rk));
 		});
 	});
