@@ -114,7 +114,7 @@ export const createMatch = (
 export const setTeamMemberRank = (teamId: string, userId: string, ranked: boolean) =>
 	mutate(`team/${teamId}/rank`, { user_id: userId, ranked });
 export const acceptTeamMember = (teamId: string, userId: string) =>
-	mutate('team/accept', { team_id: teamId, user_id: userId });
+	mutate(`team/${teamId}/accept`, { user_id: userId });
 export const acceptGroupMember = (groupId: string, userId: string) =>
 	mutate(`group/${groupId}/accept`, { user_id: userId });
 export const setRoundRole = (
@@ -122,8 +122,7 @@ export const setRoundRole = (
 	role: 'available' | 'unavailable' | 'selected',
 	userId?: string
 ) =>
-	mutate('round/role', {
-		round_id: roundId,
+	mutate(`round/${roundId}/role`, {
 		role,
 		...(userId ? { user_id: userId } : {})
 	});
@@ -181,10 +180,10 @@ export const forfeitCompetitionMatch = (
 export const createTeam = (data: Record<string, unknown>) =>
 	mutateWithSubject('team/create', data);
 export const activateTeam = (id: string) =>
-	mutateWithSubject('team/activate', { team_id: id });
+	mutateWithSubject(`team/${id}/activate`);
 export const joinTeam = (id: string) =>
-	mutateWithSubject('team/join', { team_id: id });
-export const syncTeam = (id: string) => mutate('team/sync', { team_id: id });
+	mutateWithSubject(`team/${id}/join`);
+export const syncTeam = (id: string) => mutate(`team/${id}/sync`);
 export const acceptMatch = (id: string) =>
 	mutateWithSubject(`match/${id}/accept`);
 export const completeMatch = (id: string, data: Record<string, unknown>) =>
@@ -253,7 +252,7 @@ export const leaveGroup = (id: string) =>
 export const confirmRoundRole = (
 	id: string,
 	role: 'available' | 'unavailable'
-) => mutateWithSubject('round/role', { round_id: id, role });
+) => mutateWithSubject(`round/${id}/role`, { role });
 
 export const createMatchConfirmation = (
 	id: string,
@@ -268,7 +267,7 @@ export const createMatchConfirmation = (
 export const acceptLadderMemberConfirmation = (id: string, user: string) =>
 	mutateWithSubject(`ladder/${id}/accept`, { user_id: user });
 export const acceptTeamMemberConfirmation = (id: string, user: string) =>
-	mutateWithSubject('team/accept', { team_id: id, user_id: user });
+	mutateWithSubject(`team/${id}/accept`, { user_id: user });
 
 export const updateTeam = (id: string, data: { image: string }) =>
 	mutateWithSubject(`team/${id}/update`, data);

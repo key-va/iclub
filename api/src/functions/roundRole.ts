@@ -37,7 +37,7 @@ export async function roundRole(
         return reply(401, "Unauthorised");
     }
     if (!data || typeof data !== "object") return reply(400, "Invalid data");
-    const id = request.params.round_id ?? data.round_id;
+    const id = request.params.round_id;
     const user = data.user_id ?? caller_id;
     const role = data.role;
     if (
@@ -153,12 +153,6 @@ export async function roundRole(
     }
 }
 app.http("roundRole", {
-    methods: ["POST"],
-    route: "round/role",
-    authLevel: "anonymous",
-    handler: roundRole,
-});
-app.http("roundByIdRole", {
     methods: ["POST"],
     route: "round/{round_id}/role",
     authLevel: "anonymous",

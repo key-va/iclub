@@ -10,7 +10,7 @@ export async function teamUpdate(request: HttpRequest, context: InvocationContex
             return reply(403, "Only a team admin can edit this team");
         if (team.state !== "active" && team.state !== "pending")
             return reply(409, "This team cannot be edited");
-        if (Object.keys(data).some((key) => !["image", "team_id"].includes(key)))
+        if (Object.keys(data).some((key) => key !== "image"))
             return reply(400, "Only the team icon can be updated");
         if (typeof data.image !== "string")
             return reply(400, "Supply a JPEG icon of 1MB or less");
@@ -29,14 +29,7 @@ export async function teamUpdate(request: HttpRequest, context: InvocationContex
     });
 }
 
-app.http("teamupdate", {
-    methods: ["POST"],
-    route: "team/update",
-    authLevel: "anonymous",
-    handler: teamUpdate,
-});
-
-app.http("teamByIdupdate", {
+app.http("teamUpdate", {
     methods: ["POST"],
     route: "team/{team_id}/update",
     authLevel: "anonymous",

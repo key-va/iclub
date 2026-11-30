@@ -24,14 +24,7 @@ export async function teamSync(request: HttpRequest, context: InvocationContext)
     });
 }
 
-app.http("teamsync", {
-    methods: ["POST"],
-    route: "team/sync",
-    authLevel: "anonymous",
-    handler: teamSync,
-});
-
-app.http("teamByIdsync", {
+app.http("teamSync", {
     methods: ["POST"],
     route: "team/{team_id}/sync",
     authLevel: "anonymous",

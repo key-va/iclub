@@ -45,14 +45,15 @@ The existing signed envelope (`caller_id`, `device_id`, `signature`, `data`) and
 | --- | --- | --- |
 | `team/options` | `association: "brta"`, optional `competition`, `section` | Public/read only |
 | `team/create` | `association`, `competition`, `section`, `team`, optional JPEG `image` | Authenticated user, registered club `Origin` |
-| `team/activate` | `team_id` | Associated club administrator |
-| `team/join` | `team_id` | Authenticated user |
-| `team/accept` | `team_id`, `user_id` | Team administrator |
-| `team/sync` | `team_id` | Active team's approved members and administrators |
-| `round/role` | `round_id`, `role`, optional `user_id` (defaults to caller) | Player/self or team administrator as above |
+| `team/{team_id}/activate` | None | Associated club administrator |
+| `team/{team_id}/join` | None | Authenticated user |
+| `team/{team_id}/accept` | `user_id` | Team administrator |
+| `team/{team_id}/sync` | None | Active team's approved members and administrators |
+| `team/{team_id}/update` | JPEG `image` | Team administrator |
+| `round/{round_id}/role` | `role`, optional `user_id` (defaults to caller) | Player/self or team administrator as above |
 | `message/create` | `round_id`, `text` | Any authenticated user |
 
-`team/{team_id}/{activate,join,accept,sync}` and `round/{round_id}/role` aliases follow existing entity route conventions. Unknown/missing club origins cannot create teams or ladders. A supplied `club_id` cannot override hostname resolution.
+Unknown/missing club origins cannot create teams or ladders. A supplied `club_id` cannot override hostname resolution.
 
 ## Failure handling and verification
 

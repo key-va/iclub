@@ -164,7 +164,7 @@ export async function withTeam(
     if ("status" in input) return input;
     const { caller_id, data } = input;
     return runTeamOperation(context, async () => {
-        const teamId = request.params.team_id ?? data.team_id;
+        const teamId = request.params.team_id;
         if (typeof teamId !== "string" || !teamId.startsWith("team_"))
             return reply(400, "team_id is required");
         if (!(await get("team", teamId))) return reply(404, "Team not found");

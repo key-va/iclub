@@ -31,14 +31,7 @@ export async function teamJoin(request: HttpRequest, context: InvocationContext)
     });
 }
 
-app.http("teamjoin", {
-    methods: ["POST"],
-    route: "team/join",
-    authLevel: "anonymous",
-    handler: teamJoin,
-});
-
-app.http("teamByIdjoin", {
+app.http("teamJoin", {
     methods: ["POST"],
     route: "team/{team_id}/join",
     authLevel: "anonymous",

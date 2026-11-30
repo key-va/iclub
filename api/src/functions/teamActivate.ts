@@ -53,14 +53,7 @@ export async function teamActivate(request: HttpRequest, context: InvocationCont
     });
 }
 
-app.http("teamactivate", {
-    methods: ["POST"],
-    route: "team/activate",
-    authLevel: "anonymous",
-    handler: teamActivate,
-});
-
-app.http("teamByIdactivate", {
+app.http("teamActivate", {
     methods: ["POST"],
     route: "team/{team_id}/activate",
     authLevel: "anonymous",

@@ -22,9 +22,9 @@ before(async () => {
                     <script>let { title, children } = $props();</script>
                     <section aria-label={title}>{@render children?.()}</section>`;
                 if (path.endsWith('/stores/remote.ts')) return `
-                    export const acceptTeamMember = (id, user) => ({ endpoint: 'team/accept', data: { team_id: id, user_id: user } });
+                    export const acceptTeamMember = (id, user) => ({ endpoint: 'team/' + id + '/accept', data: { user_id: user } });
                     export const acceptGroupMember = (id, user) => ({ endpoint: 'group/' + id + '/accept', data: { user_id: user } });
-                    export const setRoundRole = (id, role) => ({ endpoint: 'round/role', data: { round_id: id, role } });
+                    export const setRoundRole = (id, role) => ({ endpoint: 'round/' + id + '/role', data: { role } });
                     export const rejectJoinRequest = (id, user) => ({ endpoint: 'ladder/' + id + '/reject', data: { user_id: user } });
                     export const rejectCreationRequest = id => ({ endpoint: 'ladder/' + id + '/reject-creation', data: {} });
                     export const activateLadder = id => ({ endpoint: 'ladder/' + id + '/activate', data: {} });

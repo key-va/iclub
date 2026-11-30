@@ -150,11 +150,16 @@ const request = (caller, data, params = {}) => ({
         data,
     }),
 });
-const call = (action, caller, data = {}) =>
-    routes.get(`team/${action}`).handler(request(caller, { team_id: T, ...data }), context);
+const call = (action, caller, data = {}, teamId = T) => {
+    const collectionAction = action === "options" || action === "create";
+    const route = collectionAction ? `team/${action}` : `team/{team_id}/${action}`;
+    return routes.get(route).handler(
+        request(caller, data, collectionAction ? {} : { team_id: teamId }), context,
+    );
+};
 const role = (caller, user, next, id = "round_r") =>
-    routes.get("round/role").handler(
-        request(caller, { round_id: id, user_id: user, role: next }),
+    routes.get("round/{round_id}/role").handler(
+        request(caller, { user_id: user, role: next }, { round_id: id }),
         context,
     );
 function seed(state = "active") {
@@ -1142,14 +1147,14 @@ test("new team requests and approval use club/admin relations and leave only tea
     assert.equal(get(id, A).is_member, true);
     assert.equal(get(A, id).is_member, true);
     assert.equal(get(id, A).role, undefined);
-    assert.equal((await call("activate", A, { team_id: id })).status, 403);
+    assert.equal((await call("activate", A, {}, id)).status, 403);
     assert.equal(
-        (await call("activate", CLUBADMIN, { team_id: id })).status,
+        (await call("activate", CLUBADMIN, {}, id)).status,
         200,
     );
-    assert.equal((await call("join", U, { team_id: id })).status, 200);
+    assert.equal((await call("join", U, {}, id)).status, 200);
     assert.equal(
-        (await call("accept", A, { team_id: id, user_id: U })).status,
+        (await call("accept", A, { user_id: U }, id)).status,
         200,
     );
     const round = [...rows.values()].find(
@@ -1278,23 +1283,18 @@ test('team icon editing enforces team-admin authority and rejects name changes a
  rejectSignature=true;assert.equal((await call('update',A,{image:'bad'})).status,401);assert.equal(get('team',T).name,'Lobs');
 });
 
-test("Team actions and round role keep their explicit POST routes and compatibility aliases", () => {
-    const aliases = ["activate", "join", "accept", "sync", "update"];
-    const byIdOnly = ["leave", "rank"];
+test("Team actions and round role each register one POST route", () => {
     const expected = [
-        ...teamActions.filter(action => !byIdOnly.includes(action)).map(action => `team/${action}`),
-        ...[...aliases, ...byIdOnly].map(action => `team/{team_id}/${action}`),
-        "round/role", "round/{round_id}/role",
+        "team/options", "team/create", "round/{round_id}/role",
+        ...["activate", "join", "accept", "sync", "update", "leave", "rank"]
+            .map(action => `team/{team_id}/${action}`),
     ];
     const registered = [...routes.keys()].filter(route => /^(team|round)\//.test(route));
     assert.deepEqual(registered.sort(), expected.sort());
     for (const route of expected) assert.deepEqual(routes.get(route).methods, ["POST"]);
-    for (const action of aliases)
-        assert.equal(routes.get(`team/${action}`).handler, routes.get(`team/{team_id}/${action}`).handler);
-    assert.equal(routes.get("round/role").handler, routes.get("round/{round_id}/role").handler);
 });
 
-test("The team join alias takes its team ID from the route", async () => {
+test("Team join takes its team ID from the route", async () => {
     seed();
     const result = await routes.get("team/{team_id}/join").handler(
         request(U, { team_id: "team_wrong" }, { team_id: T }),

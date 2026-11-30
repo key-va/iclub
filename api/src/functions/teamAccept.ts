@@ -43,14 +43,7 @@ export async function teamAccept(request: HttpRequest, context: InvocationContex
     });
 }
 
-app.http("teamaccept", {
-    methods: ["POST"],
-    route: "team/accept",
-    authLevel: "anonymous",
-    handler: teamAccept,
-});
-
-app.http("teamByIdaccept", {
+app.http("teamAccept", {
     methods: ["POST"],
     route: "team/{team_id}/accept",
     authLevel: "anonymous",
