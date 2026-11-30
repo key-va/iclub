@@ -20,7 +20,12 @@
 			? `${API_URL}/system/manifest?origin=${encodeURIComponent(appOrigin)}`
 			: '/manifest.webmanifest'
 	);
+	const themeReady = $derived($guids.loaded || $guids.error !== null);
+	const pageBackground = $derived(themeReady ? $branding.background : '#FFFFFF');
 	$effect(() => {
+		document.documentElement.style.setProperty('--page-background', pageBackground);
+		document.documentElement.style.setProperty('--page-text', themeReady ? 'whitesmoke' : '#0d0d0d');
+		document.documentElement.style.setProperty('--footer-text', themeReady ? '#e6e6e6' : '#0d0d0d');
 		document.documentElement.style.setProperty(
 			'--brand-foreground',
 			$branding.foreground
@@ -154,7 +159,7 @@
 <svelte:head>
 	<title>{$branding.name}</title>
 	<link rel="manifest" href={manifestUrl} />
-	<meta name="theme-color" content={$branding.background} />
+	<meta name="theme-color" content={pageBackground} />
 	<link rel="apple-touch-icon" href={$branding.appleIcon} />
 	<link
 		rel="icon"
@@ -259,8 +264,8 @@
 		width: 100%;
 		min-height: 5rem;
 		display: flex;
-		background: var(--brand-background, #00bfff);
-		color: #e6e6e6;
+		background: var(--page-background, white);
+		color: var(--footer-text, #0d0d0d);
 	}
 
 	.fixed-top,

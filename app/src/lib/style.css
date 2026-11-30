@@ -13,8 +13,8 @@ input, textarea, select {
 
 body { 
     margin: 0; 
-    background: var(--brand-background, #00BFFF);
-    color: whitesmoke;
+    background: var(--page-background, white);
+    color: var(--page-text, #0d0d0d);
 }
 
 p { margin: 0; font-size: 1rem; padding: 0.5rem; }
