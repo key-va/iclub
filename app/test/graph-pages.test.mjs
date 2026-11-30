@@ -195,7 +195,7 @@ test('profile ladder match dots show orange for pending and green for active', a
         assert.match(waiting, /data-colour="orange"[^>]*><a [^>]*>Alice versus Bob/);
         if (viewer === 'user_alice') {
             assert.match(waiting, /<button class="grey" aria-label="accept"[^>]*disabled/);
-            assert.match(waiting, /<button class="blue" aria-label="withdraw"/);
+            assert.match(waiting, /<button class="pink" aria-label="withdraw"/);
         } else {
             assert.match(waiting, /<button[^>]*disabled[^>]*><p>no actions<\/p>/);
         }

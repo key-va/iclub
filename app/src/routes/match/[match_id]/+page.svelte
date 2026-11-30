@@ -1,7 +1,7 @@
 <script lang="ts">
+	import NotFound from '#lib/components/NotFound.svelte';
 	import { page } from '$app/state';
 	import {
-		guids,
 		entityOf,
 		relationsOf,
 		typeOf,
@@ -33,5 +33,7 @@
 		{:else}
 			<p>The draw is being prepared.</p>
 		{/if}
-	{:else}<p>{$guids.loaded ? 'Not found' : 'Loading'}</p>{/if}
+	{:else}
+		<NotFound waitForGraph />
+	{/if}
 </div>

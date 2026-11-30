@@ -1,4 +1,5 @@
 <script lang="ts">
+	import NotFound from '#lib/components/NotFound.svelte';
 	import HelpText from '#lib/components/HelpText.svelte';
 	import SummaryHelp from '#lib/components/SummaryHelp.svelte';
 	import { prepareSquareImage } from '#lib/components/images/prepareSquareImage.ts';
@@ -9,7 +10,7 @@
 	import { clearSession } from '#lib/stores/auth.ts';
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
-	import { guids, entityOf, imageOf } from '#lib/stores/guids.ts';
+	import { entityOf, imageOf } from '#lib/stores/guids.ts';
 	import { local } from '#lib/stores/local.ts';
 
 	import HiddenOptions from '#lib/components/hiddenOptions.svelte';
@@ -214,18 +215,7 @@
 			/>
 		</HiddenOptions>
 	{:else}
-		<div class="row right">
-			<p class="truncate">
-				<strong>{$guids.loaded ? 'Not found' : 'Loading'}</strong><br />edit
-			</p>
-			<div class="blank-icon-small"></div>
-		</div>
-
-		<div class="row right">
-			<button class="blue" aria-label="logout" onclick={logout}>
-				<p>reset</p>
-			</button>
-		</div>
+		<NotFound waitForGraph />
 	{/if}
 </div>
 

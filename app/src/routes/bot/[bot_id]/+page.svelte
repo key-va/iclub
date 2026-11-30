@@ -1,4 +1,5 @@
 <script lang="ts">
+	import NotFound from '#lib/components/NotFound.svelte';
 	import HelpText from '#lib/components/HelpText.svelte';
 	import SummaryHelp from '#lib/components/SummaryHelp.svelte';
 	import EntityHeader from '#lib/components/EntityHeader.svelte';
@@ -9,13 +10,14 @@
 </script>
 
 <div class="page">
-	<EntityHeader entity={bot} title="Bot" subtitle="bot" />
-
 	{#if bot}
+		<EntityHeader entity={bot} title="Bot" subtitle="bot" />
 		<SummaryHelp>
 			<p class="info center">{bot.name} is a system automation account.</p>
 			{#snippet help()}<HelpText topic="feature.bot" />{/snippet}
 		</SummaryHelp>
+	{:else}
+		<NotFound waitForGraph />
 	{/if}
 </div>
 

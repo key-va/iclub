@@ -1,4 +1,5 @@
 <script lang="ts">
+	import NotFound from '#lib/components/NotFound.svelte';
 	import RoundSummary from '#lib/components/rounds/RoundSummary.svelte';
 	import RoundUser from '#lib/components/rounds/RoundUser.svelte';
 	import MessageThread from '#lib/components/messages/MessageThread.svelte';
@@ -7,7 +8,6 @@
 	import { roundView, teamRankOrder } from '#lib/components/rounds/roundRules.ts';
 
 	import {
-		guids,
 		entityOf,
 		hrefOf,
 		imageOf,
@@ -79,9 +79,9 @@
 		</div>
 
 		<MessageThread parentId={id} />
-	{:else}<div class="row right">
-			<p>{$guids.loaded ? 'Round not found' : 'Loading…'}</p>
-		</div>{/if}
+	{:else}
+		<NotFound waitForGraph />
+	{/if}
 </div>
 
 <style>

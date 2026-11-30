@@ -1,11 +1,12 @@
 <script lang="ts">
+	import NotFound from '#lib/components/NotFound.svelte';
 	import HelpText from '#lib/components/HelpText.svelte';
 	import SummaryHelp from '#lib/components/SummaryHelp.svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import { local } from '#lib/stores/local.ts';
-	import { guids, entityOf, relationsOf, imageOf } from '#lib/stores/guids.ts';
+	import { entityOf, relationsOf, imageOf } from '#lib/stores/guids.ts';
 	import { isTeamAdmin } from '#lib/components/rounds/roundRules.ts';
 	import { prepareSquareImage } from '#lib/components/images/prepareSquareImage.ts';
 	import { updateTeam } from '#lib/stores/remote.ts';
@@ -104,17 +105,13 @@
 				/>
 			{/snippet}
 		</SummaryHelp>
+	{:else if !team}
+		<NotFound waitForGraph />
 	{:else}
 		<div class="row right">
-			<p>
-				{$guids.loaded
-					? team
-						? team.state !== 'active' && team.state !== 'pending'
-							? 'This team cannot be edited'
-							: 'Only a team admin can edit this team'
-						: 'Team not found'
-					: 'Loading…'}
-			</p>
+			<p>{team.state !== 'active' && team.state !== 'pending'
+				? 'This team cannot be edited'
+				: 'Only a team admin can edit this team'}</p>
 		</div>
 	{/if}
 </div>

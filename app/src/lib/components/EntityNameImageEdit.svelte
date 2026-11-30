@@ -1,4 +1,5 @@
 <script lang="ts">
+	import NotFound from '#lib/components/NotFound.svelte';
 	import HelpText from '#lib/components/HelpText.svelte';
 	import SummaryHelp from '#lib/components/SummaryHelp.svelte';
 	import { prepareSquareImage } from '#lib/components/images/prepareSquareImage.ts';
@@ -9,7 +10,6 @@
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import {
-		guids,
 		entityOf,
 		imageOf,
 		relationsOf,
@@ -146,17 +146,15 @@
 			{/snippet}
 		</SummaryHelp>
 
+	{:else if !entity}
+		<NotFound waitForGraph />
 	{:else}
 		<div class="row right">
 			<p class="truncate">
 				<strong>
-					{$guids.loaded
-						? entity
-							? !canEdit
-								? 'This comp can be edited while awaiting club approval'
-								: `Only a ${type} admin can edit this ${type}`
-							: 'Not found'
-						: 'Loading'}
+					{!canEdit
+						? 'This comp can be edited while awaiting club approval'
+						: `Only a ${type} admin can edit this ${type}`}
 				</strong><br />edit
 			</p>
 			<div class="blank-icon-small"></div>

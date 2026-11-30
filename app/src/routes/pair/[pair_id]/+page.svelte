@@ -1,4 +1,5 @@
 <script lang="ts">
+	import NotFound from '#lib/components/NotFound.svelte';
 	import HelpText from '#lib/components/HelpText.svelte';
 	import ActionConfirmation from '#lib/components/ActionConfirmation.svelte';
 	import HiddenOptions from '#lib/components/hiddenOptions.svelte';
@@ -7,7 +8,6 @@
 	import { retirePair } from '#lib/stores/remote.ts';
 	import { page } from '$app/state';
 	import {
-		guids,
 		entityOf,
 		relationsOf,
 		typeOf,
@@ -64,5 +64,7 @@
 				/>
 			</HiddenOptions>
 		{/if}
-	{:else}<p>{$guids.loaded ? 'Not found' : 'Loading'}</p>{/if}
+	{:else}
+		<NotFound waitForGraph />
+	{/if}
 </div>

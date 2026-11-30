@@ -1,4 +1,5 @@
 <script lang="ts">
+	import NotFound from '#lib/components/NotFound.svelte';
 	import EntityAdmins from '#lib/components/EntityAdmins.svelte';
 	import HelpText from '#lib/components/HelpText.svelte';
 	import RejectCreationRequest from '#lib/components/RejectCreationRequest.svelte';
@@ -6,7 +7,7 @@
 	import { compSystemSetting } from '#lib/components/competitions/compSystemSetting.ts';
 	import { page } from '$app/state';
 	import { local } from '#lib/stores/local.ts';
-	import { entityOf, guids, hrefOf, imageOf, nameOf, relationsOf, typeOf } from '#lib/stores/guids.ts';
+	import { entityOf, hrefOf, imageOf, nameOf, relationsOf, typeOf } from '#lib/stores/guids.ts';
 	import { acceptCompetitionPair, competitionEntry } from '#lib/stores/remote.ts';
 	import ActionConfirmation from '#lib/components/ActionConfirmation.svelte';
 	import ActionLink from '#lib/components/ActionLink.svelte';
@@ -184,6 +185,6 @@
 		<EntityHeader entity={elim} />
 		<p>This competition type is unavailable.</p>
 	{:else}
-		<p>{$guids.loaded ? 'Not found' : 'Loading'}</p>
+		<NotFound waitForGraph />
 	{/if}
 </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import NotFound from '#lib/components/NotFound.svelte';
 	import EntityAdmins from '#lib/components/EntityAdmins.svelte';
 	import UserMatch from '#lib/components/matches/UserMatch.svelte';
 	import LadderActions from '#lib/components/ladders/LadderActions.svelte';
@@ -6,7 +7,6 @@
 	import { page } from '$app/state';
 	import { local } from '#lib/stores/local.ts';
 	import {
-		guids,
 		nameOf,
 		entityOf,
 		relationsOf,
@@ -131,12 +131,7 @@
 		<EntityAdmins entityId={ladderId} title="Ladder Admins" />
 		<LadderActions {ladder} section="options" />
 	{:else}
-		<div class="row right">
-			<p class="truncate">
-				<strong>{$guids.loaded ? 'Not found' : 'Loading'}</strong><br />ladder
-			</p>
-			<div class="blank-icon-small"></div>
-		</div>
+		<NotFound waitForGraph />
 	{/if}
 </div>
 

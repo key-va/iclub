@@ -1,6 +1,7 @@
 <script lang="ts">
+	import NotFound from '#lib/components/NotFound.svelte';
 	import { page } from '$app/state';
-	import { guids, entityOf } from '#lib/stores/guids.ts';
+	import { entityOf } from '#lib/stores/guids.ts';
 	import { teamView } from '#lib/components/rounds/roundRules.ts';
 	import EntityHeader from '#lib/components/EntityHeader.svelte';
 	import TeamSummary from '#lib/components/teams/TeamSummary.svelte';
@@ -14,9 +15,7 @@
 		<EntityHeader entity={team} />
 		<TeamSummary {team} />
 	{:else}
-		<div class="row right">
-			<p>{$guids.loaded ? 'Team not found' : 'Loading…'}</p>
-		</div>
+		<NotFound waitForGraph />
 	{/if}
 </div>
 
