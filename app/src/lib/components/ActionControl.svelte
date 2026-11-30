@@ -11,6 +11,7 @@
 		tone?: 'blue' | 'green' | 'orange';
 		label?: string;
 		arrow?: boolean;
+		hideArrow?: boolean;
 		showLabel?: boolean;
 		onsuccess?: (result: ApiResponse) => void | Promise<void>;
 		children?: Snippet;
@@ -33,6 +34,7 @@
 		tone,
 		label,
 		arrow = false,
+		hideArrow = false,
 		showLabel = false,
 		onsuccess,
 		children
@@ -187,7 +189,7 @@
 		onclick={start}
 	>
 		{#if !arrow || showLabel || (!confirm && inline)}<p>{name}</p>{/if}
-		{#if confirm || (!inline && arrow)}
+		{#if !hideArrow && (confirm || (!inline && arrow))}
 			<svg
 				class="action-arrow"
 				aria-hidden="true"

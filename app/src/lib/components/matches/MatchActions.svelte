@@ -45,12 +45,14 @@
 		disabled={!pendingLadder || !isMatchSide(links, $local.caller_id, 'defender')}
 		action={() => acceptMatch(match.rk)}
 	/>
-	{@render withdrawButton()}
+	<ActionQuick inline name="withdraw"
+		disabled={!canWithdraw}
+		action={() => withdrawMatch(match.rk)}
+	/>
 {/snippet}
 {#snippet withdrawButton()}
-	<ActionConfirmation inline name="withdraw" arrow={!quick} showLabel navigate={false}
+	<ActionConfirmation inline name="withdraw" hideArrow navigate={false}
 		message={`withdraw your challenge for ${match.name}?`}
-		disabled={!canWithdraw}
 		action={() => withdrawMatch(match.rk)}
 	/>
 {/snippet}
