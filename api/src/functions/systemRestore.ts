@@ -1,7 +1,7 @@
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 
 import { DefaultAzureCredential } from "@azure/identity";
-import { TableClient } from "@azure/data-tables";
+import { TableClient, type TransactionAction } from "@azure/data-tables";
 
 import { doBotVerification } from "../services/doSignatureVerification";
 import { doGuidsToPublic } from "../services/doGuidsToPublic";
@@ -17,6 +17,56 @@ const tableClient = new TableClient(
     "guids",
     credential
 );
+
+const maxBatchOperations = 100;
+// Leave room below Azure's 4 MiB limit for multipart framing and SDK serialization.
+const batchByteBudget = 2 * 1024 * 1024;
+const batchConcurrency = 8;
+
+function planBatches(partitions: Map<string, TransactionAction[]>) {
+    const batches: TransactionAction[][] = [];
+    for (const actions of partitions.values()) {
+        let batch: TransactionAction[] = [];
+        let bytes = 0;
+        for (const action of actions) {
+            const estimatedBytes = 2 * Buffer.byteLength(JSON.stringify(action[1])) + 2048;
+            if (batch.length && (batch.length === maxBatchOperations || bytes + estimatedBytes > batchByteBudget)) {
+                batches.push(batch);
+                batch = [];
+                bytes = 0;
+            }
+            batch.push(action);
+            bytes += estimatedBytes;
+        }
+        if (batch.length) batches.push(batch);
+    }
+    return batches;
+}
+
+function addAction(partitions: Map<string, TransactionAction[]>, action: TransactionAction) {
+    const partition = action[1].partitionKey;
+    let actions = partitions.get(partition);
+    if (!actions) partitions.set(partition, actions = []);
+    actions.push(action);
+}
+
+async function submitBatches(batches: TransactionAction[][]) {
+    let next = 0;
+    let failed = false;
+    const workers = Array.from({ length: Math.min(batchConcurrency, batches.length) }, async () => {
+        try {
+            while (!failed && next < batches.length)
+                await tableClient.submitTransaction(batches[next++]);
+        } catch (error) {
+            failed = true;
+            throw error;
+        }
+    });
+    // Drain in-flight requests before returning a failure.
+    const results = await Promise.allSettled(workers);
+    for (const result of results)
+        if (result.status === "rejected") throw result.reason;
+}
 
 export async function systemRestore(
     request: HttpRequest,
@@ -42,7 +92,8 @@ export async function systemRestore(
             };
         }
 
-        // Check every row has a pk and rk before changing the table.
+        const inserts = new Map<string, TransactionAction[]>();
+        const keys = new Set<string>();
         for (const row of rows) {
             if (
                 !row ||
@@ -52,47 +103,30 @@ export async function systemRestore(
             ) {
                 return {
                     status: 400,
-                    jsonBody: {
-                        success: false,
-                        message: "Every row must contain pk and rk."
-                    }
+                    jsonBody: { success: false, message: "Every row must contain pk and rk." }
                 };
             }
+            const key = JSON.stringify([row.pk, row.rk]);
+            if (keys.has(key))
+                return { status: 400, jsonBody: { success: false, message: "Duplicate pk and rk." } };
+            keys.add(key);
+            const { pk, rk, ts, et, ...properties } = row;
+            addAction(inserts, ["create", { ...properties, partitionKey: pk, rowKey: rk }]);
         }
+        const insertBatches = planBatches(inserts);
 
-        // Clear the existing guids table.
+        const deletes = new Map<string, TransactionAction[]>();
         let deleted = 0;
-
-        for await (const entity of tableClient.listEntities()) {
-            await tableClient.deleteEntity(
-                entity.partitionKey,
-                entity.rowKey
-            );
-
+        for await (const { partitionKey, rowKey } of tableClient.listEntities({
+            queryOptions: { select: ["PartitionKey", "RowKey"] }
+        })) {
+            addAction(deletes, ["delete", { partitionKey, rowKey }]);
             deleted++;
         }
 
-        // Restore the supplied rows.
-        let restored = 0;
-
-        for (const row of rows) {
-
-            const {
-                pk,
-                rk,
-                ts,
-                et,
-                ...properties
-            } = row;
-
-            await tableClient.createEntity({
-                partitionKey: pk,
-                rowKey: rk,
-                ...properties
-            });
-
-            restored++;
-        }
+        await submitBatches(planBatches(deletes));
+        await submitBatches(insertBatches);
+        const restored = rows.length;
 
         // Publish the resulting table.
         const exported = await doGuidsToPublic();

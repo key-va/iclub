@@ -3,6 +3,8 @@ const {test,beforeEach,after}=require('node:test');
 const assert=require('node:assert/strict');const crypto=require('node:crypto');
 const Module=require('node:module');const original=Module._load;
 const stores={guids:new Map(),auths:new Map()};let deletes=0,exportsCount=0,authReads=0;
+const transactions=[];
+let activeTransactions=0,maxActiveTransactions=0,failDeletes=false;
 const key=(pk,rk)=>`${pk}|${rk}`;
 const seed=(table,pk,rk,props={})=>stores[table].set(key(pk,rk),{partitionKey:pk,rowKey:rk,...props});
 class TableClient{
@@ -15,6 +17,27 @@ class TableClient{
  }
  async deleteEntity(pk,rk){deletes++;stores[this.table].delete(key(pk,rk));}
  async createEntity(row){stores[this.table].set(key(row.partitionKey,row.rowKey),{...row});}
+ async submitTransaction(actions){
+  assert.ok(actions.length>0 && actions.length<=100);
+  assert.equal(new Set(actions.map(([,row])=>row.partitionKey)).size,1);
+  transactions.push([actions[0][0],actions.length]);
+  maxActiveTransactions=Math.max(maxActiveTransactions,++activeTransactions);
+  try {
+   await new Promise(resolve=>setImmediate(resolve));
+   for(const [action,row] of actions){
+    if(action==='delete'){
+     if(failDeletes)throw Error('Delete transaction failed');
+     await this.deleteEntity(row.partitionKey,row.rowKey);
+    }else{
+     assert.equal(action,'create');
+     await this.createEntity(row);
+    }
+   }
+  } finally {
+   activeTransactions--;
+  }
+ }
+
 }
 Module._load=function(id){
  if(id==='@azure/functions')return {app:{http(){}}};
@@ -31,7 +54,7 @@ const {systemManifest}=require('../dist/src/functions/systemManifest');
 const {ladderDelete}=require('../dist/src/functions/ladderDelete');
 const context={error(){},log(){},warn(){}};
 const botId='bot_0000-00-00_00-00-00_bootstrap00b';const botKey='test-only-bot-key-never-a-real-secret';
-beforeEach(()=>{Object.values(stores).forEach(s=>s.clear());deletes=exportsCount=authReads=0;process.env.INTRA_CLUB_BOT_KEY=botKey;delete process.env.SYSTEM_BOT_SECRET;});
+beforeEach(()=>{Object.values(stores).forEach(s=>s.clear());deletes=exportsCount=authReads=0;transactions.length=0;activeTransactions=maxActiveTransactions=0;failDeletes=false;process.env.INTRA_CLUB_BOT_KEY=botKey;delete process.env.SYSTEM_BOT_SECRET;});
 after(()=>Module._load=original);
 const restore=body=>systemRestore({json:async()=>body},context);
 test('bot key replaces cryptographic signature without a registered device or auth lookup',async()=>{
@@ -70,6 +93,38 @@ test('restore supports an empty bootstrap database and the authenticated data en
  const response=await restore({caller_id:botId,signature:botKey,data:rows});assert.equal(response.status,200);assert.equal(stores.guids.size,2);assert.equal(exportsCount,1);
  const invalid=await restore({caller_id:botId,signature:botKey,data:[{pk:'club'}]});assert.equal(invalid.status,400);assert.equal(deletes,0);
  const cleared=await restore({caller_id:botId,signature:botKey,data:[]});assert.equal(cleared.status,200);assert.equal(deletes,2);assert.equal(stores.guids.size,0);
+});
+test('restore batches by partition, completes deletes before creates, and publishes once',async()=>{
+ const rows=Array.from({length:201},(_,i)=>{
+  seed('guids','match',`match_${i}`,{state:'pending'});
+  return {pk:'match',rk:`match_${i}`,state:'complete',ts:'exported',et:'exported'};
+ });
+ for(let i=0;i<10;i++){
+  seed('guids',`match_${i}`,'old_relation');
+  rows.push({pk:`match_${i}`,rk:'new_relation'});
+ }
+ const response=await restore({caller_id:botId,signature:botKey,data:rows});
+ assert.equal(response.status,200);
+ assert.deepEqual(response.jsonBody.data,{deleted:211,restored:211,exported:211});
+ assert.deepEqual(transactions.slice(0,3),[['delete',100],['delete',100],['delete',1]]);
+ assert.deepEqual(transactions.slice(13,16),[['create',100],['create',100],['create',1]]);
+ assert.equal(transactions.length,26);
+ assert.equal(maxActiveTransactions,8);
+ assert.equal(exportsCount,1);
+ assert.deepEqual(stores.guids.get(key('match','match_0')),{partitionKey:'match',rowKey:'match_0',state:'complete'});
+ assert.equal(stores.guids.has(key('match_0','old_relation')),false);
+});
+test('restore rejects duplicate keys before writes and skips inserts and export if deletes fail',async()=>{
+ seed('guids','club','club_existing');
+ const auth={caller_id:botId,signature:botKey};
+ const row={pk:'club',rk:'club_new'};
+ assert.equal((await restore({...auth,data:[row,row]})).status,400);
+ assert.deepEqual(transactions,[]);
+ failDeletes=true;
+ assert.equal((await restore({...auth,data:[row]})).status,500);
+ assert.deepEqual(transactions,[['delete',1]]);
+ assert.equal(exportsCount,0);
+ assert.equal(stores.guids.has(key('club','club_existing')),true);
 });
 test('about and manifest remain public and never expose the bot key',async()=>{
  seed('guids','club','club_next',{name:'Next Club',url:'next.intra.club',foreground:'#00BFFF',background:'#B67233'});
