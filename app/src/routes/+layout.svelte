@@ -85,7 +85,7 @@
 
 		const animation = wipeShape.animate(
 			{ transform: [sweep ? 'scaleX(0)' : 'scale(0)', 'none'] },
-			{ duration: 250, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)', fill: 'forwards' }
+			{ duration: 400, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)', fill: 'forwards' }
 		);
 		wipe = animation;
 		void navigation.complete.catch(() => {
@@ -105,7 +105,7 @@
 		return () => {
 			if (wipe !== animation) return;
 			revealFrame = requestAnimationFrame(() => {
-				const reveal = wipeLayer.animate({ opacity: [1, 0] }, { duration: 150, fill: 'forwards' });
+				const reveal = wipeLayer.animate({ opacity: [1, 0] }, { duration: 300, fill: 'forwards' });
 				fade = reveal;
 				void reveal.finished.then(() => {
 					if (fade === reveal) clearWipe();
