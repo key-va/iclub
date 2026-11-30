@@ -48,7 +48,7 @@
 	{@render withdrawButton()}
 {/snippet}
 {#snippet withdrawButton()}
-	<ActionConfirmation inline name="withdraw" arrow={!quick} navigate={false}
+	<ActionConfirmation inline name="withdraw" arrow={!quick} showLabel navigate={false}
 		message={`withdraw your challenge for ${match.name}?`}
 		disabled={!canWithdraw}
 		action={() => withdrawMatch(match.rk)}

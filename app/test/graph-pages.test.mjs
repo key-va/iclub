@@ -213,7 +213,7 @@ test('match defender permissions, competitor names and messages survive the look
     assert.equal(hasAction(html, 'accept'), true);
     const challenger = await output('match', 'user_alice');
     assert.equal(hasAction(challenger, 'accept'), false);
-    assert.match(challenger, /class="row right action-row page-actions"[\s\S]*?aria-label="withdraw"[\s\S]*?aria-label="help"/);
+    assert.match(challenger, /class="row right action-row page-actions"[\s\S]*?aria-label="withdraw"[^>]*>[\s\S]*?<p>withdraw<\/p>[\s\S]*?aria-label="help"/);
     assert.match(challenger, /aria-label="More Options"[\s\S]*aria-label="forfeit"/);
     assert.equal(hasAction(html, 'withdraw'), false);
 });
