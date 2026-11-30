@@ -2,7 +2,7 @@
 	import { branding } from '#lib/stores/branding.ts';
 	import '#lib/style.css';
 	import { onMount } from 'svelte';
-	import { goto, onNavigate } from '$app/navigation';
+	import { beforeNavigate, goto, onNavigate } from '$app/navigation';
 	import { PUBLIC_URL, API_URL } from '#lib/config.ts';
 	import { guids, nameOf, hrefOf } from '#lib/stores/guids.ts';
 	import { local } from '#lib/stores/local.ts';
@@ -48,33 +48,70 @@
 	let originX = innerWidth;
 	let originY = innerHeight;
 
-	// forward navigations wipe out from the tap; back navigations (popstate) wipe back into it
-	onNavigate((navigation) => {
-		// the root page only redirects on load, so it shouldn't animate
-		if (navigation.from?.url.pathname === '/') return;
-		if (
-			!document.startViewTransition ||
-			matchMedia('(prefers-reduced-motion: reduce)').matches
-		)
+	let wipeLayer: HTMLDivElement;
+	let wipeShape: HTMLDivElement;
+	let wipe: Animation | undefined;
+	let fade: Animation | undefined;
+	let revealFrame = 0;
+
+	function clearWipe() {
+		cancelAnimationFrame(revealFrame);
+		fade?.cancel();
+		wipe?.cancel();
+		fade = wipe = undefined;
+		wipeLayer.hidden = true;
+	}
+
+	beforeNavigate((navigation) => {
+		const from = navigation.from?.url;
+		const to = navigation.to?.url;
+		if (navigation.willUnload || navigation.shallow || !from || !to ||
+			from.pathname === '/' || (from.pathname === to.pathname && from.search === to.search) ||
+			matchMedia('(prefers-reduced-motion: reduce)').matches)
 			return;
 
-		const root = document.documentElement;
-		const maxX = Math.max(originX, innerWidth - originX);
-		const maxY = Math.max(originY, innerHeight - originY);
+		clearWipe();
+		const sweep = navigation.type === 'popstate';
+		const event = navigation.type === 'link' ? navigation.event : undefined;
+		const pointer = event instanceof MouseEvent && event.detail > 0 ? event : undefined;
+		const x = pointer?.clientX ?? originX;
+		const y = pointer?.clientY ?? originY;
+		const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) + 1;
+		wipeLayer.hidden = false;
+		wipeShape.classList.toggle('sweep', sweep);
+		wipeShape.style.setProperty('--wipe-x', `${x - radius}px`);
+		wipeShape.style.setProperty('--wipe-y', `${y - radius}px`);
+		wipeShape.style.setProperty('--wipe-diameter', `${radius * 2}px`);
 
-		root.style.setProperty('--wipe-x', `${originX}px`);
-		root.style.setProperty('--wipe-y', `${originY}px`);
-		root.style.setProperty('--wipe-r', `${Math.hypot(maxX, maxY)}px`);
-		root.dataset.nav = navigation.type === 'popstate' ? 'back' : 'forward';
-
-		return new Promise((resolve) => {
-			const transition = document.startViewTransition(async () => {
-				resolve();
-				await navigation.complete;
-			});
-
-			transition.finished.finally(() => delete root.dataset.nav);
+		const animation = wipeShape.animate(
+			{ transform: [sweep ? 'scaleX(0)' : 'scale(0)', 'none'] },
+			{ duration: 250, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)', fill: 'forwards' }
+		);
+		wipe = animation;
+		void navigation.complete.catch(() => {
+			if (wipe === animation) clearWipe();
 		});
+	});
+
+	onNavigate(async () => {
+		const animation = wipe;
+		if (!animation || fade) return;
+		try {
+			// Let the route load during the wipe, then render behind the white overlay.
+			await animation.finished;
+		} catch {
+			return;
+		}
+		return () => {
+			if (wipe !== animation) return;
+			revealFrame = requestAnimationFrame(() => {
+				const reveal = wipeLayer.animate({ opacity: [1, 0] }, { duration: 150, fill: 'forwards' });
+				fade = reveal;
+				void reveal.finished.then(() => {
+					if (fade === reveal) clearWipe();
+				}, () => {});
+			});
+		};
 	});
 
 	onMount(() => {
@@ -102,6 +139,7 @@
 
 		return () => {
 			removeEventListener('pointerdown', track, true);
+			clearWipe();
 			guids.stopAutoRefresh();
 			stopPush();
 		};
@@ -125,8 +163,9 @@
 	/>
 </svelte:head>
 
-<div class="wipe-tint" aria-hidden="true"></div>
-<div class="wipe-edge" aria-hidden="true"></div>
+<div class="navigation-wipe" bind:this={wipeLayer} hidden aria-hidden="true">
+	<div class="navigation-wipe-shape" bind:this={wipeShape}></div>
+</div>
 
 <div class="fixed-top">
 	<div class="row right">
