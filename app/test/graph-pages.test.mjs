@@ -186,6 +186,10 @@ test('profile ladder match dots show orange for pending and green for active', a
         { pk: 'user_alice', rk: 'ladder_test', is_participant: true, state: 'busy', rank: 2 },
         { pk: 'user_alice', rk: 'match_test', role: 'challenger' }
     );
+    for (const participant of ['user_alice', 'user_bob']) {
+        const ladder = await output('ladder', participant, undefined, rows);
+        assert.match(ladder, /data-colour="orange"[^>]*><a [^>]*>Alice versus Bob/);
+    }
     const defender = await output('user', 'user_bob', 'user_bob', rows);
     assert.match(defender, /data-colour="orange"[^>]*><a [^>]*>Alice versus Bob/);
     assert.match(defender, /<button class="blue" aria-label="accept"/);
@@ -395,7 +399,7 @@ test('doubles ladder pair pages show the ladder and match actions before the mem
 
     const pending = (await output('pair', 'user_bob', 'pair_first', rows)).replaceAll(/<!--.*?-->/g, '');
     assert.match(pending, /0 won • lost 0[\s\S]*aria-label="help"[\s\S]*Doubles ladder<\/a><p>in a match<\/p>rank 1/);
-    assert.match(pending, /data-colour="red"[^>]*><a [^>]*>Second pair vs Alice and Bob<\/a>[\s\S]*aria-label="accept"[\s\S]*<\/div>\s*<div class="group">\s*<article[^>]*><a [^>]*>Alice<\/a><p>member[\s\S]*Bob<\/a><p>member[\s\S]*Match History[\s\S]*More Options/);
+    assert.match(pending, /data-colour="orange"[^>]*><a [^>]*>Second pair vs Alice and Bob<\/a>[\s\S]*aria-label="accept"[\s\S]*<\/div>\s*<div class="group">\s*<article[^>]*><a [^>]*>Alice<\/a><p>member[\s\S]*Bob<\/a><p>member[\s\S]*Match History[\s\S]*More Options/);
     assert.doesNotMatch(pending, /No pending matches|issue challenge/);
 
     rows.find(row => row.pk === 'match' && row.rk === 'match_doubles').state = 'complete';
