@@ -12,7 +12,7 @@ before(async () => {
                 <script>let { href, title, description, detail, children, colour, isWhite, currentSelection } = $props();</script>
                 <article data-colour={colour} data-white={isWhite}><a {href}>{title}</a><p>{description}</p>{@render detail?.()}{@render children?.()}{#if !children && currentSelection}<button disabled><p>{currentSelection}</p></button>{/if}</article>`;
             if (path.endsWith('/components/hiddenOptions.svelte')) return `
-                <script>let { title, children } = $props();</script><section aria-label={title}>{@render children?.()}</section>`;
+                <script>let { title, children, badge } = $props();</script><section aria-label={title} data-count={badge}>{@render children?.()}</section>`;
             if (path.endsWith('/components/apiService.svelte')) return `
                 <script>let { name, disabled = false, children } = $props();</script>
                 <button aria-label={name} {disabled}>{name}</button>{@render children?.()}`;
@@ -60,9 +60,9 @@ function fixture() {
     link('message_test', 'user_alice', { role: 'sender' });
     return items;
 }
-async function output(type, caller = 'user_admin', viewedId, items = fixture()) {
+async function output(type, caller = 'user_admin', viewedId, items = fixture(), deviceId = null) {
     await loadGraph(guids, items);
-    local.setLocalData({ caller_id: caller, device_id: null, connect_key: null });
+    local.setLocalData({ caller_id: caller, device_id: deviceId, connect_key: null });
     return render(pages[type], {
         context: new Map([['__request__', { page: { params: { [`${type}_id`]: viewedId ?? (type === 'user' ? 'user_alice' : `${type}_test`) } } }]])
     }).body;
@@ -365,8 +365,18 @@ test('Browse shows About and lists active entities and competitions accepting en
     assert.match(html, /Open entries<\/a><p>comp<\/p>/);
     assert.match(html, /Active draw/);
     assert.doesNotMatch(html, />Browse<|>Profile<|Pending team|Pending group|Pending comp|Finished draw/);
+    assert.match(html, /aria-label="Ladders" data-count="1"[\s\S]*Open ladder[\s\S]*aria-label="Competitions" data-count="2"[\s\S]*Open entries[\s\S]*aria-label="Teams" data-count="0"[\s\S]*aria-label="Groups" data-count="0"/);
+    assert.doesNotMatch(html, />New (?:Ladder|Team)</);
+    const signedIn = await output('browse', 'user_admin', undefined, rows, 'device_test');
+    assert.match(signedIn, /aria-label="Teams" data-count="0"[\s\S]*href="\/team\/create">New Team[\s\S]*aria-label="Groups"/);
+    assert.doesNotMatch(signedIn, />New Ladder</);
+    const noLadders = await output('browse', 'user_admin', undefined, rows.filter(row => row.pk !== 'ladder'), 'device_test');
+    assert.match(noLadders, /aria-label="Ladders" data-count="0"[\s\S]*href="\/ladder\/create">New Ladder[\s\S]*aria-label="Competitions"/);
     const profile = await output('user', 'user_admin', 'user_admin', [
-        ...fixture(), ...rows,
+        ...fixture().map(row => row.pk === 'user_admin' && row.rk === 'group_test'
+            ? { ...row, is_participant: true }
+            : row),
+        ...rows,
         ...rows.flatMap((row) => [
             { pk: 'user_admin', rk: row.rk, is_participant: true },
             { pk: 'club_test', rk: row.rk }
@@ -376,6 +386,8 @@ test('Browse shows About and lists active entities and competitions accepting en
     assert.match(profile, /Open entries/);
     assert.match(profile, /Active draw/);
     assert.match(profile, /Pending Approval[\s\S]*Pending comp[\s\S]*Pending group[\s\S]*Pending team/);
+    assert.match(profile.replaceAll(/<!--.*?-->/g, ''), /aria-label="Pending Approval" data-count="3"><\/section>\s*<div class="group">[\s\S]*?Pending comp[\s\S]*?Pending group[\s\S]*?Pending team[\s\S]*?<\/div>\s*<section aria-label="Ladders"/);
+    assert.match(profile, /aria-label="Ladders" data-count="2"[\s\S]*Open ladder[\s\S]*aria-label="Competitions" data-count="2"[\s\S]*Open entries[\s\S]*aria-label="Teams" data-count="1"[\s\S]*Team A[\s\S]*aria-label="Groups" data-count="1"[\s\S]*Social group/);
     assert.doesNotMatch(profile, /Finished draw/);
 });
 

@@ -4,6 +4,7 @@
 	import { local } from '#lib/stores/local.ts';
 	import { entities, hrefOf, imageOf, isBrowsableEntity } from '#lib/stores/guids.ts';
 
+	import HiddenOptions from '#lib/components/hiddenOptions.svelte';
 	import RouteLink from '#lib/components/routeLink.svelte';
 
 	const isLoggedIn = $derived(Boolean($local.caller_id && $local.device_id));
@@ -16,8 +17,17 @@
 	const browsable = $derived($entities.filter(isBrowsableEntity)
 		.sort((a, b) => (a.name ?? 'no name').localeCompare(b.name ?? 'no name')));
 
+	const sections = [
+		{ type: 'ladder', title: 'Ladders', create: 'New Ladder', description: 'create a new ladder' },
+		{ type: 'comp', title: 'Competitions', create: 'New Competition', description: 'create a new comp' },
+		{ type: 'team', title: 'Teams', create: 'New Team', description: 'create a new team' },
+		{ type: 'group', title: 'Groups', create: 'New Group', description: 'create a new group' }
+	];
+	const search = $derived(filter.trim());
+	const nameQuery = $derived(search ? `?name=${encodeURIComponent(search)}` : '');
+
 	const filtered = $derived.by(() => {
-		const q = filter.trim().toLowerCase();
+		const q = search.toLowerCase();
 		if (!q) return browsable;
 		return browsable.filter((e) =>
 			`${e.name ?? ''} ${e.pk}`.toLowerCase().includes(q)
@@ -60,37 +70,26 @@
 		</div>
 	</div>
 
-	{#each filtered as entity (entity.rk)}
-		<RouteLink
-			href={hrefOf(entity.rk)}
-			title={entity.name ?? 'no name'}
-			description={entity.pk}
-			image={imageOf(entity.rk)}
-		/>
+	{#each sections as section (section.type)}
+		{@const items = filtered.filter((entity) => entity.pk === section.type)}
+		<HiddenOptions title={section.title} badge={items.length} />
+		{#each items as entity (entity.rk)}
+			<RouteLink
+				href={hrefOf(entity.rk)}
+				title={entity.name ?? 'no name'}
+				description={entity.pk}
+				image={imageOf(entity.rk)}
+			/>
+		{:else}
+			{#if isLoggedIn && (section.type === 'ladder' || section.type === 'team' || (search && filtered.length === 0))}
+				<RouteLink
+					href={`/${section.type}/create${section.type === 'team' ? '' : nameQuery}`}
+					title={section.create}
+					description={section.description}
+				/>
+			{/if}
+		{/each}
 	{/each}
-
-	{#if isLoggedIn && filter.trim() && filtered.length === 0}
-		<RouteLink
-			href={`/ladder/create?name=${encodeURIComponent(filter.trim())}`}
-			title="New Ladder"
-			description="create a new ladder"
-		/>
-		<RouteLink
-			href="/team/create"
-			title="New Team"
-			description="create a new team"
-		/>
-		<RouteLink
-			href={`/group/create?name=${encodeURIComponent(filter.trim())}`}
-			title="New Group"
-			description="create a new group"
-		/>
-		<RouteLink
-			href={`/comp/create?name=${encodeURIComponent(filter.trim())}`}
-			title="New Competition"
-			description="create a new comp"
-		/>
-	{/if}
 </div>
 
 <style>

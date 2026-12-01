@@ -55,12 +55,21 @@
 		: []);
 	const activeMemberships = $derived(relatedRows.filter((row) => isBrowsableEntity(entityOf(row.rk)))
 		.sort((a, b) => nameOf(a.rk).localeCompare(nameOf(b.rk))));
-	const groups = $derived(activeMemberships.filter((row) => typeOf(row.rk) === 'group'));
+	const groups = $derived(activeMemberships.filter((row) =>
+		typeOf(row.rk) === 'group' && (row.is_participant === true || row.state === 'pending')
+	));
 	const competitions = $derived(activeMemberships.filter((row) =>
 		typeOf(row.rk) === 'comp' && (row.is_admin === true || row.state !== 'closed')
 	));
 	const teams = $derived(activeMemberships.filter((row) => typeOf(row.rk) === 'team'));
 	const ladders = $derived(activeMemberships.filter((row) => typeOf(row.rk) === 'ladder'));
+
+	const sections = $derived([
+		{ type: 'ladder', title: 'Ladders', memberships: ladders },
+		{ type: 'comp', title: 'Competitions', memberships: competitions },
+		{ type: 'team', title: 'Teams', memberships: teams },
+		{ type: 'group', title: 'Groups', memberships: groups }
+	]);
 
 	async function logout() {
 		await clearSession();
@@ -76,45 +85,46 @@
 		</MatchRecord>
 
 		{#if adminClubs.length}
-			<div class="group">
-				<HiddenOptions title="Pending Approval" badge={pendingApprovals.length} />
-				{#each pendingApprovals as entity (entity.rk)}
-					<RouteLink href={hrefOf(entity.rk)} title={entity.name} description={entity.pk}
-						image={imageOf(entity.rk)} />
-				{/each}
-			</div>
-		{/if}
-
-		{#each pendingCreations as entity (entity.rk)}
-			<RouteLink href={hrefOf(entity.rk)} title={entity.name} description="pending club approval"
-				image={imageOf(entity.rk)} isWhite />
-		{/each}
-
-		{#each ladders as ladder (ladder.rk)}
-			<UserLadder user={user_entity} ladder={entityOf(ladder.rk)!} />
-		{:else}
-			{#if viewingOwnPage && pendingCreations.length === 0 && ladders.length === 0 && teams.length === 0 && groups.length === 0 && competitions.length === 0}
+			<HiddenOptions title="Pending Approval" badge={pendingApprovals.length} />
+			{#if pendingApprovals.length}
 				<div class="group">
-					<RouteLink
-						href="/browse"
-						title="Browse"
-						description="ladders, teams, groups and competitions"
-					/>
+					{#each pendingApprovals as entity (entity.rk)}
+						<RouteLink href={hrefOf(entity.rk)} title={entity.name} description={entity.pk}
+							image={imageOf(entity.rk)} />
+					{/each}
 				</div>
 			{/if}
+		{/if}
+
+		{#each sections as section (section.type)}
+			{@const requests = pendingCreations.filter((entity) => entity.pk === section.type)}
+			<HiddenOptions title={section.title} badge={section.memberships.length + requests.length} />
+			{#each requests as entity (entity.rk)}
+				<RouteLink href={hrefOf(entity.rk)} title={entity.name} description="pending club approval"
+					image={imageOf(entity.rk)} isWhite />
+			{/each}
+			{#each section.memberships as membership (membership.rk)}
+				{#if section.type === 'ladder'}
+					<UserLadder user={user_entity} ladder={entityOf(membership.rk)!} />
+				{:else if section.type === 'comp'}
+					<UserCompetition user={user_entity} competition={membership} />
+				{:else if section.type === 'team'}
+					<UserTeam user={user_entity} team={membership} />
+				{:else}
+					<UserGroup user={user_entity} group={membership} />
+				{/if}
+			{/each}
 		{/each}
 
-		{#each competitions as competition (competition.rk)}
-			<UserCompetition user={user_entity} {competition} />
-		{/each}
-
-		{#each teams as team (team.rk)}
-			<UserTeam user={user_entity} {team} />
-		{/each}
-
-		{#each groups as group (group.rk)}
-			<UserGroup user={user_entity} {group} />
-		{/each}
+		{#if viewingOwnPage && !pendingCreations.length && sections.every((section) => !section.memberships.length)}
+			<div class="group">
+				<RouteLink
+					href="/browse"
+					title="Browse"
+					description="ladders, teams, groups and competitions"
+				/>
+			</div>
+		{/if}
 
 		<MatchHistory parentId={user_id} />
 
