@@ -55,31 +55,31 @@ async function renderUser({ format = 'singles', relation = {}, caller = 'user_ad
 test('admin-only relations display administrator without an acceptance action', async () => {
     const html = await renderUser({ relation: { is_admin: true } });
     assert.match(html, /administrator/);
-    assert.doesNotMatch(html, /aria-label="accept joiner"|pending pair/);
+    assert.doesNotMatch(html, /aria-label="accept"|pending pair/);
     assert.doesNotMatch(html, />pending</);
-    assert.doesNotMatch(await renderUser({ relation: { is_admin: true }, caller: 'user_viewed' }), /aria-label="accept joiner"|pending pair/);
-    assert.doesNotMatch(await renderUser(), />pending<|aria-label="accept joiner"/);
+    assert.doesNotMatch(await renderUser({ relation: { is_admin: true }, caller: 'user_viewed' }), /aria-label="accept"|pending pair/);
+    assert.doesNotMatch(await renderUser(), />pending<|aria-label="accept"/);
 });
 
 test('only ladder admins can accept genuine pending singles requests', async () => {
     const relation = { state: 'pending', is_participant: false };
     const admin = await renderUser({ relation });
-    assert.match(admin, /aria-label="accept joiner"/);
+    assert.match(admin, /aria-label="accept"/);
     assert.doesNotMatch(admin, /No pending matches/);
     const applicant = await renderUser({ relation, caller: 'user_viewed' });
     assert.match(applicant, /join request pending/);
-    assert.doesNotMatch(applicant, /No pending matches|aria-label="accept joiner"/);
+    assert.doesNotMatch(applicant, /No pending matches|aria-label="accept"/);
     const visitor = await renderUser({ relation, caller: 'user_other' });
-    assert.match(visitor, /No pending matches/);
-    assert.doesNotMatch(visitor, /aria-label="accept joiner"/);
-    assert.doesNotMatch(await renderUser({ relation: { state: 'pending', is_participant: true } }), /aria-label="accept joiner"/);
+    assert.doesNotMatch(visitor, /No pending matches/);
+    assert.doesNotMatch(visitor, /aria-label="accept"/);
+    assert.doesNotMatch(await renderUser({ relation: { state: 'pending', is_participant: true } }), /aria-label="accept"/);
 });
 
 test('pending doubles requests show a disabled waiting button only to admins', async () => {
     const relation = { is_admin: true, state: 'pending', is_participant: false };
     const html = await renderUser({ format: 'doubles', relation });
     assert.match(html, /<button class="grey" disabled[^>]*><p>pending pair<\/p><\/button>/);
-    assert.doesNotMatch(html, /aria-label="accept joiner"|No pending matches/);
+    assert.doesNotMatch(html, /aria-label="accept"|No pending matches/);
     assert.doesNotMatch(await renderUser({ format: 'doubles', relation, caller: 'user_other' }), /pending pair/);
 });
 
@@ -91,5 +91,5 @@ test('accepted doubles keep their pair state and rank without a waiting control'
     });
     assert.match(html, />available/);
     assert.match(html, /available[\s\S]*?3/);
-    assert.doesNotMatch(html, /aria-label="accept joiner"|pending pair/);
+    assert.doesNotMatch(html, /aria-label="accept"|pending pair/);
 });

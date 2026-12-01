@@ -1,6 +1,5 @@
 <script lang="ts">
-	import ActionQuick from '../ActionQuick.svelte';
-	import RejectJoinRequest from '#lib/components/RejectJoinRequest.svelte';
+	import ProfileJoinActions from '../ProfileJoinActions.svelte';
 	import HiddenOptions from '../hiddenOptions.svelte';
 	import {
 		relationsOf,
@@ -80,15 +79,8 @@
 		detail={Number.isFinite(rank) && rank > 0 ? rankDetail : undefined}
 	/>
 	{#if canAccept}
-		<div class="row right">
-			<RejectJoinRequest entityId={ladder.rk} userId={user.rk} />
-			{#if ladder.format === 'doubles'}
-				<button class="grey" disabled><p>pending pair</p></button>
-			{:else}
-				<ActionQuick inline name="accept joiner"
-					action={() => acceptLadderMemberConfirmation(ladder.rk, user.rk)} />
-			{/if}
-		</div>
+		<ProfileJoinActions entityId={ladder.rk} userId={user.rk}
+			accept={ladder.format === 'doubles' ? undefined : () => acceptLadderMemberConfirmation(ladder.rk, user.rk)} />
 	{:else if matches.length}
 		{#each matches as match (match.rk)}<UserMatch
 				match={entityOf(match.rk)!}
@@ -106,7 +98,7 @@
 					membership.competitorId ?? user.rk
 				)}
 		/>
-	{:else if !ownPending}
+	{:else if !pending}
 		<HiddenOptions title="No pending matches" />
 	{/if}
 </div>

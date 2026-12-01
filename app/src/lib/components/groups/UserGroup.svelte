@@ -1,5 +1,5 @@
 <script lang="ts">
-	import RejectJoinRequest from '#lib/components/RejectJoinRequest.svelte';
+	import ProfileJoinActions from '../ProfileJoinActions.svelte';
 	import { local } from '#lib/stores/local.ts';
 	import {
 		entityOf,
@@ -10,8 +10,7 @@
 		type GuidRow
 	} from '#lib/stores/guids.ts';
 	import { acceptGroupMember } from '#lib/stores/remote.ts';
-	import RouteLinkHiddenAction from '../RouteLinkHiddenAction.svelte';
-	import ActionQuick from '../ActionQuick.svelte';
+	import RouteLink from '../routeLink.svelte';
 	let { user, group }: { user: GuidRow; group: GuidRow } = $props();
 	const entity = $derived(entityOf(group.rk));
 	const admin = $derived(
@@ -20,7 +19,7 @@
 		)
 	);
 	const canAccept = $derived(
-		entity?.state === 'active' && group.state === 'pending' && admin
+		entity?.state === 'active' && group.state === 'pending' && group.is_participant !== true && admin
 	);
 	const description = $derived(
 		entity?.state === 'pending'
@@ -32,21 +31,12 @@
 </script>
 
 {#if group.is_participant === true || group.state === 'pending'}
-	{#snippet actions()}
-		<ActionQuick
-			inline
-			name="accept"
-			action={() => acceptGroupMember(group.rk, user.rk)}
-		/>
-		<RejectJoinRequest entityId={group.rk} userId={user.rk} />
-	{/snippet}
-	<RouteLinkHiddenAction
-		isWhite
-		href={hrefOf(group.rk)}
-		title={nameOf(group.rk)}
-		{description}
-		image={imageOf(group.rk)}
-		colour="orange"
-		children={canAccept ? actions : undefined}
-	/>
+	<div class="group">
+		<RouteLink href={hrefOf(group.rk)} title={nameOf(group.rk)}
+			{description} image={imageOf(group.rk)} />
+		{#if canAccept}
+			<ProfileJoinActions entityId={group.rk} userId={user.rk}
+				accept={() => acceptGroupMember(group.rk, user.rk)} />
+		{/if}
+	</div>
 {/if}

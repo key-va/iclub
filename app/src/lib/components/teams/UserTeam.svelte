@@ -1,5 +1,5 @@
 <script lang="ts">
-	import RejectJoinRequest from '#lib/components/RejectJoinRequest.svelte';
+	import ProfileJoinActions from '../ProfileJoinActions.svelte';
 	import { local } from '#lib/stores/local.ts';
 	import {
 		entityOf,
@@ -20,7 +20,6 @@
 	import UserRound from '../rounds/UserRound.svelte';
 	import RouteLink from '../routeLink.svelte';
 	import HiddenOptions from '../hiddenOptions.svelte';
-	import ActionQuick from '../ActionQuick.svelte';
 	let { user, team }: { user: GuidRow; team: GuidRow } = $props();
 	const entity = $derived(entityOf(team.rk));
 	const member = $derived(isTeamMember(team));
@@ -28,9 +27,8 @@
 	const admin = $derived(
 		isTeamAdmin(relationsOf(team.rk).find((row) => row.rk === $local.caller_id))
 	);
-	const canAccept = $derived(
-		entity?.state === 'active' && team.state === 'pending' && admin
-	);
+	const pending = $derived(team.state === 'pending' && !member);
+	const canReview = $derived(entity?.state === 'active' && pending && admin);
 	const description = $derived(
 		entity?.state === 'pending'
 			? 'pending club approval'
@@ -53,14 +51,11 @@
 		detail={member && Number.isFinite(rank) ? rankDetail : undefined}
 		image={imageOf(team.rk)}
 	/>
-	{#if canAccept}
-		<div class="row right">
-			<RejectJoinRequest entityId={team.rk} userId={user.rk} />
-			<ActionQuick inline name="accept joiner"
-				action={() => acceptTeamMemberConfirmation(team.rk, user.rk)} />
-		</div>
+	{#if canReview}
+		<ProfileJoinActions entityId={team.rk} userId={user.rk}
+			accept={() => acceptTeamMemberConfirmation(team.rk, user.rk)} />
+	{:else if !pending}
+		{#each rounds as round (round.rk)}<UserRound {user} {team} {round} />
+		{:else}<HiddenOptions title="No pending rounds" />{/each}
 	{/if}
-
-	{#each rounds as round (round.rk)}<UserRound {user} {team} {round} />
-	{:else}<HiddenOptions title="No pending rounds" />{/each}
 </div>

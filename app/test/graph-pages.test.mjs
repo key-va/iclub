@@ -288,13 +288,26 @@ test('user home resolves team details and outstanding round role/date separately
     assert.equal(hasAction(adminHome, 'playing'), false);
 });
 
-test('pending team/group memberships on user pages retain admin acceptance actions', async () => {
-    const html = await output('user', 'user_admin', 'user_bob');
-    assert.match(html, /Social group/);
-    assert.match(html, /Team A/);
-    assert.equal((html.match(/aria-label="accept"/g) ?? []).length, 1);
-    assert.equal((html.match(/aria-label="accept joiner"/g) ?? []).length, 1);
-    assert.equal(hasAction(await output('user', 'user_bob', 'user_bob'), 'accept'), false);
+test('pending memberships show profile confirmation actions in accept then reject order', async () => {
+    const rows = [
+        ...fixture(),
+        { pk: 'comp', rk: 'comp_test', name: 'Open competition', state: 'open', format: 'singles' },
+        { pk: 'comp_test', rk: 'user_admin', is_admin: true },
+        { pk: 'user_bob', rk: 'comp_test', state: 'pending' },
+        { pk: 'comp_test', rk: 'user_bob', state: 'pending' },
+        { pk: 'user_bob', rk: 'ladder_test', state: 'pending' },
+        { pk: 'ladder_test', rk: 'user_bob', state: 'pending' },
+    ];
+    rows.find(row => row.pk === 'match' && row.rk === 'match_test').state = 'complete';
+    const html = (await output('user', 'user_admin', 'user_bob', rows)).replaceAll(/<!--.*?-->/g, '');
+    for (const title of ['Ladders', 'Competitions', 'Teams', 'Groups']) {
+        const section = html.split(`aria-label="${title}"`)[1].split('<section')[0];
+        assert.match(section, /<button class="pink" aria-label="accept"[^>]*><p>accept<\/p>\s*<\/button>\s*<button class="pink" aria-label="reject"[^>]*><p>reject<\/p>\s*<svg class="action-arrow"/);
+    }
+    assert.doesNotMatch(html, /No pending (?:rounds|matches)|accept joiner/);
+    const applicant = await output('user', 'user_bob', 'user_bob', rows);
+    assert.equal(hasAction(applicant, 'accept'), false);
+    assert.equal(hasAction(applicant, 'reject'), false);
 });
 
 test('Competition page mirrors ladder controls and scopes requests and ranking by role', async () => {
