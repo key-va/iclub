@@ -3,6 +3,7 @@
 	import SummaryHelp from '#lib/components/SummaryHelp.svelte';
 	import { competitionFinal, competitionSlots, nextCompetitionMatch } from '../competitions/competitionBracket.ts';
 	import { entrantIncludesUser } from '../competitions/competitionPlayers.ts';
+	import { matchFormatSetting } from '../ladders/ladderSettings.ts';
 	import MatchActions from './MatchActions.svelte';
 	import MessageThread from '#lib/components/messages/MessageThread.svelte';
 	import ActionConfirmation from '#lib/components/ActionConfirmation.svelte';
@@ -78,7 +79,7 @@
 		best_of_three: ['set 1', 'set 2', 'tie break'],
 		fast_four: ['set 1', 'set 2', 'set 3']
 	};
-	const matchFormat = $derived(String((elim ?? ladder)?.match_format ?? 'super_set'));
+	const matchFormat = $derived(String(parent?.match_format ?? matchFormatSetting.default));
 	const labels = $derived(
 		setLabels[matchFormat] ??
 			setLabels.super_set
@@ -186,7 +187,8 @@
 
 {#snippet help()}
 	<HelpText topic="feature.match" />
-	<HelpText topic={`settings.match_format.${matchFormat}`} />
+	<HelpText topic={`settings.match_format.${matchFormat}`}
+		label={matchFormatSetting.values[matchFormat as keyof typeof matchFormatSetting.values]?.label} />
 {/snippet}
 
 <SummaryHelp {help}>
