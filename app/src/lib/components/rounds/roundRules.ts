@@ -161,6 +161,11 @@ export function teamView<T extends GuidRow>(team: T): T {
 		view[key] = team[`ext_${key}`] ?? team[key];
 	return view as T;
 }
+export function roundResultNotice(round: GuidRow): string | undefined {
+	if (round.result === 'missing_result') return String(round.ext_status ?? 'Missing Result');
+	if (round.state === 'complete' && /^forfeited by$/i.test(String(round.ext_status)))
+		return String(round.ext_status);
+}
 export function roundLabel(round: GuidRow): string {
 	if (round.result === 'bye' || round.result === 'washout') return round.result;
 	if (
@@ -197,6 +202,8 @@ export function outstandingTeamRounds(userId: string, teamId: string) {
 }
 export function officialResult(record: GuidRow, teamRelation?: GuidRow) {
 	const round = roundView(record, teamRelation);
+	const notice = roundResultNotice(round);
+	if (notice) return notice;
 	if (
 		round.state !== 'complete' ||
 		['bye', 'washout'].includes(String(round.result))

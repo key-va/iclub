@@ -304,8 +304,13 @@ export function parseResults(
         if (c.length === 3) {
             if (/wash\s*out/i.test(c[1])) round.status = "washout";
             else if (/postpon/i.test(c[1])) round.status = "postponed";
-            else if (c[1] && !(stage && /^missing result$/i.test(c[1])))
-                throw Error("Unknown TROLS result status");
+            else if (/^missing results?$/i.test(c[1])) {
+                round.status = "completed";
+                round.result = "missing_result";
+            } else if (/^forfeited by$/i.test(c[1])) {
+                round.status = "completed";
+                round.result = home ? "winner" : "loser";
+            } else if (c[1]) throw Error("Unknown TROLS result status");
             if (c[1]) round.source_status = c[1];
             continue;
         }

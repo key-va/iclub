@@ -2,6 +2,7 @@
 	import { local } from '#lib/stores/local.ts';
 	import { relationsOf, hrefOf, type GuidRow } from '#lib/stores/guids.ts';
 	import {
+		roundResultNotice,
 		roundAvailability,
 		roundAvailabilityColour,
 		roundAvailabilityLabel,
@@ -39,7 +40,7 @@
 	<RouteLink
 		href={hrefOf(round.rk)}
 		title={round.name}
-		description={`${round.result} • ${round.ext_points_for ?? 0} - ${round.ext_points_against ?? 0} points`}
+		description={roundResultNotice(round) ?? `${round.result} • ${round.ext_points_for ?? 0} - ${round.ext_points_against ?? 0} points`}
 	/>
 {:else}
 	{#snippet actions()}

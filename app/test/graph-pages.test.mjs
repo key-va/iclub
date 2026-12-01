@@ -163,6 +163,21 @@ test('team member roles and derived round details survive raw relation lookups',
     assert.equal(hasAction(visitor, 'playing'), false);
     assert.equal(hasAction(visitor, 'refresh data'), false);
 });
+test('completed team rounds display published notices without a score', async () => {
+    for (const [notice, result] of [['Missing Result', 'missing_result'], ['Forfeited By', 'loser']]) {
+        const rows = fixture();
+        Object.assign(rows.find(row => row.pk === 'round'), { state: 'complete', ext_status: notice });
+        rows.find(row => row.pk === 'team_test' && row.rk === 'round_test').result = result;
+        rows.find(row => row.pk === 'round_test' && row.rk === 'team_test').result = result;
+
+        const team = await output('team', 'user_admin', undefined, rows);
+        assert.match(team, new RegExp(`Past Rounds[\\s\\S]*Round 1</a><p>${notice}</p>`));
+        assert.doesNotMatch(team, /0 - 0 points/);
+        const round = await output('round', 'user_admin', undefined, rows);
+        assert.match(round, new RegExp(`<span class="description">${notice}</span>`));
+    }
+});
+
 test('round roles drive availability and selection while names come from entities', async () => {
     const html = await output('round');
     assert.match(html, /Visitors vs Team A/);

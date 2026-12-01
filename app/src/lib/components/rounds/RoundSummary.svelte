@@ -5,11 +5,13 @@
 	import HiddenOptions from '../hiddenOptions.svelte';
 	import RouteLink from '../routeLink.svelte';
 	import RoundActions from './RoundActions.svelte';
+	import { roundResultNotice } from './roundRules.ts';
 
 	import { nameOf, type GuidRow } from '#lib/stores/guids.ts';
 
 	let { round, team }: { round: GuidRow; team: GuidRow } = $props();
 	const complete = $derived(round.state === 'complete');
+	const resultNotice = $derived(roundResultNotice(round));
 	const fixtureName = $derived(
 		round.opponent ? `${round.opponent} vs ${nameOf(team.rk)}` : nameOf(round.rk)
 	);
@@ -68,7 +70,9 @@
 	{#if complete}
 		<p class="info center"><strong>{fixtureName}</strong></p>
 		<p class="info center">
-			{#if round.result === 'bye' || round.result === 'washout'}
+			{#if resultNotice}
+				<span class="description">{resultNotice}</span>
+			{:else if round.result === 'bye' || round.result === 'washout'}
 				{result.name}<br />
 				<span class="description">{result.outcome}</span>
 			{:else}

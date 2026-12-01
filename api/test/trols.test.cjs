@@ -9,6 +9,7 @@ const {
     parseStandings,
     dateOf,
 } = require("../dist/src/services/trols");
+const { roundRecord } = require("../dist/src/services/competitionData");
 const html = (name) =>
     fs.readFileSync(`${__dirname}/fixtures/trols/${name}.html`, "utf8");
 const name = "Hurlingham Park Lobs";
@@ -33,7 +34,42 @@ test("published finals matchups use calendar dates and accept missing results or
     assert.equal(semi.date, "2026-11-24");
     assert.equal(semi.opponent, "Gunslingers");
     assert.equal(semi.home_away, "away");
-    assert.equal(semi.status, "scheduled");
+    assert.equal(semi.status, "completed");
+    assert.equal(semi.result, "missing_result");
+});
+test("regular-round notices complete the round and later scores replace them", () => {
+    const heading = "<tr><td>Rd. 3</td></tr><tr><th>Home Team</th><th>Away Team</th></tr>";
+    const fixture = (opponent, home_away) => ({
+        number: 3, date: "2026-10-17", opponent, home_away, status: "scheduled",
+    });
+    const missing = fixture("Mt Martha", "away");
+    parseResults(heading + "<tr><td>Mt Martha</td><td>Missing Result</td><td>Essendon</td></tr>",
+        "Essendon", [missing]);
+    const saved = roundRecord({ ext_points_for: 2, ext_points_against: 8 }, "trols", "round-key", missing);
+    assert.equal(saved.entity.state, "complete");
+    assert.equal(saved.entity.ext_status, "Missing Result");
+    assert.equal(saved.entity.ext_points_for, undefined);
+    assert.equal(saved.result, "missing_result");
+
+    const forfeit = heading + "<tr><td>Mt Martha</td><td>Forfeited By</td><td>Essendon</td></tr>";
+    for (const [team, round, outcome] of [
+        ["Mt Martha", fixture("Essendon", "home"), "winner"],
+        ["Essendon", fixture("Mt Martha", "away"), "loser"],
+    ]) {
+        parseResults(forfeit, team, [round]);
+        const recorded = roundRecord({}, "trols", "round-key", round);
+        assert.equal(recorded.entity.state, "complete");
+        assert.equal(recorded.entity.ext_status, "Forfeited By");
+        assert.equal(recorded.result, outcome);
+    }
+
+    const scored = fixture("Mt Martha", "away");
+    parseResults(heading + "<tr><td>Mt Martha</td><td>2</td><td>1</td><td>10</td><td></td><td>8</td><td>5</td><td>30</td><td>Essendon</td></tr>",
+        "Essendon", [scored]);
+    const corrected = roundRecord(saved.entity, "trols", "round-key", scored, { result: saved.result });
+    assert.equal(corrected.entity.ext_status, undefined);
+    assert.equal(corrected.entity.ext_points_for, 8);
+    assert.equal(corrected.result, "winner");
 });
 test("Semi Final elimination requires two published matchups with four distinct teams", () => {
     const calendar = [{ name: "Semi Final", date: "2026-11-24" }];
@@ -48,7 +84,7 @@ test("Semi Final elimination requires two published matchups with four distinct 
         [],
     );
     const draw = firstMatch + secondMatch;
-    assert.equal(parseResults(draw, "Battlers", [], calendar, standings)[0].status, "scheduled");
+    assert.equal(parseResults(draw, "Battlers", [], calendar, standings)[0].status, "completed");
     assert.deepEqual(parseResults(draw, "Lobs", [], calendar, standings), [{
         stage: "Semi Final", date: "2026-11-24", opponent: "",
         home_away: "", venue: "", status: "eliminated",
@@ -61,7 +97,7 @@ test("a published Grand Final excludes a team only once both finalists are known
         <tr><th>Home Team</th><th>Away Team</th></tr>
         <tr><td>Battlers</td><td colspan="7">Missing Result</td><td>Royals</td></tr>`;
     assert.equal(parseResults(results, "Lobs", [], calendar, standings)[0].status, "eliminated");
-    assert.equal(parseResults(results, "Royals", [], calendar, standings)[0].status, "scheduled");
+    assert.equal(parseResults(results, "Royals", [], calendar, standings)[0].status, "completed");
     assert.deepEqual(
         parseResults(results.replace("Royals</td>", "Winner SF2</td>"), "Lobs", [], calendar, standings),
         [],

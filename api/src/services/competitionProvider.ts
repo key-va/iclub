@@ -22,6 +22,7 @@ export interface OfficialRound {
     venue_longitude?: number;
     court_type?: string;
     status: string; // transient normalized classification, never a stored entity attribute
+    result?: "missing_result" | "winner" | "loser"; // official outcome published without scores
     source_status?: string; // literal TROLS label, if supplied
     external_match?: string;
     points_for?: number;

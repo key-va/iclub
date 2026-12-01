@@ -168,6 +168,13 @@ export function roundRecord(
         if (incoming.source_status) next.ext_status = incoming.source_status;
         else delete next.ext_status;
     }
+    if (incoming?.result && !preserveResult) {
+        for (const key of ["points", "sets", "games"]) {
+            delete next[`ext_${key}_for`];
+            delete next[`ext_${key}_against`];
+        }
+        delete next.ext_match;
+    }
     next.ext_provider = provider;
     next.external_key = externalKey; // generated stable app key, not a source ID
     const direction =
@@ -187,6 +194,7 @@ export function roundRecord(
         : condition === "eliminated" ? "eliminated" : "pending";
     let result: string | undefined;
     if (condition === "bye" || condition === "washout") result = condition;
+    else if (condition === "completed" && incoming?.result && !preserveResult) result = incoming.result;
     else if (
         condition === "completed" &&
         typeof next.ext_points_for === "number" &&
@@ -200,7 +208,7 @@ export function roundRecord(
                   : "loser";
     } else if (
         condition === "completed" &&
-        ["winner", "loser", "draw"].includes(
+        ["winner", "loser", "draw", "missing_result"].includes(
             String(relationshipResult ?? old.result),
         )
     ) {
