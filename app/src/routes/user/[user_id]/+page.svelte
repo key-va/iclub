@@ -84,21 +84,22 @@
 			{#snippet help()}<HelpText topic="feature.user" />{/snippet}
 		</MatchRecord>
 
-		{#if adminClubs.length}
+		{#if pendingApprovals.length}
 			<HiddenOptions title="Pending Approval" badge={pendingApprovals.length} />
-			{#if pendingApprovals.length}
-				<div class="group">
-					{#each pendingApprovals as entity (entity.rk)}
-						<RouteLink href={hrefOf(entity.rk)} title={entity.name} description={entity.pk}
-							image={imageOf(entity.rk)} />
-					{/each}
-				</div>
-			{/if}
+			<div class="group">
+				{#each pendingApprovals as entity (entity.rk)}
+					<RouteLink href={hrefOf(entity.rk)} title={entity.name} description={entity.pk}
+						image={imageOf(entity.rk)} />
+				{/each}
+			</div>
 		{/if}
 
 		{#each sections as section (section.type)}
 			{@const requests = pendingCreations.filter((entity) => entity.pk === section.type)}
-			<HiddenOptions title={section.title} badge={section.memberships.length + requests.length} />
+			{@const count = section.memberships.length + requests.length}
+			{#if count}
+				<HiddenOptions title={section.title} badge={count} />
+			{/if}
 			{#each requests as entity (entity.rk)}
 				<RouteLink href={hrefOf(entity.rk)} title={entity.name} description="pending club approval"
 					image={imageOf(entity.rk)} isWhite />

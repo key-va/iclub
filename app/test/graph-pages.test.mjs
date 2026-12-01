@@ -365,13 +365,17 @@ test('Browse shows About and lists active entities and competitions accepting en
     assert.match(html, /Open entries<\/a><p>comp<\/p>/);
     assert.match(html, /Active draw/);
     assert.doesNotMatch(html, />Browse<|>Profile<|Pending team|Pending group|Pending comp|Finished draw/);
-    assert.match(html, /aria-label="Ladders" data-count="1"[\s\S]*Open ladder[\s\S]*aria-label="Competitions" data-count="2"[\s\S]*Open entries[\s\S]*aria-label="Teams" data-count="0"[\s\S]*aria-label="Groups" data-count="0"/);
-    assert.doesNotMatch(html, />New (?:Ladder|Team)</);
+    assert.match(html, /aria-label="Ladders" data-count="1"[\s\S]*Open ladder[\s\S]*aria-label="Competitions" data-count="2"[\s\S]*Open entries/);
+    assert.doesNotMatch(html, /aria-label="(?:Teams|Groups)"|>New (?:Ladder|Team|Group|Competition)</);
     const signedIn = await output('browse', 'user_admin', undefined, rows, 'device_test');
-    assert.match(signedIn, /aria-label="Teams" data-count="0"[\s\S]*href="\/team\/create">New Team[\s\S]*aria-label="Groups"/);
-    assert.doesNotMatch(signedIn, />New Ladder</);
+    assert.match(signedIn, /aria-label="Competitions"[\s\S]*href="\/team\/create">New Team[\s\S]*href="\/group\/create">New Group/);
+    assert.doesNotMatch(signedIn, /aria-label="(?:Teams|Groups)"|>New (?:Ladder|Competition)</);
     const noLadders = await output('browse', 'user_admin', undefined, rows.filter(row => row.pk !== 'ladder'), 'device_test');
-    assert.match(noLadders, /aria-label="Ladders" data-count="0"[\s\S]*href="\/ladder\/create">New Ladder[\s\S]*aria-label="Competitions"/);
+    assert.match(noLadders, /href="\/ladder\/create">New Ladder[\s\S]*aria-label="Competitions"/);
+    assert.doesNotMatch(noLadders, /aria-label="Ladders"/);
+    const sparseProfile = await output('user', 'user_admin', 'user_admin', fixture());
+    assert.match(sparseProfile, /aria-label="Ladders" data-count="1"/);
+    assert.doesNotMatch(sparseProfile, /aria-label="(?:Pending Approval|Competitions|Groups)"/);
     const profile = await output('user', 'user_admin', 'user_admin', [
         ...fixture().map(row => row.pk === 'user_admin' && row.rk === 'group_test'
             ? { ...row, is_participant: true }

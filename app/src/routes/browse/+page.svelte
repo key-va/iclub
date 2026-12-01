@@ -72,23 +72,23 @@
 
 	{#each sections as section (section.type)}
 		{@const items = filtered.filter((entity) => entity.pk === section.type)}
-		<HiddenOptions title={section.title} badge={items.length} />
-		{#each items as entity (entity.rk)}
-			<RouteLink
-				href={hrefOf(entity.rk)}
-				title={entity.name ?? 'no name'}
-				description={entity.pk}
-				image={imageOf(entity.rk)}
-			/>
-		{:else}
-			{#if isLoggedIn && (section.type === 'ladder' || section.type === 'team' || (search && filtered.length === 0))}
+		{#if items.length}
+			<HiddenOptions title={section.title} badge={items.length} />
+			{#each items as entity (entity.rk)}
 				<RouteLink
-					href={`/${section.type}/create${section.type === 'team' ? '' : nameQuery}`}
-					title={section.create}
-					description={section.description}
+					href={hrefOf(entity.rk)}
+					title={entity.name ?? 'no name'}
+					description={entity.pk}
+					image={imageOf(entity.rk)}
 				/>
-			{/if}
-		{/each}
+			{/each}
+		{:else if isLoggedIn}
+			<RouteLink
+				href={`/${section.type}/create${section.type === 'team' ? '' : nameQuery}`}
+				title={section.create}
+				description={section.description}
+			/>
+		{/if}
 	{/each}
 </div>
 
