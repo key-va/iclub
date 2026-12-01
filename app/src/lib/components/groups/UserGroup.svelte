@@ -41,6 +41,7 @@
 		<RejectJoinRequest entityId={group.rk} userId={user.rk} />
 	{/snippet}
 	<RouteLinkHiddenAction
+		isWhite
 		href={hrefOf(group.rk)}
 		title={nameOf(group.rk)}
 		{description}
