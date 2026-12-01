@@ -139,7 +139,7 @@ test('team member roles and derived round details survive raw relation lookups',
     assert.match(html, /Team A/);
     assert.doesNotMatch(html, /Division One • rank 2/);
     assert.match(html, /data-colour="red" data-white="true"[^>]*><a href="\/round\/round_test">Round 1<\/a><p>no status • away • 2026-11-20/);
-    assert.match(html, /aria-label="refresh data"[\s\S]*no status • away • 2026-11-20[\s\S]*aria-label="Leaderboard"[\s\S]*aria-label="Future Rounds"[\s\S]*Round 2[\s\S]*aria-label="Team Members"[\s\S]*aria-label="Past Rounds"/);
+    assert.match(html, /aria-label="refresh data"[\s\S]*no status • away • 2026-11-20[\s\S]*aria-label="Leaderboard"[\s\S]*aria-label="Future Rounds"[\s\S]*Round 2[\s\S]*aria-label="Past Rounds"[\s\S]*aria-label="Team Members"/);
     assert.match(html, /Round 1/);
     assert.match(html, /2026-11-27/);
     assert.equal((html.match(/href="\/round\/round_test"/g) ?? []).length, 1);

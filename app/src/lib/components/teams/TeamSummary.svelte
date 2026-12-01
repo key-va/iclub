@@ -118,15 +118,15 @@
 		{/each}
 	</div>
 
-	<HiddenOptions title="Team Members">
-		{#each members as user (user.rk)}
-			<TeamUser {team} {user} />
-		{/each}
-	</HiddenOptions>
-
 	<HiddenOptions title="Past Rounds">
 		{#each rounds.filter((r) => r.result) as round (round.rk)}
 			<TeamRound {team} {round} past />
+		{/each}
+	</HiddenOptions>
+
+	<HiddenOptions title="Team Members">
+		{#each members as user (user.rk)}
+			<TeamUser {team} {user} />
 		{/each}
 	</HiddenOptions>
 {/if}
