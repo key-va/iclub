@@ -288,7 +288,7 @@ test('user home resolves team details and outstanding round role/date separately
     assert.equal(hasAction(adminHome, 'playing'), false);
 });
 
-test('pending memberships show profile confirmation actions in accept then reject order', async () => {
+test('pending memberships show profile confirmation actions in reject then accept order', async () => {
     const rows = [
         ...fixture(),
         { pk: 'comp', rk: 'comp_test', name: 'Open competition', state: 'open', format: 'singles' },
@@ -302,7 +302,7 @@ test('pending memberships show profile confirmation actions in accept then rejec
     const html = (await output('user', 'user_admin', 'user_bob', rows)).replaceAll(/<!--.*?-->/g, '');
     for (const title of ['Ladders', 'Competitions', 'Teams', 'Groups']) {
         const section = html.split(`aria-label="${title}"`)[1].split('<section')[0];
-        assert.match(section, /<button class="pink" aria-label="accept"[^>]*><p>accept<\/p>\s*<\/button>\s*<button class="pink" aria-label="reject"[^>]*><p>reject<\/p>\s*<svg class="action-arrow"/);
+        assert.match(section, /<button class="pink" aria-label="reject"[^>]*><p>reject<\/p>\s*<\/button>\s*<button class="pink" aria-label="accept"[^>]*><p>accept<\/p>\s*<svg class="action-arrow"/);
     }
     assert.doesNotMatch(html, /No pending (?:rounds|matches)|accept joiner/);
     const applicant = await output('user', 'user_bob', 'user_bob', rows);
