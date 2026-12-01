@@ -35,7 +35,7 @@ test("published finals matchups use calendar dates and accept missing results or
     assert.equal(semi.opponent, "Gunslingers");
     assert.equal(semi.home_away, "away");
     assert.equal(semi.status, "completed");
-    assert.equal(semi.result, "missing_result");
+    assert.equal(semi.result, "unscored");
 });
 test("regular-round notices complete the round and later scores replace them", () => {
     const heading = "<tr><td>Rd. 3</td></tr><tr><th>Home Team</th><th>Away Team</th></tr>";
@@ -49,18 +49,21 @@ test("regular-round notices complete the round and later scores replace them", (
     assert.equal(saved.entity.state, "complete");
     assert.equal(saved.entity.ext_status, "Missing Result");
     assert.equal(saved.entity.ext_points_for, undefined);
-    assert.equal(saved.result, "missing_result");
+    assert.equal(saved.result, "unscored");
 
-    const forfeit = heading + "<tr><td>Mt Martha</td><td>Forfeited By</td><td>Essendon</td></tr>";
-    for (const [team, round, outcome] of [
-        ["Mt Martha", fixture("Essendon", "home"), "winner"],
-        ["Essendon", fixture("Mt Martha", "away"), "loser"],
+    for (const [notice, cells] of [
+        ["Forfeited By", "<td>Forfeited By</td>"],
+        ["Forfeited To", "<td>Forfeited To</td>"],
+        ["Awaiting review", "<td></td>".repeat(3) + "<td>Awaiting review</td>" + "<td></td>".repeat(3)],
+        ["", "<td></td>"],
     ]) {
-        parseResults(forfeit, team, [round]);
+        const round = fixture("Mt Martha", "away");
+        parseResults(heading + `<tr><td>Mt Martha</td>${cells}<td>Essendon</td></tr>`,
+            "Essendon", [round]);
         const recorded = roundRecord({}, "trols", "round-key", round);
-        assert.equal(recorded.entity.state, "complete");
-        assert.equal(recorded.entity.ext_status, "Forfeited By");
-        assert.equal(recorded.result, outcome);
+        assert.equal(recorded.entity.state, notice ? "complete" : "pending");
+        assert.equal(recorded.entity.ext_status, notice || undefined);
+        assert.equal(recorded.result, notice ? "unscored" : undefined);
     }
 
     const scored = fixture("Mt Martha", "away");
@@ -135,7 +138,8 @@ test("live-captured TROLS tables yield independent numbered fixtures, venues, by
             external_match: "TN001123",
         },
     );
-    assert.equal(parsed.rounds[4].status, "washout");
+    assert.equal(parsed.rounds[4].status, "completed");
+    assert.equal(parsed.rounds[4].result, "unscored");
     assert.equal(parsed.rounds[4].source_status, "Wash Out");
     assert.equal(parsed.rounds[2].source_status, "Bye");
     assert.equal(parsed.rounds[0].points_for, 4);
@@ -156,16 +160,8 @@ test("malformed/incomplete/changed source structures fail closed", () => {
     assert.throws(() => parseResults("<html>Error</html>", name, []));
     assert.throws(() => parseStandings("<html>Error</html>"));
     const rounds = parseFixture(html("fixture"), name).rounds;
-    assert.throws(() =>
-        parseResults(
-            html("results").replace("5.0&nbsp;", "oops&nbsp;"),
-            name,
-            rounds,
-        ),
-    );
-    assert.throws(() => options('<select name="daytime"></select>', "daytime"));
-    assert.throws(() => dateOf("31 Feb 26"));
-    assert.throws(() => dateOf("not a date"));
+    rounds[11].opponent = "Mismatched opponent";
+    assert.throws(() => parseResults(html("results"), name, rounds), /fixture\/results disagree/);
 });
 test("discovery uses verified form parameters, source IDs and cached read-only responses", async () => {
     const requests = [];

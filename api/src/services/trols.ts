@@ -301,24 +301,18 @@ export function parseResults(
             round.source_status = opponent;
             continue;
         }
-        if (c.length === 3) {
-            if (/wash\s*out/i.test(c[1])) round.status = "washout";
-            else if (/postpon/i.test(c[1])) round.status = "postponed";
-            else if (/^missing results?$/i.test(c[1])) {
+        const scoreColumns = [1, 2, 3, 5, 6, 7];
+        const hasScores = c.length === 9 &&
+            scoreColumns.every((index) => /^\d+(?:\.\d+)?$/.test(c[index]));
+        if (!hasScores) {
+            const notice = c.slice(1, -1).filter(Boolean).join(" · ");
+            if (notice) {
                 round.status = "completed";
-                round.result = "missing_result";
-            } else if (/^forfeited by$/i.test(c[1])) {
-                round.status = "completed";
-                round.result = home ? "winner" : "loser";
-            } else if (c[1]) throw Error("Unknown TROLS result status");
-            if (c[1]) round.source_status = c[1];
+                round.result = "unscored";
+                round.source_status = notice;
+            }
             continue;
         }
-        if (c.length !== 9) throw Error("Invalid TROLS score row");
-        const values = [1, 2, 3, 5, 6, 7].map((i) => c[i]);
-        if (values.every((v) => v === "")) continue;
-        if (!values.every((v) => /^\d+(?:\.\d+)?$/.test(v)))
-            throw Error("Invalid TROLS scores");
         const mine = home ? [1, 2, 3] : [5, 6, 7];
         const theirs = home ? [5, 6, 7] : [1, 2, 3];
         round.status = "completed";

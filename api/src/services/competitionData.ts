@@ -208,7 +208,7 @@ export function roundRecord(
                   : "loser";
     } else if (
         condition === "completed" &&
-        ["winner", "loser", "draw", "missing_result"].includes(
+        ["winner", "loser", "draw", "unscored", "missing_result"].includes(
             String(relationshipResult ?? old.result),
         )
     ) {

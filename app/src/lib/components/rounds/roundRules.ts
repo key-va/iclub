@@ -163,8 +163,9 @@ export function teamView<T extends GuidRow>(team: T): T {
 }
 export function roundResultNotice(round: GuidRow): string | undefined {
 	if (round.result === 'missing_result') return String(round.ext_status ?? 'Missing Result');
-	if (round.state === 'complete' && /^forfeited by$/i.test(String(round.ext_status)))
-		return String(round.ext_status);
+	if (round.state === 'complete' && round.result !== 'bye' && round.result !== 'washout' &&
+		typeof round.ext_status === 'string' && round.ext_status.trim())
+		return round.ext_status;
 }
 export function roundLabel(round: GuidRow): string {
 	if (round.result === 'bye' || round.result === 'washout') return round.result;

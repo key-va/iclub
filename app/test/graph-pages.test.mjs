@@ -164,7 +164,7 @@ test('team member roles and derived round details survive raw relation lookups',
     assert.equal(hasAction(visitor, 'refresh data'), false);
 });
 test('completed team rounds display published notices without a score', async () => {
-    for (const [notice, result] of [['Missing Result', 'missing_result'], ['Forfeited By', 'loser']]) {
+    for (const [notice, result] of [['Missing Result', 'missing_result'], ['Forfeited By', 'loser'], ['Awaiting review', 'unscored']]) {
         const rows = fixture();
         Object.assign(rows.find(row => row.pk === 'round'), { state: 'complete', ext_status: notice });
         rows.find(row => row.pk === 'team_test' && row.rk === 'round_test').result = result;
