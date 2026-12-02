@@ -181,7 +181,8 @@ test('completed team rounds display published notices without a score', async ()
 test('round roles drive availability and selection while names come from entities', async () => {
     const html = await output('round');
     assert.match(html, /Visitors vs Team A/);
-    assert.match(html, /See you on court/);
+    assert.match(html, /aria-label="Lineup" data-count="2"[\s\S]*?Alice/);
+    assert.match(html, /See you on court[\s\S]*?<a href="\/team\/team_test">Team A<\/a><p>team<\/p>/);
     assert.equal(hasAction(html, 'playing'), true);
     const player = await output('round', 'user_alice');
     assert.equal(hasAction(player, 'out'), true);

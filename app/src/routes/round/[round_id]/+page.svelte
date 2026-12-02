@@ -1,4 +1,5 @@
 <script lang="ts">
+	import HiddenOptions from '#lib/components/hiddenOptions.svelte';
 	import NotFound from '#lib/components/NotFound.svelte';
 	import RoundSummary from '#lib/components/rounds/RoundSummary.svelte';
 	import RoundUser from '#lib/components/rounds/RoundUser.svelte';
@@ -67,11 +68,7 @@
 		<RoundSummary {round} {team} />
 
 		<div class="group">
-			<RouteLink
-				href={hrefOf(team.rk)}
-				title={nameOf(team.rk)}
-				image={imageOf(team.rk)}
-			/>
+			<HiddenOptions title="Lineup" badge={displayPlayers.length} />
 			{#each displayPlayers as player (player.rk)}
 				<RoundUser {round} {team} user={player} played={playedByPlayer.get(player.rk) ?? 0}
 					rank={showRanks ? teamRankOrder(teamMembers.get(player.rk)) : undefined} />
@@ -79,6 +76,13 @@
 		</div>
 
 		<MessageThread parentId={id} />
+
+		<RouteLink
+			href={hrefOf(team.rk)}
+			title={nameOf(team.rk)}
+			description={typeOf(team.rk)}
+			image={imageOf(team.rk)}
+		/>
 	{:else}
 		<NotFound waitForGraph />
 	{/if}
