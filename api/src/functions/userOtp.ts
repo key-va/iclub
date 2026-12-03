@@ -1,7 +1,7 @@
-import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
+import { app, HttpRequest, HttpResponseInit } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
-import { doUpsertAuth } from "../services/doUpsertAuth";
+import { issueOtp, verifyOtp } from "../services/otpChallenge";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
@@ -13,7 +13,7 @@ const tableClient = new TableClient(
     new DefaultAzureCredential()
 );
 
-export async function userOtp(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+export async function userOtp(request: HttpRequest): Promise<HttpResponseInit> {
 
     let body: { data?: { email?: string; phone?: string } };
 
@@ -23,9 +23,10 @@ export async function userOtp(request: HttpRequest, context: InvocationContext):
         return { status: 400, jsonBody: { success: false, message: "Invalid JSON payload" } };
     }
 
-    const contact = body?.data?.email?.trim().toLowerCase() || body?.data?.phone;
+    const { email, phone } = body?.data ?? {};
+    const contact = (typeof email === "string" && email.trim().toLowerCase()) || phone;
 
-    if (!contact) {
+    if (typeof contact !== "string" || !contact) {
         return { status: 400, jsonBody: { success: false, message: "email or phone is required" } };
     }
 
@@ -42,33 +43,28 @@ export async function userOtp(request: HttpRequest, context: InvocationContext):
         break;
     }
 
-    // Unknown contact is not an error: the client uses it to start the create flow
-    if (!user) {
-        return {
-            status: 200,
-            jsonBody: {
-                success: true,
-                message: "No user found, please enter your name to create one",
-                data: { exists: false }
-            }
-        };
-    }
-
-    const { partitionKey, rowKey, timestamp, etag, ...properties } = user;
-    const userId = rowKey as string;
-
-    // Placeholder: will become 6 random digits sent by email or sms
-    await doUpsertAuth("user", userId, { ...properties, otp: "111111" });
-
-    context.log(`Otp set for ${userId}`);
-
+    const challenge = await issueOtp(contact, String(user?.rowKey ?? ""));
     return {
         status: 200,
-        jsonBody: {
-            success: true,
-            message: `Okay, Otp sent to ${properties.name}`,
-            data: { exists: true }
-        }
+        headers: { "Cache-Control": "no-store" },
+        jsonBody: { success: true, message: "OTP requested", data: { exists: Boolean(user), challenge } }
+    };
+}
+
+export async function userOtpVerify(request: HttpRequest): Promise<HttpResponseInit> {
+    const body = await request.json().catch(() => null) as
+        { data?: { email?: string; phone?: string; challenge?: string; otp?: string } } | null;
+    const { email, phone, challenge, otp } = body?.data ?? {};
+    const contact = (typeof email === "string" && email.trim().toLowerCase()) || phone;
+    if (typeof contact !== "string" || typeof challenge !== "string" || typeof otp !== "string")
+        return { status: 400, jsonBody: { success: false, message: "Contact, challenge and code are required" } };
+    const proof = await verifyOtp(contact, challenge, otp);
+    if (!proof)
+        return { status: 401, jsonBody: { success: false, message: "Invalid or expired code. Request a new code if needed." } };
+    return {
+        status: 200,
+        headers: { "Cache-Control": "no-store" },
+        jsonBody: { success: true, message: "Code verified", data: { proof } }
     };
 }
 
@@ -77,4 +73,8 @@ app.http("userOtp", {
     route: "user/otp",
     authLevel: "anonymous",
     handler: userOtp
+});
+
+app.http("userOtpVerify", {
+    methods: ["POST"], route: "user/otp/verify", authLevel: "anonymous", handler: userOtpVerify
 });

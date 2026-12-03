@@ -88,25 +88,11 @@ function startInstalledPush(): () => void {
 		await updatePushSubscription(subscription.toJSON());
 	}
 
-	function ask() {
-		document.removeEventListener('pointerup', ask);
-		const version = revision;
-		if (!current(version) || !get(local).caller_id) return;
-		// Request directly in the gesture handler, before any await (required on iOS).
-		Notification.requestPermission()
-			.then(() => subscribe(version))
-			.catch(report);
-	}
-
 	function sync() {
 		revision++;
-		document.removeEventListener('pointerup', ask);
 		if (disposed || loggingOut || !registration || !publicKey) return;
 		const { caller_id, device_id } = get(local);
-		if (!caller_id || !device_id) return;
-		if (Notification.permission === 'default')
-			document.addEventListener('pointerup', ask, { once: true });
-		else if (Notification.permission === 'granted')
+		if (caller_id && device_id && Notification.permission === 'granted')
 			subscribe(revision).catch(report);
 	}
 
@@ -115,6 +101,7 @@ function startInstalledPush(): () => void {
 		sync();
 	});
 	window.addEventListener('focus', sync);
+	window.addEventListener('push-permission', sync);
 	const received = (event: MessageEvent) => {
 		if (event.data?.type === 'PUSH_RECEIVED') guids.refresh().catch(report);
 	};
@@ -134,8 +121,22 @@ function startInstalledPush(): () => void {
 		disposed = true;
 		revision++;
 		unsubscribe();
-		document.removeEventListener('pointerup', ask);
 		window.removeEventListener('focus', sync);
+		window.removeEventListener('push-permission', sync);
 		navigator.serviceWorker.removeEventListener('message', received);
 	};
+}
+
+// Call directly from the verified OTP submit gesture.
+export function requestPushPermission(): void {
+	if (!get(installed) || !('serviceWorker' in navigator) || !('Notification' in window) ||
+		!('PushManager' in window) || Notification.permission !== 'default') return;
+
+	try {
+		void Notification.requestPermission()
+			.then(() => window.dispatchEvent(new Event('push-permission')))
+			.catch((error) => console.error('[Web Push] permission request failed', error));
+	} catch (error) {
+		console.error('[Web Push] permission request failed', error);
+	}
 }

@@ -142,8 +142,8 @@ test('message functions target the right parent and never invent a navigation su
 
 test('login and account creation remain unsigned while preserving the authenticated response', async () => {
     for (const [method, data, endpoint] of [
-        ['loginUser', { email: 'a@example.test', otp: '123456', key: 'public' }, '/api/user/login'],
-        ['createUser', { name: 'Alice', email: 'a@example.test', key: 'public' }, '/api/user/create']
+        ['loginUser', { email: 'a@example.test', proof: 'verified', key: 'public' }, '/api/user/login'],
+        ['createUser', { name: 'Alice', email: 'a@example.test', proof: 'verified', key: 'public' }, '/api/user/create']
     ]) {
         globalThis.fetch = async (url, options) => {
             if (options.method !== 'POST') return Response.json([]);
@@ -155,6 +155,24 @@ test('login and account creation remain unsigned while preserving the authentica
         assert.equal(result.subject, 'user_one');
         assert.equal(result.data.device_id, 'device_new');
     }
+});
+
+test('OTP challenge and verification use unsigned requests before authentication', async () => {
+    const email = 'a@example.test';
+    const replies = [
+        ['/api/user/otp', { email }, { exists: false, challenge: 'challenge' }],
+        ['/api/user/otp/verify', { email, challenge: 'challenge', otp: '111111' }, { proof: 'verified' }]
+    ];
+    globalThis.fetch = async (url, options) => {
+        const [path, data, reply] = replies.shift();
+        assert.equal(new URL(url).pathname, path);
+        assert.deepEqual(JSON.parse(options.body), { data });
+        return Response.json({ success: true, data: reply });
+    };
+    const { data } = await remote.requestOtp(email);
+    assert.equal(data.exists, false);
+    assert.equal((await remote.verifyOtp(email, data.challenge, '111111')).data.proof, 'verified');
+    assert.equal(replies.length, 0);
 });
 
 test('confirmation destinations come from entity IDs or safe local API paths', () => {

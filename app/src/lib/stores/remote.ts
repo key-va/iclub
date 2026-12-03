@@ -197,16 +197,20 @@ export const updateUser = (id: string, data: Record<string, unknown>) =>
 	mutateWithSubject(`user/${id}/update`, data);
 export const deleteUser = (id: string) =>
 	mutateWithSubject(`user/${id}/delete`);
+type DeviceIdentity = { user_id: string; device_id: string };
 export const createUser = (data: {
 	name: string;
 	email: string;
 	phone?: string;
 	key: string;
-}) => mutateWithSubject('user/create', data, false);
-export const loginUser = (data: { email: string; otp: string; key: string }) =>
-	mutateWithSubject('user/login', data, false);
+	proof: string;
+}) => callApi<DeviceIdentity>('user/create', data, false);
+export const loginUser = (data: { email: string; proof: string; key: string }) =>
+	callApi<DeviceIdentity>('user/login', data, false);
 export const requestOtp = (email: string) =>
-	callApi<{ exists: boolean }>('user/otp', { email }, false);
+	callApi<{ exists: boolean; challenge: string }>('user/otp', { email }, false);
+export const verifyOtp = (email: string, challenge: string, otp: string) =>
+	callApi<{ proof: string }>('user/otp/verify', { email, challenge, otp }, false);
 export const getTeamOptions = (data: Record<string, unknown>) =>
 	callApi<{ kind: string; options: { id: string; name: string }[] }>(
 		'team/options',

@@ -1,6 +1,6 @@
 # Direct Web Push
 
-The app uses the browser Push API and the backend `web-push` library. Notifications are enabled only in installed app mode, after login and a user gesture. No Apple Developer account, APNs certificate, Firebase project or OneSignal account is required for web push.
+The app uses the browser Push API and the backend `web-push` library. In supported installed apps, the verified login or signup tap requests notification permission. The app registers the subscription after authentication and permission are both complete. No Apple Developer account, APNs certificate, Firebase project or OneSignal account is required for web push.
 
 ## Configuration
 
