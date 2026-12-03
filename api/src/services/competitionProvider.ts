@@ -51,7 +51,7 @@ export interface CompetitionSnapshot {
 }
 export interface CompetitionProvider {
     options(input: {
-        association: string;
+        association?: string;
         competition?: string;
         section?: string;
     }): Promise<{ kind: string; options: CompetitionOption[] }>;

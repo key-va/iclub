@@ -13,7 +13,12 @@ test('blob help retries, shares one request, and renders feature and option para
                 if (id.endsWith('/components/hiddenOptions.svelte')) {
                     return source.replace('let open = $state(false);', "let open = $state(title === 'Ladders');");
                 }
-                if (id.endsWith('/routes/ladder/create/+page.svelte') || id.endsWith('/routes/team/create/+page.svelte') ||
+                if (id.endsWith('/routes/team/create/+page.svelte')) {
+                    return source.replace('let showHelp = $state(false);', 'let showHelp = $state(true);')
+                        .replace('let associations = $state<Option[]>([]);',
+                            "let associations = $state<Option[]>([{ id: 'brta', name: 'Bayside Region Tennis' }]);");
+                }
+                if (id.endsWith('/routes/ladder/create/+page.svelte') ||
                     id.endsWith('/components/CompetitionCreate.svelte')) {
                     return source.replace('let showHelp = $state(false);', 'let showHelp = $state(true);');
                 }
@@ -63,7 +68,9 @@ test('blob help retries, shares one request, and renders feature and option para
     assert.match(render(Competition, { props: { type: 'comp' }, context }).body,
         /Competition introduction[\s\S]*Singles help[\s\S]*Doubles help/);
     assert.match(render(Competition, { props: { type: 'group' }, context }).body, /Group introduction/);
-    assert.match(render(Team, { context }).body, /aria-label="Association"[\s\S]*Team introduction[\s\S]*Association help[\s\S]*BRTA help/);
+    const team = render(Team, { context }).body;
+    assert.match(team, /aria-label="Association"[\s\S]*Bayside Region Tennis[\s\S]*Team introduction[\s\S]*Association help[\s\S]*BRTA help/);
+    assert.match(team, /inputmode="numeric" placeholder="Minimum to field \(4\)" aria-label="Minimum to field"/);
     const About = (await server.ssrLoadModule('/src/routes/about/+page.svelte')).default;
     const about = render(About, { context }).body.replace(/<!--.*?-->/g, "");
     assert.match(about, /Intra Club helps you manage and participate in ladders, competitions, teams and groups/);

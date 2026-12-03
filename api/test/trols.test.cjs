@@ -216,6 +216,28 @@ test("discovery uses verified form parameters, source IDs and cached read-only r
         }),
     );
 });
+test("association catalogue supports regional imports with independent caches", async () => {
+    const catalogue = await trols.options({});
+    assert.equal(catalogue.kind, "associations");
+    assert.deepEqual(catalogue.options.map(({ id }) => id), [
+        "brta", "bdta", "bdnta", "dvta", "erta", "hdta", "ldnta",
+        "metro", "mdjta", "nejta", "nentg", "wdta",
+    ]);
+    const requested = [];
+    global.fetch = async (url, init) => {
+        requested.push(new URL(url).pathname);
+        const fixture = init.body.get("section") ? "teams"
+            : init.body.get("daytime") ? "sections" : "competitions";
+        return { ok: true, text: async () => html(fixture).replaceAll("Spring 2026", "Summer 26/27") };
+    };
+    const mapping = await trols.resolve({
+        association: "wdta", competition: "TN", section: "TN001", team: "TN004",
+    });
+    assert.equal(mapping.association, "wdta");
+    assert.equal(mapping.season, "Summer 26/27");
+    await trols.options({ association: "wdta" });
+    assert.deepEqual(requested, Array(3).fill("/wdta/fixture.php"));
+});
 test("snapshot fetches all sources freshly, verifies selection/season and rejects wrong or incomplete responses", async () => {
     const mapping = {
         provider: "trols",

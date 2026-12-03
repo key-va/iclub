@@ -13,12 +13,13 @@
 
 	import EntityHeader from '#lib/components/EntityHeader.svelte';
 	type Option = { id: string; name: string };
-	let minToField = $state<number | undefined>(4);
-	const validMinimum = $derived(typeof minToField === 'number' && Number.isSafeInteger(minToField) && minToField >= 1);
+	let minToField = $state<number | undefined>();
+	const validMinimum = $derived(minToField === undefined || (Number.isSafeInteger(minToField) && minToField >= 1));
 	let association = $state('');
 	let competition = $state('');
 	let section = $state('');
 	let team = $state('');
+	let associations = $state<Option[]>([]);
 	let competitions = $state<Option[]>([]);
 	let sections = $state<Option[]>([]);
 	let teams = $state<Option[]>([]);
@@ -41,7 +42,7 @@
 			imageError = 'That image could not be read';
 		}
 	}
-	async function load(level: 'association' | 'competition' | 'section') {
+	async function load(level: 'catalogue' | 'association' | 'competition' | 'section') {
 		const current = ++sequence;
 		error = '';
 		if (level === 'association') {
@@ -55,7 +56,7 @@
 		team = '';
 		teams = [];
 		if (
-			!association ||
+			(level !== 'catalogue' && !association) ||
 			(level === 'competition' && !competition) ||
 			(level === 'section' && !section)
 		) {
@@ -65,12 +66,14 @@
 		loading = true;
 		try {
 			const response = await getTeamOptions({
-				association,
+				...(association ? { association } : {}),
 				...(competition ? { competition } : {}),
 				...(section ? { section } : {})
 			});
 			if (current !== sequence) return;
-			if (response.data?.kind === 'competitions')
+			if (response.data?.kind === 'associations')
+				associations = response.data.options;
+			else if (response.data?.kind === 'competitions')
 				competitions = response.data.options;
 			else if (response.data?.kind === 'sections')
 				sections = response.data.options;
@@ -83,7 +86,8 @@
 		}
 	}
 	onMount(() => {
-		if (!$local.caller_id) goto('/login', { replaceState: true });
+		if (!$local.caller_id) void goto('/login', { replaceState: true });
+		else void load('catalogue');
 	});
 </script>
 
@@ -103,10 +107,12 @@
 				aria-label="Association"
 				bind:value={association}
 				onchange={() => load('association')}
+				disabled={!associations.length}
 			>
-				<option value="">Select association</option><option value="brta">
-					BRTA
-				</option>
+				<option value="">Select association</option>
+				{#each associations as option (option.id)}
+					<option value={option.id}>{option.name}</option>
+				{/each}
 			</select>
 			<button
 				class="blue"
@@ -143,7 +149,7 @@
 		</div>
 		{#if showHelp}
 			<HelpText topic="feature.team" />
-			<SettingHelp setting="association" label="association" options={[{ id: 'brta', name: 'BRTA' }]} />
+			<SettingHelp setting="association" label="association" options={associations} />
 			<SettingHelp setting="image" label="image" />
 		{/if}
 		{#if association}<div class="row right">
@@ -197,8 +203,15 @@
 			{/if}
 		{/if}
 		<div class="row right">
-			<label for="min-to-field">Minimum to field</label>
-			<input id="min-to-field" type="number" min="1" step="1" required bind:value={minToField} />
+			<input
+				type="number"
+				inputmode="numeric"
+				placeholder="Minimum to field (4)"
+				aria-label="Minimum to field"
+				min="1"
+				step="1"
+				bind:value={minToField}
+			/>
 		</div>
 		{#if showHelp}<SettingHelp setting="team.min_to_field" label="Minimum to field" />{/if}
 		{#if loading}<div class="row right">
@@ -210,7 +223,7 @@
 					class="blue"
 					onclick={() =>
 						load(
-							section ? 'section' : competition ? 'competition' : 'association'
+							section ? 'section' : competition ? 'competition' : association ? 'association' : 'catalogue'
 						)}
 				>
 					Retry

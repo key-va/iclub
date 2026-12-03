@@ -107,9 +107,7 @@ export function dateOf(value: string): string {
     return date.toISOString().slice(0, 10);
 }
 function seasonOf(name: string) {
-    const season = name.match(
-        /-\s*((?:Spring|Summer|Autumn|Winter)\s+\d{4}(?:\/\d{2,4})?)\s*$/i,
-    )?.[1];
+    const season = name.match(/\s+-\s+(.+)$/)?.[1].trim();
     if (!season) throw Error("TROLS competition season is missing");
     return season;
 }
@@ -132,6 +130,7 @@ function selected(html: string, name: string, id: string) {
 }
 const cache = new Map<string, { expires: number; value: Promise<string> }>();
 async function page(
+    associationId: string,
     kind: string,
     competition = "",
     section = "",
@@ -145,11 +144,11 @@ async function page(
         section,
         team,
     });
-    const key = kind + params.toString();
+    const key = `${associationId}/${kind}?${params}`;
     if (cached && cache.get(key)?.expires > Date.now())
         return cache.get(key)!.value;
     const value = (async () => {
-        const response = await fetch(`https://trols.org.au/brta/${kind}.php`, {
+        const response = await fetch(`https://trols.org.au/${associationId}/${kind}.php`, {
             method: "POST",
             body: params,
             signal: AbortSignal.timeout(20000),
@@ -172,8 +171,24 @@ async function page(
     }
     return value;
 }
+// The regional directories listed on the TROLS home page.
+const associations = [
+    { id: "brta", name: "Bayside Region Tennis" },
+    { id: "bdta", name: "Berwick & District Tennis" },
+    { id: "bdnta", name: "Blackburn & District Night Tennis" },
+    { id: "dvta", name: "Diamond Valley Tennis" },
+    { id: "erta", name: "Eastern Region Tennis" },
+    { id: "hdta", name: "Heidelberg & Districts Tennis" },
+    { id: "ldnta", name: "Lilydale & Districts Night Tennis" },
+    { id: "metro", name: "Metro Masters Tennis" },
+    { id: "mdjta", name: "Moorabbin & District Junior Tennis" },
+    { id: "nejta", name: "North Eastern Junior Tennis" },
+    { id: "nentg", name: "North Eastern Night Tennis Group" },
+    { id: "wdta", name: "Waverley Tennis" },
+];
+
 function association(value: string) {
-    if (value !== "brta") throw Error("Unsupported association");
+    if (!associations.some(({ id }) => id === value)) throw Error("Unsupported association");
 }
 export function parseFixture(html: string, teamName: string) {
     const start = html.indexOf("Fixture for ");
@@ -370,9 +385,9 @@ export function parseStandings(html: string): Standing[] {
         throw Error("Invalid TROLS standings");
     return standings;
 }
-async function venueDetails(venue: string): Promise<Pick<OfficialRound, "venue_address" | "court_type">> {
+async function venueDetails(associationId: string, venue: string): Promise<Pick<OfficialRound, "venue_address" | "court_type">> {
     try {
-        const response = await fetch("https://trols.org.au/brta/clubs.php", {
+        const response = await fetch(`https://trols.org.au/${associationId}/clubs.php`, {
             method: "POST",
             body: new URLSearchParams({ which: "2", club: venue }),
             signal: AbortSignal.timeout(5000),
@@ -401,28 +416,31 @@ async function venueDetails(venue: string): Promise<Pick<OfficialRound, "venue_a
     }
 }
 
-async function addVenueDetails(rounds: OfficialRound[]) {
+async function addVenueDetails(associationId: string, rounds: OfficialRound[]) {
     const venues = [...new Set(rounds.map(round => round.venue).filter(Boolean))];
     const details = new Map(await Promise.all(venues.map(async venue =>
-        [venue, await venueDetails(venue)] as const)));
+        [venue, await venueDetails(associationId, venue)] as const)));
     for (const round of rounds) Object.assign(round, details.get(round.venue));
 }
 
 export const trols: CompetitionProvider = {
     async options(input) {
-        association(input.association);
+        if (!input.association && !input.competition && !input.section)
+            return { kind: "associations", options: associations };
+        const associationId = input.association ?? "";
+        association(associationId);
         if (input.section && !input.competition)
             throw Error("Competition is required");
         if (!input.competition)
             return {
                 kind: "competitions",
                 options: options(
-                    await page("fixture", "", "", "", true),
+                    await page(associationId, "fixture", "", "", "", true),
                     "daytime",
                 ),
             };
         chosen(
-            await page("fixture", "", "", "", true),
+            await page(associationId, "fixture", "", "", "", true),
             "daytime",
             input.competition,
         );
@@ -430,12 +448,12 @@ export const trols: CompetitionProvider = {
             return {
                 kind: "sections",
                 options: options(
-                    await page("fixture", input.competition, "", "", true),
+                    await page(associationId, "fixture", input.competition, "", "", true),
                     "section",
                 ),
             };
         chosen(
-            await page("fixture", input.competition, "", "", true),
+            await page(associationId, "fixture", input.competition, "", "", true),
             "section",
             input.section,
         );
@@ -443,6 +461,7 @@ export const trols: CompetitionProvider = {
             kind: "teams",
             options: options(
                 await page(
+                    associationId,
                     "fixture",
                     input.competition,
                     input.section,
@@ -454,25 +473,26 @@ export const trols: CompetitionProvider = {
         };
     },
     async resolve(input) {
-        association(input.association);
+        const associationId = input.association;
+        association(associationId);
         const competition = chosen(
-            await page("fixture", "", "", "", true),
+            await page(associationId, "fixture", "", "", "", true),
             "daytime",
             input.competition,
         );
         const section = chosen(
-            await page("fixture", input.competition, "", "", true),
+            await page(associationId, "fixture", input.competition, "", "", true),
             "section",
             input.section,
         );
         const team = chosen(
-            await page("fixture", input.competition, input.section, "", true),
+            await page(associationId, "fixture", input.competition, input.section, "", true),
             "team",
             input.team,
         );
         return {
             provider: "trols",
-            association: "brta",
+            association: associationId,
             competition: competition.id,
             competition_name: competition.name,
             season: seasonOf(competition.name),
@@ -487,6 +507,7 @@ export const trols: CompetitionProvider = {
         const [fixture, results, ladder] = await Promise.all(
             ["fixture", "results", "ladders"].map((kind) =>
                 page(
+                    mapping.association,
                     kind,
                     mapping.competition,
                     mapping.section,
@@ -512,7 +533,7 @@ export const trols: CompetitionProvider = {
         const finals = parseResults(results, team.name, parsed.rounds, parsed.calendar, standings);
         if (!standings.some((s) => s.name === team.name))
             throw Error("Team is missing from TROLS standings");
-        await addVenueDetails(parsed.rounds);
+        await addVenueDetails(mapping.association, parsed.rounds);
         return { ...parsed, finals, standings };
     },
 };
