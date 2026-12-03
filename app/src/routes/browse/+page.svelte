@@ -14,14 +14,15 @@
 		filter = '';
 	}
 
-	const browsable = $derived($entities.filter(isBrowsableEntity)
+	const browsable = $derived($entities.filter((entity) => entity.pk === 'user' || isBrowsableEntity(entity))
 		.sort((a, b) => (a.name ?? 'no name').localeCompare(b.name ?? 'no name')));
 
 	const sections = [
 		{ type: 'ladder', title: 'Ladders', create: 'New Ladder', description: 'create a new ladder' },
 		{ type: 'comp', title: 'Competitions', create: 'New Competition', description: 'create a new comp' },
 		{ type: 'team', title: 'Teams', create: 'New Team', description: 'create a new team' },
-		{ type: 'group', title: 'Groups', create: 'New Group', description: 'create a new group' }
+		{ type: 'group', title: 'Groups', create: 'New Group', description: 'create a new group' },
+		{ type: 'user', title: 'Users' }
 	];
 	const search = $derived(filter.trim());
 	const nameQuery = $derived(search ? `?name=${encodeURIComponent(search)}` : '');
@@ -82,7 +83,7 @@
 					image={imageOf(entity.rk)}
 				/>
 			{/each}
-		{:else if isLoggedIn}
+		{:else if isLoggedIn && section.create}
 			<RouteLink
 				href={`/${section.type}/create${section.type === 'team' ? '' : nameQuery}`}
 				title={section.create}

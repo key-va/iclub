@@ -380,6 +380,8 @@ test('Competition page mirrors ladder controls and scopes requests and ranking b
 });
 test('Browse shows About and lists active entities and competitions accepting entries', async () => {
     const rows = [
+        { pk: 'user', rk: 'user_bob', name: 'Bob' },
+        { pk: 'user', rk: 'user_alice', name: 'Alice' },
         { pk: 'ladder', rk: 'ladder_active', name: 'Open ladder', state: 'active' },
         { pk: 'team', rk: 'team_pending', name: 'Pending team', state: 'pending' },
         { pk: 'group', rk: 'group_pending', name: 'Pending group', state: 'pending' },
@@ -398,6 +400,9 @@ test('Browse shows About and lists active entities and competitions accepting en
     assert.doesNotMatch(html, /aria-label="(?:Teams|Groups)"|>New (?:Ladder|Team|Group|Competition)</);
     const signedIn = await output('browse', 'user_admin', undefined, rows, 'device_test');
     assert.match(signedIn, /aria-label="Competitions"[\s\S]*href="\/team\/create">New Team[\s\S]*href="\/group\/create">New Group/);
+    assert.match(signedIn, /New Group[\s\S]*aria-label="Users" data-count="2"[\s\S]*href="\/user\/user_alice">Alice[\s\S]*href="\/user\/user_bob">Bob/);
+    assert.match(html, /aria-label="Users" data-count="2"/);
+    assert.doesNotMatch(signedIn, /href="\/user\/create"/);
     assert.doesNotMatch(signedIn, /aria-label="(?:Teams|Groups)"|>New (?:Ladder|Competition)</);
     const noLadders = await output('browse', 'user_admin', undefined, rows.filter(row => row.pk !== 'ladder'), 'device_test');
     assert.match(noLadders, /href="\/ladder\/create">New Ladder[\s\S]*aria-label="Competitions"/);

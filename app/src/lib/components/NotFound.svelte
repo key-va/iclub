@@ -23,11 +23,13 @@
 </script>
 
 {#if waitForGraph && (!$guids.loaded || $guids.refreshing)}
-	<SummaryHelp>
-		<p class="info center" role="status">
-			{$guids.error ? 'Could not load app data' : '...loading...'}
-		</p>
-	</SummaryHelp>
+	<div role="status">
+		{#if $guids.error}
+			<EntityHeader title="Could not load app data" subtitle="error loading" />
+		{:else}
+			<EntityHeader title="Loading" subtitle="please wait" />
+		{/if}
+	</div>
 {:else}
 	<EntityHeader title="Not Found" subtitle="error loading" image={$branding.icon} />
 	<SummaryHelp>
