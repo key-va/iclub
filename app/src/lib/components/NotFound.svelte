@@ -22,7 +22,7 @@
 	}
 </script>
 
-{#if waitForGraph && !$guids.loaded}
+{#if waitForGraph && (!$guids.loaded || $guids.refreshing)}
 	<SummaryHelp>
 		<p class="info center" role="status">
 			{$guids.error ? 'Could not load app data' : '...loading...'}

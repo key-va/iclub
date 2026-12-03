@@ -14,8 +14,8 @@
 	let lname = $state('');
 	let creating = $state(false);
 	let busy = $state(false);
-	let verifying = $state(false);
 	let error = $state('');
+	const canSubmit = $derived(Boolean(proof) && !busy && (!creating || Boolean(fname.trim() && lname.trim())));
 	let verification = 0;
 
 	async function getOtp() {
@@ -24,7 +24,6 @@
 		contact = '';
 		challenge = proof = otp = '';
 		verification++;
-		verifying = false;
 		busy = true;
 		error = '';
 		try {
@@ -45,21 +44,18 @@
 		proof = '';
 		error = '';
 		const revision = ++verification;
-		verifying = /^\d{6}$/.test(code);
-		if (!verifying) return;
+		if (!/^\d{6}$/.test(code)) return;
 		try {
 			const { data } = await verifyOtp(contact, challenge, code);
 			if (revision === verification) proof = data?.proof ?? '';
 		} catch (e) {
 			if (revision === verification) error = e instanceof Error ? e.message : 'Could not verify code';
-		} finally {
-			if (revision === verification) verifying = false;
 		}
 	}
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
-		if (!proof || busy || (creating && (!fname.trim() || !lname.trim()))) return;
+		if (!canSubmit) return;
 		busy = true;
 		error = '';
 		try {
@@ -72,7 +68,7 @@
 			if (!result.data?.user_id || !result.data.device_id) throw new Error('The API did not return a device session');
 			const { user_id, device_id } = result.data;
 			setSession({ caller_id: user_id, device_id, connect_key: keys.privateKey });
-			await guids.refresh().catch((error) => console.error('[guids] post-login refresh failed', error));
+			void guids.refresh().catch((error) => console.error('[guids] post-login refresh failed', error));
 			await goto(hrefOf(user_id), { replaceState: true });
 		} catch (e) {
 			proof = '';
@@ -98,7 +94,6 @@
 				bind:value={email} disabled={busy} oninput={() => {
 					verification++;
 					contact = challenge = proof = otp = '';
-					verifying = false;
 					error = '';
 				}} required />
 			<button type="submit" aria-label="Request code" disabled={busy}>
@@ -108,7 +103,7 @@
 	</form>
 
 	{#if contact}
-		<form onsubmit={submit}>
+		<form novalidate onsubmit={submit}>
 			<div class="group">
 				{#if creating}
 					<div class="row right">
@@ -127,15 +122,15 @@
 				</div>
 			</div>
 			<div class="row right">
-				<button type="submit" disabled={busy || !proof || (creating && (!fname.trim() || !lname.trim()))}>
+				<button type="submit" class:pink={canSubmit} class:grey={!canSubmit} disabled={!canSubmit}>
 					<p>{creating ? 'create account' : 'login'}</p>
 					{@render arrow()}
 				</button>
 			</div>
 		</form>
 	{/if}
-	{#if busy || verifying}
-		<div class="row center" role="status"><p>{verifying ? 'checking code…' : 'loading…'}</p></div>
+	{#if busy}
+		<div class="row center" role="status"><p>...loading...</p></div>
 	{/if}
 	{#if error}
 		<div class="row center" role="alert"><p>{error}</p></div>
