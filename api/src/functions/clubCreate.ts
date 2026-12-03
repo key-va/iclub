@@ -68,13 +68,15 @@ export async function clubCreate(request: HttpRequest, context: InvocationContex
     ];
     try {
         // Upload before publishing the graph so a visible club has all its icons.
-        for (const asset of assets) await doAssetToPublic(asset.content, asset.name);
+        for (const asset of assets) await doAssetToPublic(asset.content, asset.name, "static");
+        await doAssetToPublic(jpeg, `${clubId}.jpg`);
         await doUpsertEntity("club", clubId, { ...attributes, name: name.trim(), url: hostname });
         await doUpsertRelation(clubId, admin_user_id, { is_admin: true });
     } catch {
         // These IDs are new: cleanup cannot remove an existing club or user's entity.
         await Promise.allSettled([
-            ...assets.map(asset => doAssetFromPublic(asset.name)),
+            ...assets.map(asset => doAssetFromPublic(asset.name, "static")),
+            doAssetFromPublic(`${clubId}.jpg`),
             ...[["club", clubId], [clubId, admin_user_id], [admin_user_id, clubId]].map(async ([pk, rk]) => {
                 try { await client.deleteEntity(pk, rk); } catch (error: any) { if (error?.statusCode !== 404) throw error; }
             })

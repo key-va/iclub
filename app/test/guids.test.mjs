@@ -12,7 +12,7 @@ before(async () => {
     const result = await build({
         configFile: false, logLevel: 'error',
         plugins: [svelte({ configFile: false })],
-        resolve: { alias: { '#lib': resolve('src/lib') } },
+        resolve: { alias: { '#lib': resolve('src/lib'), '$app/env': resolve('test/fixtures/browserEnv.mjs') } },
         define: { 'import.meta.env.VITE_PREFIX': JSON.stringify('iclub-test') },
         build: { write: false, minify: false,
             lib: { entry: resolve('test/fixtures/guidsReactive.svelte.ts'), formats: ['es'] } }
@@ -100,4 +100,20 @@ test('failed refresh keeps the visible graph and disposed consumers can be recre
         try { assert.equal(recreated.observations.at(-1).name, 'Changed'); }
         finally { recreated.stop(); }
     } finally { first.stop(); second.stop(); }
+});
+
+test('conditional refresh keeps the snapshot on 304', async () => {
+    const original = globalThis.fetch;
+    graph.guids.reset();
+    try {
+        globalThis.fetch = async () => Response.json(fixture(), { headers: { ETag: '"snapshot"' } });
+        await graph.guids.load('https://example.test/guids.json');
+        const alice = graph.entityOf('user_test');
+        globalThis.fetch = async (_url, options) => {
+            assert.equal(options.headers['If-None-Match'], '"snapshot"');
+            return new Response(null, { status: 304 });
+        };
+        await graph.guids.refresh();
+        assert.equal(graph.entityOf('user_test'), alice);
+    } finally { globalThis.fetch = original; }
 });

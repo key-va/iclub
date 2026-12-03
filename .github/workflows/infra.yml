@@ -37,9 +37,53 @@ jobs:
             --resource-group ${{ github.ref_name == 'next' && 'next' || vars.AZURE_RESOURCE_GROUP }} \
             --template-file infra/main.bicep
 
+      - name: Copy existing club branding to static storage
+        env:
+          RESOURCE_GROUP_PREFIX: ${{ github.ref_name == 'next' && 'next' || vars.AZURE_RESOURCE_GROUP }}
+        run: |
+          account="${RESOURCE_GROUP_PREFIX}xsa"
+          # A fresh environment has no branding to migrate.
+          account_id=$(az storage account list --resource-group "$RESOURCE_GROUP_PREFIX" \
+            --query "[?name=='$account'].id | [0]" -o tsv)
+          if [[ -n "$account_id" ]]; then
+            bash infra/copy-club-branding.sh "$account"
+            if [[ "$(az storage container show --account-name "$account" --auth-mode key \
+              --name public --query properties.publicAccess -o tsv)" =~ ^([Bb]lob|[Cc]ontainer)$ ]]; then
+              # This migration shares a push with the API workflow. Keep existing clients
+              # able to read while that workflow is still deploying the SAS endpoint.
+              response=$(mktemp)
+              trap 'rm -f -- "$response"' EXIT
+              for attempt in {1..60}; do
+                timestamp=$(date +%s%3N)
+                status=$(curl -sS --max-time 5 -o "$response" -w '%{http_code}' \
+                  -H 'Content-Type: application/json' --data '{}' \
+                  "https://${RESOURCE_GROUP_PREFIX}xfa.azurewebsites.net/api/system/blob-access/$timestamp") || status=unreachable
+                if [[ "$status" == 401 ]] &&
+                  jq -e '.message == "A valid device signature is required"' "$response" > /dev/null; then
+                  break
+                fi
+                if [[ "$attempt" == 60 ]]; then
+                  echo "::error::The SAS endpoint is not ready. The container has not been changed."
+                  exit 1
+                fi
+                sleep 10
+              done
+            fi
+          fi
+
       - name: Deploy Bicep
         run: |
           az deployment group create \
             --resource-group ${{ github.ref_name == 'next' && 'next' || vars.AZURE_RESOURCE_GROUP }} \
             --name infra \
             --template-file infra/main.bicep
+      - name: Verify anonymous snapshot access is disabled
+        env:
+          RESOURCE_GROUP_PREFIX: ${{ github.ref_name == 'next' && 'next' || vars.AZURE_RESOURCE_GROUP }}
+        run: |
+          status=$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' \
+            "https://${RESOURCE_GROUP_PREFIX}xsa.blob.core.windows.net/public/guids.json")
+          case "$status" in
+            401|403|404) ;;
+            *) echo "::error::Expected Azure to deny anonymous access, got HTTP $status"; exit 1 ;;
+          esac

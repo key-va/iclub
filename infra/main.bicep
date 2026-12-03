@@ -91,6 +91,7 @@
          {
            allowedOrigins: [
              'https://*.intra.club'
+             'https://${staticWebApp.properties.defaultHostname}'
              'http://localhost:5173'
            ]
            allowedMethods: [
@@ -116,7 +117,7 @@
    name: 'public'
 
    properties: {
-     publicAccess: 'Blob'
+     publicAccess: 'None'
    }
  }
 

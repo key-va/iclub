@@ -3,6 +3,7 @@ import { createPublicKey } from "crypto";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
 import { doNewGuid } from "../services/doNewGuid";
+import { consumeOtp } from "../services/otpChallenge";
 import { doUpsertAuth } from "../services/doUpsertAuth";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
@@ -17,7 +18,7 @@ const tableClient = new TableClient(
 
 export async function userLogin(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
 
-    let body: { data?: { email?: string; phone?: string; otp?: string; key?: string } };
+    let body: { data?: { email?: string; phone?: string; proof?: string; key?: string } };
 
     try {
         body = await request.json() as typeof body;
@@ -25,12 +26,12 @@ export async function userLogin(request: HttpRequest, context: InvocationContext
         return { status: 400, jsonBody: { success: false, message: "Invalid JSON payload" } };
     }
 
-    const { email: rawEmail, phone, otp, key } = body?.data ?? {};
-    const email = rawEmail?.trim().toLowerCase();
+    const { email: rawEmail, phone, proof, key } = body?.data ?? {};
+    const email = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
     const contact = email || phone;
 
-    if (!contact || !otp || !key) {
-        return { status: 400, jsonBody: { success: false, message: "email or phone, otp and key are required" } };
+    if (typeof contact !== "string" || !contact || typeof proof !== "string" || typeof key !== "string" || !key) {
+        return { status: 400, jsonBody: { success: false, message: "email or phone, verification proof and key are required" } };
     }
 
     try {
@@ -60,18 +61,13 @@ export async function userLogin(request: HttpRequest, context: InvocationContext
         break;
     }
 
-    if (!user || !user.otp || user.otp !== otp) {
-        return { status: 401, jsonBody: { success: false, message: "Invalid otp" } };
+    const userId = String(user?.rowKey ?? "");
+    if (!userId || !await consumeOtp(contact, proof, userId)) {
+        return { status: 401, jsonBody: { success: false, message: "Invalid or expired verification. Request a new code." } };
     }
 
-    const { partitionKey, rowKey, timestamp, etag, otp: used, ...properties } = user;
-    const userId = rowKey as string;
     const deviceId = doNewGuid("device");
-
     await doUpsertAuth(userId, deviceId, { key });
-
-    // Otp is single use
-    await doUpsertAuth("user", userId, properties);
 
     context.log(`Login for ${userId} with device ${deviceId}`);
 
@@ -79,7 +75,7 @@ export async function userLogin(request: HttpRequest, context: InvocationContext
         status: 200,
         jsonBody: {
             success: true,
-            message: `Okay, user ${properties.name} logged in`,
+            message: `Okay, user ${user?.name} logged in`,
             subject: userId,
             data: { user_id: userId, device_id: deviceId }
         }
