@@ -23,17 +23,3 @@ export async function systemManifest(request: HttpRequest): Promise<HttpResponse
 }
 
 app.http("systemManifest", { methods: ["GET"], route: "system/manifest", authLevel: "anonymous", handler: systemManifest });
-
-export async function systemBranding(request: HttpRequest): Promise<HttpResponseInit> {
-    const origin = request.query.get("origin");
-    try {
-        const club = origin ? await doClubForOrigin(origin) : null;
-        return club
-            ? { status: 200, jsonBody: { success: true, data: club } }
-            : { status: 404, jsonBody: { success: false, message: "No club configured for this origin" } };
-    } catch {
-        return { status: 503, jsonBody: { success: false, message: "Branding is unavailable" } };
-    }
-}
-
-app.http("systemBranding", { methods: ["GET"], route: "system/branding", authLevel: "anonymous", handler: systemBranding });

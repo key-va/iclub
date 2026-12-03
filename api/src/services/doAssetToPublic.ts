@@ -25,7 +25,7 @@ const contentTypes: Record<string, string> = {
 
 // Writes to the public blob container as <publicName>, replacing any existing blob.
 // `source` is a local asset name, uploaded bytes, or an existing public blob to copy.
-export async function doAssetToPublic(source: string | Buffer | { publicName: string }, publicName: string, container: "public" | "static" = "public"): Promise<void> {
+export async function doAssetToPublic(source: string | Buffer | { publicName: string }, publicName: string): Promise<void> {
 
     // Keep asset lookups inside the assets folder
     const data = typeof source === "string"
@@ -36,7 +36,7 @@ export async function doAssetToPublic(source: string | Buffer | { publicName: st
                 .getBlockBlobClient(basename(source.publicName)).downloadToBuffer();
 
     await blobServiceClient
-        .getContainerClient(container)
+        .getContainerClient("public")
         .getBlockBlobClient(publicName)
         .uploadData(data, {
             blobHTTPHeaders: {

@@ -1,11 +1,10 @@
 <script lang="ts">
-	import { branding, loadBranding } from '#lib/stores/branding.ts';
+	import { branding } from '#lib/stores/branding.ts';
 	import '#lib/style.css';
 	import { onMount } from 'svelte';
 	import { beforeNavigate, goto, onNavigate } from '$app/navigation';
-	import { API_URL } from '#lib/config.ts';
-	import { guids, nameOf, hrefOf, imageOf } from '#lib/stores/guids.ts';
-	import { page } from '$app/state';
+	import { PUBLIC_URL, API_URL } from '#lib/config.ts';
+	import { guids, nameOf, hrefOf } from '#lib/stores/guids.ts';
 	import { local } from '#lib/stores/local.ts';
 	import { startPush } from '#lib/stores/push.ts';
 	import { getSystemAbout } from '#lib/stores/remote.ts';
@@ -21,7 +20,7 @@
 			? `${API_URL}/system/manifest?origin=${encodeURIComponent(appOrigin)}`
 			: '/manifest.webmanifest'
 	);
-	const themeReady = $derived($guids.loaded || $guids.error !== null || Boolean($branding.clubId));
+	const themeReady = $derived($guids.loaded || $guids.error !== null);
 	const pageBackground = $derived(themeReady ? $branding.background : '#FFFFFF');
 	$effect(() => {
 		document.documentElement.style.setProperty('--page-background', pageBackground);
@@ -46,15 +45,10 @@
 	});
 
 	const callerId = $derived($local.caller_id);
-	const isLoggedIn = $derived(Boolean($local.caller_id && $local.device_id && $local.connect_key));
+	const isLoggedIn = $derived(Boolean($local.caller_id && $local.device_id));
 	const homeHref = $derived(
 		isLoggedIn && callerId ? hrefOf(callerId) : '/login'
 	);
-
-	$effect(() => {
-		if (!isLoggedIn && page.url.pathname !== '/login')
-			void goto('/login', { replaceState: true });
-	});
 
 	let originX = innerWidth;
 	let originY = innerHeight;
@@ -140,21 +134,18 @@
 		};
 		addEventListener('pointerdown', track, true);
 
-		void loadBranding(appOrigin).catch(() => {});
-		const stopSession = local.subscribe((identity) => {
-			guids.reset();
-			if (!identity.caller_id || !identity.device_id || !identity.connect_key) return;
-			void guids.load().catch((err) => console.error('[guids] initial load failed', err));
-			guids.startAutoRefresh(90000);
-		});
+		// load the guids snapshot once on startup, then keep it fresh
+		guids
+			.load()
+			.catch((err) => console.error('[guids] initial load failed', err));
+		guids.startAutoRefresh(90000);
 
 		const stopPush = startPush();
 
 		return () => {
 			removeEventListener('pointerdown', track, true);
 			clearWipe();
-			stopSession();
-			guids.reset();
+			guids.stopAutoRefresh();
 			stopPush();
 		};
 	});
@@ -181,7 +172,6 @@
 	<div class="navigation-wipe-shape" bind:this={wipeShape}></div>
 </div>
 
-{#if isLoggedIn}
 <div class="fixed-top">
 	<div class="row right">
 		<a class="button" href="/browse" aria-label="Browse">
@@ -207,12 +197,8 @@
 	</div>
 </div>
 
-{/if}
-
 <div class="slot">
-	{#if isLoggedIn || page.url.pathname === '/login'}
-		{@render children()}
-	{/if}
+	{@render children()}
 </div>
 
 <div class="footer">
@@ -246,7 +232,7 @@
 			<a class="button" href={homeHref} aria-label="home">
 				{#if isLoggedIn && callerId}
 					<button
-						style="background-image: url('{imageOf(callerId)}');"
+						style="background-image: url('{PUBLIC_URL}/{callerId}.jpg');"
 						aria-label={nameOf(callerId)}
 					></button>
 				{:else}

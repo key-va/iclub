@@ -8,10 +8,6 @@ before(async () => {
     server = await createServer({
         plugins: [{ name: 'expose-page-actions', enforce: 'pre', transform(source, id) {
             const path = id.replaceAll('\\', '/');
-            if (path.endsWith('/stores/blobAccess.ts')) return `
-                    export const privateBlobUrl = url => url;
-                    export const authorizeBlob = async url => url;
-                `;
             if (path.endsWith('/components/routeLink.svelte') || path.endsWith('/components/RouteLinkHiddenAction.svelte')) return `
                 <script>let { href, title, description, detail, children, colour, isWhite, currentSelection } = $props();</script>
                 <article data-colour={colour} data-white={isWhite}><a {href}>{title}</a><p>{description}</p>{@render detail?.()}{@render children?.()}{#if !children && currentSelection}<button disabled><p>{currentSelection}</p></button>{/if}</article>`;

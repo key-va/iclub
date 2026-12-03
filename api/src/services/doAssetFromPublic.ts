@@ -11,10 +11,10 @@ const blobServiceClient = new BlobServiceClient(
 );
 
 // Removes <publicName> from the public blob container; a missing blob is not an error.
-export async function doAssetFromPublic(publicName: string, container: "public" | "static" = "public"): Promise<void> {
+export async function doAssetFromPublic(publicName: string): Promise<void> {
 
     await blobServiceClient
-        .getContainerClient(container)
+        .getContainerClient("public")
         .getBlockBlobClient(publicName)
         .deleteIfExists();
 }

@@ -4,7 +4,6 @@ import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
 import { doNewGuid } from "../services/doNewGuid";
 import { doUpsertEntity } from "../services/doUpsertEntity";
-import { consumeOtp } from "../services/otpChallenge";
 import { doUpsertAuth } from "../services/doUpsertAuth";
 import { doGuidsToPublic } from "../services/doGuidsToPublic";
 import { doAssetToPublic } from "../services/doAssetToPublic";
@@ -21,7 +20,7 @@ const authsClient = new TableClient(
 
 export async function userCreate(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
 
-    let body: { data?: { name?: string; email?: string; phone?: string; key?: string; proof?: string } };
+    let body: { data?: { name?: string; email?: string; phone?: string; key?: string } };
 
     try {
         body = await request.json() as typeof body;
@@ -29,12 +28,11 @@ export async function userCreate(request: HttpRequest, context: InvocationContex
         return { status: 400, jsonBody: { success: false, message: "Invalid JSON payload" } };
     }
 
-    const { name, email: rawEmail, phone, key, proof } = body?.data ?? {};
-    const email = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
+    const { name, email: rawEmail, phone, key } = body?.data ?? {};
+    const email = rawEmail?.trim().toLowerCase();
 
-    if (typeof name !== "string" || !name.trim() || !email || typeof key !== "string" || !key ||
-        typeof proof !== "string" || (phone !== undefined && typeof phone !== "string")) {
-        return { status: 400, jsonBody: { success: false, message: "name, email, key and verification proof are required" } };
+    if (!name || !email || !key) {
+        return { status: 400, jsonBody: { success: false, message: "name, email and key are required" } };
     }
 
     try {
@@ -63,10 +61,6 @@ export async function userCreate(request: HttpRequest, context: InvocationContex
 
     for await (const _ of existing) {
         return { status: 409, jsonBody: { success: false, message: "A user with that email or phone already exists, please log in" } };
-    }
-
-    if (!await consumeOtp(email, proof, "")) {
-        return { status: 401, jsonBody: { success: false, message: "Invalid or expired verification. Request a new code." } };
     }
 
     const userId = doNewGuid("user");

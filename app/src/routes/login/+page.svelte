@@ -22,6 +22,11 @@
 		/>
 	{:else}
 		<UserLogin />
+		<RouteLink 
+		href="/browse"
+		title="Guest"
+		description="browse the app as a guest"
+	/>	
 	{/if}
 	
 </div>

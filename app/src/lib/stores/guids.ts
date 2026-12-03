@@ -1,6 +1,5 @@
 import { createSubscriber } from 'svelte/reactivity';
 import { derived, get, writable } from 'svelte/store';
-import { authorizeBlob, privateBlobUrl } from '#lib/stores/blobAccess.ts';
 import { GUIDS_URL, PUBLIC_URL } from '#lib/config.ts';
 
 // A row in guids.json is either an entity (pk = entity type, rk = entity id)
@@ -69,16 +68,10 @@ function mergeRows(previous: GuidRow[], incoming: GuidRow[]): GuidRow[] {
 function createGuidsStore() {
 	const { subscribe, update, set } = writable<GuidsState>({ ...initialState });
 
-	let generation = 0;
-	let requestNumber = 0;
-	let snapshot: { url: string; etag: string | null } | undefined;
 	let refreshTimer: ReturnType<typeof setInterval> | null = null;
 
 	async function fetchGuids(isRefresh: boolean, url?: string): Promise<GuidRow[]> {
 		let targetUrl = url ?? '';
-		const session = generation;
-		const request = ++requestNumber;
-		const current = () => session === generation && request === requestNumber;
 
 		update((state) => {
 			targetUrl = targetUrl || state.sourceUrl;
@@ -93,32 +86,18 @@ function createGuidsStore() {
 		});
 
 		try {
-			const privateSource = targetUrl === GUIDS_URL;
-			const etag = snapshot?.url === targetUrl ? snapshot.etag : null;
-			const read = (source: string) => fetch(source, {
+			// The query string defeats intermediary caches; the client always needs the latest export.
+			const separator = targetUrl.includes('?') ? '&' : '?';
+			const response = await fetch(`${targetUrl}${separator}t=${Date.now()}`, {
 				method: 'GET',
-				cache: 'no-store',
-				headers: etag ? { 'If-None-Match': etag } : undefined
+				cache: 'no-store'
 			});
-			const source = privateSource ? await authorizeBlob(targetUrl) : targetUrl;
-			let response = await read(source);
-			if (privateSource && response.status === 403 && current())
-				response = await read(await authorizeBlob(targetUrl, source));
-
-			if (session !== generation) throw new Error('Session changed');
-			if (!current()) return get({ subscribe }).items;
-			if (response.status === 304 && etag) {
-				update((state) => ({ ...state, loading: false, refreshing: false, lastFetchedAt: new Date().toISOString() }));
-				return get({ subscribe }).items;
-			}
 
 			if (!response.ok) {
 				throw new Error(`Failed to fetch guids.json (${response.status})`);
 			}
 
 			const json: unknown = await response.json();
-			if (session !== generation) throw new Error('Session changed');
-			if (!current()) return get({ subscribe }).items;
 
 			if (!Array.isArray(json)) {
 				throw new Error('guids.json did not return an array');
@@ -126,7 +105,6 @@ function createGuidsStore() {
 
 			update((state) => {
 				const items = mergeRows(state.items, json as GuidRow[]);
-				snapshot = { url: targetUrl, etag: response.headers?.get('ETag') ?? null };
 
 				return {
 					...state,
@@ -142,7 +120,7 @@ function createGuidsStore() {
 
 			return json as GuidRow[];
 		} catch (error) {
-			if (current()) update((state) => ({
+			update((state) => ({
 				...state,
 				loading: false,
 				refreshing: false,
@@ -193,8 +171,6 @@ function createGuidsStore() {
 		},
 
 		reset() {
-			generation++;
-			snapshot = undefined;
 			stopAutoRefresh();
 			set({ ...initialState });
 		}
@@ -211,7 +187,7 @@ export const isEntity = (row: GuidRow) => !isRelation(row);
 export const typeOf = (id: string) => id.split('_')[0];
 // Every entity page lives at /<type>/<id>, and its image is published as <id>.jpg
 export const hrefOf = (id: string) => `/${typeOf(id)}/${id}`;
-export const imageOf = (id: string) => privateBlobUrl(`${PUBLIC_URL}/${id}.jpg`);
+export const imageOf = (id: string) => `${PUBLIC_URL}/${id}.jpg`;
 // Register graph reads with Svelte's current reactive context. Reading through get()
 // alone would return fresh data but would not invalidate $derived or templates.
 const trackGraph = createSubscriber((update) => {

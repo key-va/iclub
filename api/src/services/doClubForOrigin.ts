@@ -18,12 +18,10 @@ export async function doClubForOrigin(origin: string) {
             name: String(row.name || "Intra Club"),
             foreground: colour(row.foreground, "#FF1493"),
             background: colour(row.background, "#00BFFF"),
-            foregroundText: colour(row.foreground_text, "#FFFFFF"),
-            backgroundText: colour(row.background_text, "#FFFFFF"),
-            icon: `https://${storage}.blob.core.windows.net/static/${row.rowKey}.jpg`,
-            icon180: `https://${storage}.blob.core.windows.net/static/${row.rowKey}_180.png`,
-            icon192: `https://${storage}.blob.core.windows.net/static/${row.rowKey}_192.png`,
-            icon512: `https://${storage}.blob.core.windows.net/static/${row.rowKey}_512.png`
+            icon: `https://${storage}.blob.core.windows.net/public/${row.rowKey}.jpg`,
+            icon180: `https://${storage}.blob.core.windows.net/public/${row.rowKey}_180.png`,
+            icon192: `https://${storage}.blob.core.windows.net/public/${row.rowKey}_192.png`,
+            icon512: `https://${storage}.blob.core.windows.net/public/${row.rowKey}_512.png`
         };
     }
     return null;

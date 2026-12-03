@@ -202,14 +202,11 @@ export const createUser = (data: {
 	email: string;
 	phone?: string;
 	key: string;
-	proof: string;
-}) => callApi('user/create', data, false);
-export const loginUser = (data: { email: string; proof: string; key: string }) =>
-	callApi('user/login', data, false);
+}) => mutateWithSubject('user/create', data, false);
+export const loginUser = (data: { email: string; otp: string; key: string }) =>
+	mutateWithSubject('user/login', data, false);
 export const requestOtp = (email: string) =>
-	callApi<{ exists: boolean; challenge: string }>('user/otp', { email }, false);
-export const verifyOtp = (email: string, challenge: string, otp: string) =>
-	callApi<{ proof: string }>('user/otp/verify', { email, challenge, otp }, false);
+	callApi<{ exists: boolean }>('user/otp', { email }, false);
 export const getTeamOptions = (data: Record<string, unknown>) =>
 	callApi<{ kind: string; options: { id: string; name: string }[] }>(
 		'team/options',

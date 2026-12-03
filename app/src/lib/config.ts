@@ -7,11 +7,10 @@ if (!PREFIX) {
 	throw new Error('VITE_PREFIX is not configured (see app/.env.example).');
 }
 
-// Entity data and images require a signed URL.
+// Public Blob Storage container
 export const PUBLIC_URL = `https://${PREFIX}xsa.blob.core.windows.net/public`;
 export const GUIDS_URL = `${PUBLIC_URL}/guids.json`;
-export const STATIC_URL = `https://${PREFIX}xsa.blob.core.windows.net/static`;
-export const STRINGS_URL = `${STATIC_URL}/strings.json`;
+export const STRINGS_URL = `https://${PREFIX}xsa.blob.core.windows.net/static/strings.json`;
 
 // Function App hosting the API
 export const API_URL: string = import.meta.env.VITE_API_URL ?? `https://${PREFIX}xfa.azurewebsites.net/api`;

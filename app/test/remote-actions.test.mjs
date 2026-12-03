@@ -9,8 +9,6 @@ before(async () => {
         logLevel: 'error', optimizeDeps: { noDiscovery: true } });
     remote = await server.ssrLoadModule('/src/lib/stores/remote.ts');
     local = await server.ssrLoadModule('/src/lib/stores/local.ts');
-    const { guids } = await server.ssrLoadModule('/src/lib/stores/guids.ts');
-    guids.setSourceUrl('https://example.test/guids.json');
     const auth = await server.ssrLoadModule('/src/lib/stores/auth.ts');
     const { privateKey } = await auth.generateKeyPair();
     local.setLocalData({ caller_id: 'user_admin', device_id: 'device_test', connect_key: privateKey });
@@ -142,8 +140,8 @@ test('message functions target the right parent and never invent a navigation su
 
 test('login and account creation remain unsigned while preserving the authenticated response', async () => {
     for (const [method, data, endpoint] of [
-        ['loginUser', { email: 'a@example.test', proof: 'verified', key: 'public' }, '/api/user/login'],
-        ['createUser', { name: 'Alice', email: 'a@example.test', proof: 'verified', key: 'public' }, '/api/user/create']
+        ['loginUser', { email: 'a@example.test', otp: '123456', key: 'public' }, '/api/user/login'],
+        ['createUser', { name: 'Alice', email: 'a@example.test', key: 'public' }, '/api/user/create']
     ]) {
         globalThis.fetch = async (url, options) => {
             if (options.method !== 'POST') return Response.json([]);
@@ -162,35 +160,4 @@ test('confirmation destinations come from entity IDs or safe local API paths', (
     assert.equal(remote.navigationHref('/browse'), '/browse');
     assert.equal(remote.navigationHref('/login'), '/login');
     assert.throws(() => remote.navigationHref('//outside.example'), /Invalid navigation/);
-});
-
-test('private snapshots share a signed read token with images and renew on a rejected token', async () => {
-    const { guids, imageOf } = await server.ssrLoadModule('/src/lib/stores/guids.ts');
-    guids.reset();
-    let issued = 0;
-    let downloads = 0;
-    globalThis.fetch = async (url, options) => {
-        const target = new URL(url);
-        if (options.method === 'POST') {
-            assert.match(target.pathname, /\/api\/system\/blob-access\/\d+$/);
-            assert.equal(JSON.parse(options.body).caller_id, 'user_admin');
-            return Response.json({ data: { sas: `sig=test-${++issued}`, expires: Date.now() + 90_000 } });
-        }
-        assert.equal(target.pathname, '/public/guids.json');
-        downloads++;
-        if (downloads === 1) return Response.json([], { headers: { ETag: '"existing"' } });
-        assert.equal(options.headers['If-None-Match'], '"existing"');
-        return target.searchParams.get('sig') === 'test-1'
-            ? new Response(null, { status: 403 })
-            : new Response(null, { status: 304 });
-    };
-    try {
-        await guids.load();
-        assert.match(imageOf('user_admin'), /\?sig=test-1$/);
-        await guids.refresh();
-        assert.equal(downloads, 3);
-        assert.match(imageOf('user_admin'), /\?sig=test-2$/);
-        local.clearLocalData();
-        assert.equal(imageOf('user_admin'), '');
-    } finally { guids.reset(); }
 });

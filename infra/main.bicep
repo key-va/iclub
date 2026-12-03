@@ -91,7 +91,6 @@
          {
            allowedOrigins: [
              'https://*.intra.club'
-             'https://${staticWebApp.properties.defaultHostname}'
              'http://localhost:5173'
            ]
            allowedMethods: [
@@ -117,7 +116,7 @@
    name: 'public'
 
    properties: {
-     publicAccess: 'None'
+     publicAccess: 'Blob'
    }
  }
 
@@ -221,11 +220,6 @@
        }
 
        appSettings: [
-         {
-           // Keep the deployed package mounted when infrastructure is reapplied.
-           name: 'WEBSITE_RUN_FROM_PACKAGE'
-           value: '1'
-         }
          {
            name: 'FUNCTIONS_EXTENSION_VERSION'
            value: '~4'

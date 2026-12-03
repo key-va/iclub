@@ -99,8 +99,8 @@ test('manifest selects the club for the visiting origin and keeps navigation on 
  assert.equal(result.status,200);assert.equal(result.headers['Content-Type'],'application/manifest+json');
  assert.equal(result.jsonBody.name,'Next Club');assert.equal(result.jsonBody.theme_color,'#B67233');assert.equal(result.jsonBody.background_color,'#B67233');
  assert.equal(result.jsonBody.start_url,'https://next.intra.club/');assert.equal(result.jsonBody.scope,'https://next.intra.club/');
- assert.equal(result.jsonBody.icons[0].src,'https://testxsa.blob.core.windows.net/static/club_next_192.png');
- assert.equal(result.jsonBody.icons[0].sizes,'192x192');assert.equal(result.jsonBody.icons[1].sizes,'512x512');assert.equal(result.jsonBody.icons[1].src,'https://testxsa.blob.core.windows.net/static/club_next_512.png');
+ assert.equal(result.jsonBody.icons[0].src,'https://testxsa.blob.core.windows.net/public/club_next_192.png');
+ assert.equal(result.jsonBody.icons[0].sizes,'192x192');assert.equal(result.jsonBody.icons[1].sizes,'512x512');assert.equal(result.jsonBody.icons[1].src,'https://testxsa.blob.core.windows.net/public/club_next_512.png');
  for(const origin of ['https://unknown.example','https://next.intra.club/path','http://next.intra.club','not-a-url'])
   assert.equal((await systemManifest({query:new URLSearchParams({origin})})).status,404);
 });
@@ -110,7 +110,7 @@ test('push uses each subscription origin brand without requiring user-club relat
  seed('club','club_b',{name:'Club B',url:'other.example',foreground:'#00BFFF',background:'#B67233'});
  seed('user_a','device_other',{origin:'https://other.example',push_endpoint:endpoint+'other',push_p256dh:subscription.keys.p256dh,push_auth:subscription.keys.auth});
  assert.equal(await doSendPush({userIds:['user_a'],heading:'Match update',content:'Updated',path:'match/match_1'},context),true);
- assert.deepEqual(sent.map(s=>s.payload.icon),['https://testxsa.blob.core.windows.net/static/club_a.jpg','https://testxsa.blob.core.windows.net/static/club_b.jpg']);
+ assert.deepEqual(sent.map(s=>s.payload.icon),['https://testxsa.blob.core.windows.net/public/club_a.jpg','https://testxsa.blob.core.windows.net/public/club_b.jpg']);
  assert.deepEqual(sent.map(s=>s.payload.badge),sent.map(s=>s.payload.icon));
  assert.deepEqual(sent.map(s=>new URL(s.payload.url).origin),['https://app.example','https://other.example']);
 });

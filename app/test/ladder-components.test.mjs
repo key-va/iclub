@@ -14,10 +14,6 @@ before(async () => {
             transform(source, id) {
                 const path = id.replaceAll('\\', '/');
                 // Exercise feature logic independently of reveal/confirmation mechanics.
-                if (path.endsWith('/stores/blobAccess.ts')) return `
-                    export const privateBlobUrl = url => url;
-                    export const authorizeBlob = async url => url;
-                `;
                 if (path.endsWith('/components/routeLink.svelte') || path.endsWith('/components/RouteLinkHiddenAction.svelte')) return `
                     <script>let { href, title, description, image, detail, children, colour, currentSelection } = $props();</script>
                     <article data-colour={colour} data-current-selection={currentSelection}><a {href} data-image={image}>{title}</a><p>{description}</p>
