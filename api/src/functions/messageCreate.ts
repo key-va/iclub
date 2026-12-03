@@ -4,7 +4,7 @@ import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
 import { doSignatureVerification } from "../services/doSignatureVerification";
 import { doPostMessage } from "../services/doPostMessage";
-import { doGuidsToPublic } from "../services/doGuidsToPublic";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { doSendPush } from "../services/doSendPush";
 import { isTeamMember } from "../services/teamRelations";
 
@@ -126,7 +126,7 @@ export async function messageCreate(request: HttpRequest, context: InvocationCon
     }
     const messageId = await doPostMessage({ matchId, text, senderId: caller_id });
 
-    await doGuidsToPublic();
+    await doGuidsToPrivate();
 
     try {
         await doSendPush({

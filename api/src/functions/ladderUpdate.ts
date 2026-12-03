@@ -3,7 +3,7 @@ import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient } from "@azure/data-tables";
 import { doSignatureVerification } from "../services/doSignatureVerification";
 import { updateIfCurrent } from "../services/joinRejection";
-import { doGuidsToPublic } from "../services/doGuidsToPublic";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { doAssetToPublic } from "../services/doAssetToPublic";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
@@ -101,7 +101,7 @@ export async function ladderUpdate(request: HttpRequest, context: InvocationCont
     }
 
     // 6. Publish
-    await doGuidsToPublic();
+    await doGuidsToPrivate();
 
     context.log(`Updated ladder ${ladderId}`);
 

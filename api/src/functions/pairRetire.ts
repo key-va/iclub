@@ -4,7 +4,7 @@ import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
 import { doSignatureVerification } from "../services/doSignatureVerification";
 import { doUpsertRelation } from "../services/doUpsertRelation";
-import { doGuidsToPublic } from "../services/doGuidsToPublic";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { doCompleteMatch } from "../services/doCompleteMatch";
 import { doCompetitorUsers } from "../services/doCompetitorUsers";
 import { doSendPush } from "../services/doSendPush";
@@ -72,7 +72,7 @@ export async function pairRetire(request: HttpRequest, context: InvocationContex
         const { rank, points, ...membership } = attributes(await row(ladderId, userId) ?? {});
         await doUpsertRelation(ladderId, userId, { ...membership, is_participant: false, state: "pending" });
     }
-    await doGuidsToPublic();
+    await doGuidsToPrivate();
     await doSendPush({ userIds: users, exceptUserId: caller_id, heading: String(ladder?.name ?? "Ladder"),
         content: `${callerName} retired. You are waiting to be paired again.`, path: `ladder/${ladderId}`, collapseId: pairId }, context);
     return { status: 200, jsonBody: { success: true, message: "Okay, pair retired and both users returned to pending", subject: ladderId } };

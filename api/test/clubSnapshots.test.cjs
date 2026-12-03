@@ -1,0 +1,76 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const Module = require('node:module');
+process.env.RESOURCE_GROUP_PREFIX = 'test';
+
+const rows = [];
+const uploads = new Map();
+const original = Module._load;
+Module._load = function (id, ...args) {
+    if (id === '@azure/data-tables') return {
+        TableClient: class {
+            async *listEntities() {
+                for (const { pk, rk, ...values } of rows)
+                    yield { partitionKey: pk, rowKey: rk, ...values };
+            }
+        }
+    };
+    if (id === '@azure/storage-blob') return {
+        BlobServiceClient: class {
+            getContainerClient(container) {
+                assert.equal(container, 'private');
+                return {
+                    getBlockBlobClient: name => ({
+                        uploadData: async (data) => uploads.set(name, JSON.parse(data.toString()))
+                    })
+                };
+            }
+        }
+    };
+    return original.call(this, id, ...args);
+};
+const { doGuidsToPrivate } = require('../dist/src/services/doGuidsToPrivate');
+Module._load = original;
+
+const add = (...ids) => rows.push(...ids.map(id => ({ pk: id.split('_')[0], rk: id })));
+const link = (a, b, attrs = {}) => rows.push({ pk: a, rk: b, ...attrs }, { pk: b, rk: a, ...attrs });
+
+test('each club exports its own graph and includes shared players without traversing their other activity', async () => {
+    add('club_a', 'club_b', 'club_empty', 'ladder_a', 'ladder_b', 'team_a', 'comp_a', 'group_a',
+        'round_team', 'round_comp', 'match_a', 'match_b', 'match_comp', 'pair_a', 'message_a',
+        'user_shared', 'user_partner', 'user_sender', 'user_b', 'user_member', 'group_unowned');
+    for (const id of ['ladder_a', 'team_a', 'comp_a', 'group_a']) link('club_a', id);
+    link('club_b', 'ladder_b');
+    link('club_a', 'user_member', { is_member: true });
+    link('team_a', 'round_team');
+    link('comp_a', 'round_comp');
+    link('round_comp', 'match_comp');
+    link('ladder_a', 'match_a');
+    link('ladder_a', 'pair_a');
+    link('match_a', 'pair_a', { role: 'challenger' });
+    link('pair_a', 'user_shared');
+    link('pair_a', 'user_partner');
+    link('round_team', 'user_partner', { role: 'selected' });
+    link('group_a', 'message_a');
+    link('message_a', 'user_sender');
+    link('ladder_b', 'match_b');
+    link('match_b', 'user_shared');
+    link('match_b', 'user_b');
+    link('user_shared', 'group_unowned');
+    link('club_a', 'team_missing', { rejection_recipients: 'private workflow data' });
+
+    const exported = await doGuidsToPrivate();
+    assert.equal(uploads.size, 3);
+    const a = uploads.get('club_a.json');
+    const b = uploads.get('club_b.json');
+    const empty = uploads.get('club_empty.json');
+    assert.deepEqual(empty, [{ pk: 'club', rk: 'club_empty' }]);
+    const ids = snapshot => snapshot.filter(({ pk }) => !pk.includes('_')).map(({ rk }) => rk).sort();
+    assert.deepEqual(ids(a), ['club_a', 'comp_a', 'group_a', 'ladder_a', 'match_a', 'match_comp',
+        'message_a', 'pair_a', 'round_comp', 'round_team', 'team_a', 'user_member', 'user_partner',
+        'user_sender', 'user_shared']);
+    assert.deepEqual(ids(b), ['club_b', 'ladder_b', 'match_b', 'user_b', 'user_shared']);
+    assert.ok(a.some(row => row.pk === 'pair_a' && row.rk === 'match_a' && row.role === 'challenger'));
+    assert.ok(a.some(row => row.pk === 'match_a' && row.rk === 'pair_a' && row.role === 'challenger'));
+    assert.equal(exported, a.length + b.length + empty.length);
+});

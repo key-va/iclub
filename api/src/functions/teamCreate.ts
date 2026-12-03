@@ -4,7 +4,7 @@ import { client, get, push, relations, reply, runTeamOperation, teamRequest } fr
 import { doNewGuid } from "../services/doNewGuid";
 import { doUpsertEntity } from "../services/doUpsertEntity";
 import { doUpsertRelation } from "../services/doUpsertRelation";
-import { doGuidsToPublic } from "../services/doGuidsToPublic";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { doAssetToPublic } from "../services/doAssetToPublic";
 import { doClubForOrigin } from "../services/doClubForOrigin";
 import { providerFor } from "../services/trols";
@@ -138,7 +138,7 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
                 external_key: externalTeamKey(mapping),
                 operation_guard: 0,
             });
-            await doGuidsToPublic();
+            await doGuidsToPrivate();
             await push(
                 (await relations(brand.clubId))
                     .filter(

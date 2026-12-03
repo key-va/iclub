@@ -13,9 +13,9 @@ class TableClient{
  }
 }
 class BlobServiceClient{
- getContainerClient(container){assert.equal(container,'public');return {getBlockBlobClient:name=>({
-  downloadToBuffer:async()=>{downloads.push(name);if(!blobs.has(name))throw {statusCode:404};return blobs.get(name);},
-  uploadData:async(bytes,options)=>{assert.equal(options.blobHTTPHeaders.blobContentType,'image/jpeg');blobs.set(name,bytes);}
+ getContainerClient(container){return {getBlockBlobClient:name=>({
+  downloadToBuffer:async()=>{assert.equal(container,'public');downloads.push(name);if(!blobs.has(name))throw {statusCode:404};return blobs.get(name);},
+  uploadData:async(bytes,options)=>{assert.equal(container,'private');assert.equal(options.blobHTTPHeaders.blobContentType,'image/jpeg');blobs.set(name,bytes);}
  })};}
 }
 Module._load=function(id){
@@ -24,7 +24,7 @@ Module._load=function(id){
  if(id==='@azure/data-tables')return {TableClient,odata:(strings,...values)=>({text:strings.join(''),values})};
  if(id==='@azure/storage-blob')return {BlobServiceClient};
  if(id.endsWith('/doSignatureVerification'))return {doSignatureVerification:async()=>{}};
- if(id.endsWith('/doGuidsToPublic'))return {doGuidsToPublic:async()=>exported=true};
+ if(id.endsWith('/doGuidsToPrivate'))return {doGuidsToPrivate:async()=>exported=true};
  if(id.endsWith('/doSendPush'))return {doSendPush:async p=>{pushes.push(p);return true;}};
  return original.apply(this,arguments);
 };

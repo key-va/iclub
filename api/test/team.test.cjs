@@ -106,9 +106,9 @@ Module._load = function (id) {
                 if (rejectSignature) throw Error("bad");
             },
         };
-    if (id.endsWith("/doGuidsToPublic"))
+    if (id.endsWith("/doGuidsToPrivate"))
         return {
-            doGuidsToPublic: async () => {
+            doGuidsToPrivate: async () => {
                 exportCount++;
             },
         };

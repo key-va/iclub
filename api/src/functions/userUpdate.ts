@@ -4,7 +4,7 @@ import { TableClient, odata } from "@azure/data-tables";
 import { doSignatureVerification } from "../services/doSignatureVerification";
 import { doUpsertEntity } from "../services/doUpsertEntity";
 import { doUpsertAuth } from "../services/doUpsertAuth";
-import { doGuidsToPublic } from "../services/doGuidsToPublic";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { doAssetToPublic } from "../services/doAssetToPublic";
 
 const maxImageBytes = 1024 * 1024;
@@ -149,7 +149,7 @@ export async function userUpdate(request: HttpRequest, context: InvocationContex
     }
 
     // 5. Publish
-    await doGuidsToPublic();
+    await doGuidsToPrivate();
 
     context.log(`Updated user ${userId}`);
 

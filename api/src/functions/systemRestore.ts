@@ -4,7 +4,7 @@ import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, type TransactionAction } from "@azure/data-tables";
 
 import { doBotVerification } from "../services/doSignatureVerification";
-import { doGuidsToPublic } from "../services/doGuidsToPublic";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
@@ -129,7 +129,7 @@ export async function systemRestore(
         const restored = rows.length;
 
         // Publish the resulting table.
-        const exported = await doGuidsToPublic();
+        const exported = await doGuidsToPrivate();
 
         return {
             status: 200,

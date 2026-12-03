@@ -2,7 +2,7 @@ import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/fu
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
 import { doSignatureVerification } from "../services/doSignatureVerification";
-import { doGuidsToPublic } from "../services/doGuidsToPublic";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { doAssetFromPublic } from "../services/doAssetFromPublic";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
@@ -82,7 +82,7 @@ export async function ladderDelete(request: HttpRequest, context: InvocationCont
     await doAssetFromPublic(`${ladderId}.jpg`);
 
     // 5. Publish
-    await doGuidsToPublic();
+    await doGuidsToPrivate();
 
     context.log(`Deleted ladder ${ladderId}`);
 

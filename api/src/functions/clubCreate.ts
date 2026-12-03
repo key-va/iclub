@@ -8,7 +8,7 @@ import { doUpsertEntity } from "../services/doUpsertEntity";
 import { doUpsertRelation } from "../services/doUpsertRelation";
 import { doAssetToPublic } from "../services/doAssetToPublic";
 import { doAssetFromPublic } from "../services/doAssetFromPublic";
-import { doGuidsToPublic } from "../services/doGuidsToPublic";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
 const client = new TableClient(`https://${resourceName(resourceSuffix.storageAccount)}.table.core.windows.net`, "guids", new DefaultAzureCredential());
@@ -68,13 +68,13 @@ export async function clubCreate(request: HttpRequest, context: InvocationContex
     ];
     try {
         // Upload before publishing the graph so a visible club has all its icons.
-        for (const asset of assets) await doAssetToPublic(asset.content, asset.name);
+        for (const asset of assets) await doAssetToPublic(asset.content, asset.name, "public");
         await doUpsertEntity("club", clubId, { ...attributes, name: name.trim(), url: hostname });
         await doUpsertRelation(clubId, admin_user_id, { is_admin: true });
     } catch {
         // These IDs are new: cleanup cannot remove an existing club or user's entity.
         await Promise.allSettled([
-            ...assets.map(asset => doAssetFromPublic(asset.name)),
+            ...assets.map(asset => doAssetFromPublic(asset.name, "public")),
             ...[["club", clubId], [clubId, admin_user_id], [admin_user_id, clubId]].map(async ([pk, rk]) => {
                 try { await client.deleteEntity(pk, rk); } catch (error: any) { if (error?.statusCode !== 404) throw error; }
             })
@@ -82,10 +82,10 @@ export async function clubCreate(request: HttpRequest, context: InvocationContex
         context.error("Club creation failed before publication", clubId);
         return { status: 500, jsonBody: { success: false, message: "Club creation failed", subject: clubId } };
     }
-    try { await doGuidsToPublic(); }
+    try { await doGuidsToPrivate(); }
     catch {
-        context.error("Club created but public graph export failed", clubId);
-        return { status: 503, jsonBody: { success: false, message: "Club created, but public graph export failed; republish the graph before retrying creation", subject: clubId, data: { club_id: clubId, created: true } } };
+        context.error("Club created but club snapshot export failed", clubId);
+        return { status: 503, jsonBody: { success: false, message: "Club created, but club snapshot export failed; republish the graph before retrying creation", subject: clubId, data: { club_id: clubId, created: true } } };
     }
     return { status: 201, jsonBody: { success: true, message: `Okay, club ${name.trim()} created`, subject: clubId, data: { club_id: clubId, admin_user_id, assets: assets.map(asset => asset.name) } } };
 }

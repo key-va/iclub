@@ -1,5 +1,5 @@
 import type { InvocationContext } from "@azure/functions";
-import { doGuidsToPublic } from "./doGuidsToPublic";
+import { doGuidsToPrivate } from "./doGuidsToPrivate";
 import { doSendPush } from "./doSendPush";
 import { client, get, reply } from "./clubEntityRequests";
 
@@ -80,7 +80,7 @@ export async function rejectJoin(
         if (!(await deleteIfPresent(id, userId, current.etag)))
             return reply(409, "This join request has already changed");
     }
-    await doGuidsToPublic();
+    await doGuidsToPrivate();
 
     await sendRejection(
         id, String(entity.name), [userId],

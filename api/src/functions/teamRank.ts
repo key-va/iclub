@@ -1,6 +1,6 @@
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { withTeam, get, reply } from "../services/teamActions";
-import { doGuidsToPublic } from "../services/doGuidsToPublic";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { isTeamAdmin, isTeamMember, rankedTeamMembers, saveTeamRank, saveTeamRankOrder } from "../services/teamRelations";
 
 export async function teamRank(request: HttpRequest, context: InvocationContext) {
@@ -26,7 +26,7 @@ export async function teamRank(request: HttpRequest, context: InvocationContext)
             if (!ranked.some((row) => row.rowKey === userId)) ranked.push(member);
             await saveTeamRankOrder(teamId, ranked);
         }
-        await doGuidsToPublic();
+        await doGuidsToPrivate();
         return reply(200, data.ranked ? "Rank assigned" : "Rank removed", undefined, teamId);
     });
 }

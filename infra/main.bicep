@@ -120,9 +120,9 @@
    }
  }
 
- resource staticContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2025-06-01' = {
+ resource privateContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2025-06-01' = {
    parent: blobService
-   name: 'static'
+   name: 'private'
 
    properties: {
      publicAccess: 'Blob'
@@ -220,6 +220,10 @@
        }
 
        appSettings: [
+         {
+           name: 'WEBSITE_RUN_FROM_PACKAGE'
+           value: '1'
+         }
          {
            name: 'FUNCTIONS_EXTENSION_VERSION'
            value: '~4'

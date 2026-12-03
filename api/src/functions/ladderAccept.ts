@@ -5,7 +5,7 @@ import { doSignatureVerification } from "../services/doSignatureVerification";
 import { doNewGuid } from "../services/doNewGuid";
 import { doUpsertEntity } from "../services/doUpsertEntity";
 import { doUpsertRelation } from "../services/doUpsertRelation";
-import { doGuidsToPublic } from "../services/doGuidsToPublic";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { updateIfCurrent } from "../services/joinRejection";
 import { doSendPush } from "../services/doSendPush";
 
@@ -164,7 +164,7 @@ export async function ladderAccept(request: HttpRequest, context: InvocationCont
                 partitionKey: user, rowKey: ladderId, ...accepted[index].attributes,
             }, "Replace");
         }
-        await doGuidsToPublic();
+        await doGuidsToPrivate();
         await doSendPush({
             userIds: ids, heading: String(ladder.name), content: `Doubles pair ${name} has been accepted`,
             path: `ladder/${ladderId}`, collapseId: ladderId
@@ -208,7 +208,7 @@ export async function ladderAccept(request: HttpRequest, context: InvocationCont
         return { status: 409, jsonBody: { success: false, message: "This join request has already changed" } };
     await guidsClient.upsertEntity({ partitionKey: userId, rowKey: ladderId, ...membership }, "Replace");
 
-    await doGuidsToPublic();
+    await doGuidsToPrivate();
 
     await doSendPush({
         userIds: [userId],

@@ -1,0 +1,122 @@
+import { DefaultAzureCredential } from "@azure/identity";
+import { TableClient } from "@azure/data-tables";
+import { BlobServiceClient } from "@azure/storage-blob";
+
+import { resourceName, resourceSuffix } from "../stores/resourceNames";
+
+const storageAccount = resourceName(resourceSuffix.storageAccount);
+
+const credential = new DefaultAzureCredential();
+
+const tableClient = new TableClient(
+    `https://${storageAccount}.table.core.windows.net`,
+    "guids",
+    credential
+);
+
+const blobServiceClient = new BlobServiceClient(
+    `https://${storageAccount}.blob.core.windows.net`,
+    credential
+);
+
+interface GraphRow {
+    pk: string;
+    rk: string;
+    [key: string]: unknown;
+}
+
+const ownedTypes = new Set(["ladder", "comp", "team", "group"]);
+const dependencies: Record<string, ReadonlySet<string>> = {
+    ladder: new Set(["user", "pair", "match", "message"]),
+    comp: new Set(["user", "pair", "round", "match", "message"]),
+    team: new Set(["user", "round", "match", "message"]),
+    group: new Set(["user", "message"]),
+    round: new Set(["user", "pair", "match", "message"]),
+    match: new Set(["user", "pair", "message"]),
+    pair: new Set(["user"]),
+    message: new Set(["user"])
+};
+
+export function clubSnapshots(rows: GraphRow[]): Map<string, GraphRow[]> {
+    const entities = new Map<string, GraphRow>();
+    const links = new Map<string, GraphRow[]>();
+    for (const row of rows) {
+        if (!row.pk.includes("_")) {
+            entities.set(row.rk, row);
+        } else {
+            const outgoing = links.get(row.pk) ?? [];
+            outgoing.push(row);
+            links.set(row.pk, outgoing);
+        }
+    }
+
+    const snapshots = new Map<string, GraphRow[]>();
+    for (const club of entities.values()) {
+        if (club.pk !== "club") continue;
+        const included = new Set([club.rk]);
+        for (const id of included) {
+            const type = entities.get(id)!.pk;
+            for (const link of links.get(id) ?? []) {
+                const target = entities.get(link.rk);
+                if (!target) continue;
+                if (type === "club"
+                    ? target.pk === "user" || ownedTypes.has(target.pk)
+                    : dependencies[type]?.has(target.pk)) {
+                    included.add(target.rk);
+                }
+            }
+        }
+
+        // Profiles are leaves in discovery. Include only relations between
+        // entities that independently belong in this snapshot.
+        const snapshot = [];
+        for (const id of included) {
+            snapshot.push(entities.get(id)!);
+            for (const link of links.get(id) ?? [])
+                if (included.has(link.rk)) snapshot.push(link);
+        }
+        snapshots.set(club.rk, snapshot);
+    }
+    return snapshots;
+}
+
+export async function doGuidsToPrivate(): Promise<number> {
+
+    const rows: GraphRow[] = [];
+
+    for await (const entity of tableClient.listEntities()) {
+
+        const {
+            partitionKey,
+            rowKey,
+            timestamp,
+            etag,
+            rejection_recipients,
+            withdraw_challenger_etag,
+            withdraw_defender_etag,
+            ...properties
+        } = entity;
+
+        if (!partitionKey || !rowKey) continue;
+        rows.push({
+            pk: partitionKey,
+            rk: rowKey,
+            ...properties,
+            // Keep the reject control available if request cleanup needs a retry.
+            ...(["rejecting", "withdrawing"].includes(String(properties.state)) ? { state: "pending" } : {}),
+            ...(timestamp ? { ts: timestamp } : {}),
+            ...(etag ? { et: etag } : {})
+        });
+    }
+
+    const container = blobServiceClient.getContainerClient("private");
+    let exported = 0;
+    for (const [clubId, snapshot] of clubSnapshots(rows)) {
+        await container.getBlockBlobClient(`${clubId}.json`).uploadData(
+            Buffer.from(JSON.stringify(snapshot), "utf8"),
+            { blobHTTPHeaders: { blobContentType: "application/json" } }
+        );
+        exported += snapshot.length;
+    }
+    return exported;
+}

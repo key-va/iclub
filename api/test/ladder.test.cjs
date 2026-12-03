@@ -48,7 +48,7 @@ Module._load = function(id, parent, isMain) {
     if (id === '@azure/identity') return {DefaultAzureCredential:class {}};
     if (id === '@azure/functions') return {app:{http(){},timer(){}}};
     if (id.endsWith('/doSignatureVerification')) return {doSignatureVerification:async()=>{if(rejectSignature)throw Error('Invalid signature');}};
-    if (id.endsWith('/doGuidsToPublic')) return {doGuidsToPublic:async()=>{}};
+    if (id.endsWith('/doGuidsToPrivate')) return {doGuidsToPrivate:async()=>{}};
     if (id.endsWith('/doSendPush')) return {doSendPush:async(message)=>{pushes.push(message);return false;}};
     return originalLoad.apply(this,arguments);
 };

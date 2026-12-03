@@ -18,7 +18,7 @@ Module._load=function(id){
  if(id==='@azure/functions')return {app:{http(){}}};
  if(id.endsWith('/doAssetToPublic'))return {doAssetToPublic:async(buffer,name)=>{if(failUpload&&name.endsWith('_192.png'))throw Error('upload failure');blobs.set(name,buffer);}};
  if(id.endsWith('/doAssetFromPublic'))return {doAssetFromPublic:async name=>blobs.delete(name)};
- if(id.endsWith('/doGuidsToPublic'))return {doGuidsToPublic:async()=>{if(failExport)throw Error('export failure');exportCount++;}};
+ if(id.endsWith('/doGuidsToPrivate'))return {doGuidsToPrivate:async()=>{if(failExport)throw Error('export failure');exportCount++;}};
  return original.apply(this,arguments);
 };
 const {clubCreate}=require('../dist/src/functions/clubCreate');

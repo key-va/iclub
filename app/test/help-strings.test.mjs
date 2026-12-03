@@ -44,7 +44,7 @@ test('blob help retries, shares one request, and renders feature and option para
     };
     let attempts = 0;
     const fetchMock = t.mock.method(globalThis, 'fetch', async (url) => {
-        assert.equal(url, 'https://iclub-testxsa.blob.core.windows.net/static/strings.json');
+        assert.equal(url, 'https://iclub-testxsa.blob.core.windows.net/public/strings.json');
         return ++attempts === 1 ? new Response(null, { status: 503 }) : Response.json(catalog);
     });
     const { loadHelpStrings } = await server.ssrLoadModule('/src/lib/stores/helpStrings.ts');

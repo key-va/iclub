@@ -43,7 +43,7 @@ Module._load=function(id){
  if(id==='@azure/functions')return {app:{http(){}}};
  if(id==='@azure/identity')return {DefaultAzureCredential:class{}};
  if(id==='@azure/data-tables')return {TableClient,odata:(strings,...values)=>({text:strings.join(''),values})};
- if(id.endsWith('/doGuidsToPublic'))return {doGuidsToPublic:async()=>{exportsCount++;return stores.guids.size;}};
+ if(id.endsWith('/doGuidsToPrivate'))return {doGuidsToPrivate:async()=>{exportsCount++;return stores.guids.size;}};
  if(id.endsWith('/doAssetFromPublic'))return {doAssetFromPublic:async()=>{}};
  return original.apply(this,arguments);
 };

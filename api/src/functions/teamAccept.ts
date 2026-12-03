@@ -1,7 +1,7 @@
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { withTeam, get, push, reply } from "../services/teamActions";
 import { doUpsertRelation } from "../services/doUpsertRelation";
-import { doGuidsToPublic } from "../services/doGuidsToPublic";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { doEnsureRoundUsers } from "../services/doSyncTeam";
 import { isTeamAdmin } from "../services/teamRelations";
 
@@ -15,7 +15,7 @@ export async function teamAccept(request: HttpRequest, context: InvocationContex
         const membership = await get(teamId, user);
         if (membership?.role === "is_member") {
             await doEnsureRoundUsers(teamId);
-            await doGuidsToPublic();
+            await doGuidsToPrivate();
             return reply(
                 200,
                 "Player already accepted; round links refreshed",
@@ -31,7 +31,7 @@ export async function teamAccept(request: HttpRequest, context: InvocationContex
             );
         await doUpsertRelation(teamId, user, { role: "is_member" });
         await doEnsureRoundUsers(teamId);
-        await doGuidsToPublic();
+        await doGuidsToPrivate();
         await push(
             [user],
             String(team.name),

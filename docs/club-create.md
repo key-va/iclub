@@ -28,7 +28,7 @@ Replace `BASE64_JPEG_DATA` with the unwrapped Base64 content of a valid, complet
 
 `name`, hostname `url`, six-digit hex `foreground` and `background`, `admin_user_id` and `image` are required. Optional `foreground_text` and `background_text` are six-digit hex colors used for text on pink and blue controls, respectively; the app defaults them to white when absent or invalid. The admin must already exist as a `user` entity. Extra club attributes may be strings, numbers or booleans; storage metadata/keys and nested values are rejected. Hostnames are trimmed and lowercased and cannot include a scheme, path or port. An existing hostname returns 409 without creating another club.
 
-The endpoint generates a club GUID and saves all club attributes, excluding `image` and `admin_user_id`, on the new `club` entity. It creates both admin relation rows with `is_admin: true`, uploads these assets to the public container, then republishes `guids.json`:
+The endpoint generates a club GUID and saves all club attributes, excluding `image` and `admin_user_id`, on the new `club` entity. It creates both admin relation rows with `is_admin: true`, uploads these assets to the public container, then republishes the per-club snapshots under `private/<club_id>.json`:
 
 | Resource | Contents |
 | --- | --- |

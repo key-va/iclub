@@ -2,7 +2,7 @@ import { notificationName } from "../services/notificationName";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { client, get, relations, reply } from "../services/clubEntityRequests";
 import { doCompetitorUsers } from "../services/doCompetitorUsers";
-import { doGuidsToPublic } from "../services/doGuidsToPublic";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { updateIfCurrent } from "../services/joinRejection";
 import { doSendPush } from "../services/doSendPush";
 import { doSignatureVerification } from "../services/doSignatureVerification";
@@ -65,7 +65,7 @@ export async function matchWithdraw(request: HttpRequest, context: InvocationCon
         }
         const { partitionKey, rowKey, timestamp, etag, withdraw_challenger_etag, withdraw_defender_etag, ...attributes } = current;
         if (await updateIfCurrent(current, { ...attributes, state: "withdrawn" }, "Replace")) {
-            await doGuidsToPublic();
+            await doGuidsToPrivate();
             await doSendPush({
                 userIds: await doCompetitorUsers(client, defender),
                 heading: String(match.name),
@@ -77,7 +77,7 @@ export async function matchWithdraw(request: HttpRequest, context: InvocationCon
         }
     }
     if ((await get("match", id))?.state !== "withdrawn") return reply(409, "Retry withdrawal");
-    await doGuidsToPublic();
+    await doGuidsToPrivate();
     return reply(200, "Challenge withdrawn", id);
 }
 

@@ -5,7 +5,7 @@ import { doSignatureVerification } from "../services/doSignatureVerification";
 import { doNewGuid } from "../services/doNewGuid";
 import { doUpsertEntity } from "../services/doUpsertEntity";
 import { doUpsertRelation } from "../services/doUpsertRelation";
-import { doGuidsToPublic } from "../services/doGuidsToPublic";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { doAssetToPublic } from "../services/doAssetToPublic";
 import { doClubForOrigin } from "../services/doClubForOrigin";
 import { defaultMatchFormat, matchFormats } from "../services/matchFormats";
@@ -139,7 +139,7 @@ export async function ladderCreate(request: HttpRequest, context: InvocationCont
     await doUpsertRelation(ladderId, caller_id, { is_admin: true });
 
     // 4. Publish
-    await doGuidsToPublic();
+    await doGuidsToPrivate();
 
     // Ask the club admins to approve the new ladder
     const clubAdmins: string[] = [];

@@ -1,8 +1,8 @@
 import { createSubscriber } from 'svelte/reactivity';
 import { derived, get, writable } from 'svelte/store';
-import { GUIDS_URL, PUBLIC_URL } from '#lib/config.ts';
+import { API_URL, PRIVATE_URL, PUBLIC_URL } from '#lib/config.ts';
 
-// A row in guids.json is either an entity (pk = entity type, rk = entity id)
+// A row in a club snapshot is either an entity (pk = entity type, rk = entity id)
 // or one direction of a relation (pk = first entity id, rk = second entity id).
 export interface GuidRow {
 	pk: string;
@@ -30,7 +30,7 @@ const initialState: GuidsState = {
 	refreshing: false,
 	loaded: false,
 	error: null,
-	sourceUrl: GUIDS_URL,
+	sourceUrl: '',
 	lastFetchedAt: null,
 	autoRefreshMs: null
 };
@@ -65,9 +65,21 @@ function mergeRows(previous: GuidRow[], incoming: GuidRow[]): GuidRow[] {
 	return changed ? merged : previous;
 }
 
+async function findSnapshotUrl(): Promise<string> {
+	const origin = encodeURIComponent(window.location.origin);
+	const response = await fetch(`${API_URL}/system/club?origin=${origin}`);
+	if (!response.ok) throw new Error(`Could not resolve club (${response.status})`);
+	const { data } = await response.json();
+	const clubId = data?.club_id;
+	if (typeof clubId !== 'string' || !/^club_[a-z0-9_-]+$/i.test(clubId))
+		throw new Error('Club lookup returned an invalid ID');
+	return `${PRIVATE_URL}/${clubId}.json`;
+}
+
 function createGuidsStore() {
 	const { subscribe, update, set } = writable<GuidsState>({ ...initialState });
 
+	let snapshotUrl: Promise<string> | undefined;
 	let refreshTimer: ReturnType<typeof setInterval> | null = null;
 
 	async function fetchGuids(isRefresh: boolean, url?: string): Promise<GuidRow[]> {
@@ -86,6 +98,14 @@ function createGuidsStore() {
 		});
 
 		try {
+			if (!targetUrl) {
+				snapshotUrl ??= findSnapshotUrl().catch((error) => {
+					snapshotUrl = undefined;
+					throw error;
+				});
+				targetUrl = await snapshotUrl;
+				update((state) => ({ ...state, sourceUrl: targetUrl }));
+			}
 			// The query string defeats intermediary caches; the client always needs the latest export.
 			const separator = targetUrl.includes('?') ? '&' : '?';
 			const response = await fetch(`${targetUrl}${separator}t=${Date.now()}`, {
@@ -94,13 +114,13 @@ function createGuidsStore() {
 			});
 
 			if (!response.ok) {
-				throw new Error(`Failed to fetch guids.json (${response.status})`);
+				throw new Error(`Failed to fetch club snapshot (${response.status})`);
 			}
 
 			const json: unknown = await response.json();
 
 			if (!Array.isArray(json)) {
-				throw new Error('guids.json did not return an array');
+				throw new Error('Club snapshot did not return an array');
 			}
 
 			update((state) => {
@@ -172,6 +192,7 @@ function createGuidsStore() {
 
 		reset() {
 			stopAutoRefresh();
+			snapshotUrl = undefined;
 			set({ ...initialState });
 		}
 	};
@@ -187,7 +208,7 @@ export const isEntity = (row: GuidRow) => !isRelation(row);
 export const typeOf = (id: string) => id.split('_')[0];
 // Every entity page lives at /<type>/<id>, and its image is published as <id>.jpg
 export const hrefOf = (id: string) => `/${typeOf(id)}/${id}`;
-export const imageOf = (id: string) => `${PUBLIC_URL}/${id}.jpg`;
+export const imageOf = (id: string) => `${typeOf(id) === 'club' ? PUBLIC_URL : PRIVATE_URL}/${id}.jpg`;
 // Register graph reads with Svelte's current reactive context. Reading through get()
 // alone would return fresh data but would not invalidate $derived or templates.
 const trackGraph = createSubscriber((update) => {

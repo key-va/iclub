@@ -11,7 +11,7 @@ import { doSignatureVerification } from "../services/doSignatureVerification";
 import { doNewGuid } from "../services/doNewGuid";
 import { doUpsertEntity } from "../services/doUpsertEntity";
 import { doUpsertRelation } from "../services/doUpsertRelation";
-import { doGuidsToPublic } from "../services/doGuidsToPublic";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { doClubForOrigin } from "../services/doClubForOrigin";
 import { doAssetToPublic } from "../services/doAssetToPublic";
 import { doSendPush } from "../services/doSendPush";
@@ -191,7 +191,7 @@ export async function createEntityRequest(request: HttpRequest, context: Invocat
         name, state: "pending",
         ...(type === "comp" ? { comp_system: data.comp_system ?? data.competition_type, format: data.format ?? "singles", match_format: data.match_format ?? defaultMatchFormat } : {}),
     });
-    await doGuidsToPublic();
+    await doGuidsToPrivate();
     const admins = (await relations(club.clubId))
         .filter(
             (row) =>
@@ -255,7 +255,7 @@ export async function activateEntityRequest(request: HttpRequest, context: Invoc
         "Merge",
         { etag: group.etag },
     );
-    await doGuidsToPublic();
+    await doGuidsToPrivate();
     await notify(
         links
             .filter(

@@ -1,7 +1,7 @@
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { doAssetToPublic } from "../services/doAssetToPublic";
 import { client, entityEdits, loadEntity, reply, signedEntityRequest } from "../services/clubEntityRequests";
-import { doGuidsToPublic } from "../services/doGuidsToPublic";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 
 export async function groupUpdate(request: HttpRequest, context: InvocationContext) {
     const signed = await signedEntityRequest(request, context, "group");
@@ -21,7 +21,7 @@ export async function groupUpdate(request: HttpRequest, context: InvocationConte
             "Merge",
             { etag: group.etag },
         );
-    await doGuidsToPublic();
+    await doGuidsToPrivate();
     return reply(200, "Group updated", id);
 }
 

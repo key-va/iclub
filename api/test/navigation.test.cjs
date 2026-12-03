@@ -15,7 +15,7 @@ Module._load = function(id, parent, main) {
     if (id === '@azure/data-tables') return { TableClient, odata: (parts, ...values) => parts.join('') + values.join('') };
     if (id.endsWith('/resourceNames')) return { resourceName: () => 'testxsa', resourceSuffix: { storageAccount: '' } };
     if (id.endsWith('/doSignatureVerification')) return { doSignatureVerification: async () => {} };
-    for (const name of ['doGuidsToPublic','doUpsertEntity','doAssetToPublic','doAssetFromPublic'])
+    for (const name of ['doGuidsToPrivate','doUpsertEntity','doAssetToPublic','doAssetFromPublic'])
         if (id.endsWith('/' + name)) return { [name]: async (...args) => { writes.push([name, ...args]); } };
     return original.call(this, id, parent, main);
 };

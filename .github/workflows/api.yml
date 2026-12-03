@@ -46,6 +46,26 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
+      - name: Wait for snapshot storage
+        env:
+          RESOURCE_GROUP_PREFIX: ${{ github.ref_name == 'next' && 'next' || vars.AZURE_RESOURCE_GROUP }}
+        run: |
+          resource_group="$RESOURCE_GROUP_PREFIX"
+          subscription=$(az account show --query id -o tsv)
+          container="/subscriptions/$subscription/resourceGroups/$resource_group/providers/Microsoft.Storage/storageAccounts/${RESOURCE_GROUP_PREFIX}xsa/blobServices/default/containers/private"
+          for attempt in {1..36}; do
+            if az resource show --ids "$container" --api-version 2025-06-01 --output none 2>/dev/null; then
+              state=$(az deployment group show --resource-group "$resource_group" \
+                --name infra --query properties.provisioningState -o tsv 2>/dev/null || true)
+              if [[ "$state" == Succeeded || -z "$state" ]]; then
+                exit 0
+              fi
+            fi
+            sleep 10
+          done
+          echo "::error::The snapshot storage container is unavailable. Check the infrastructure workflow."
+          exit 1
+
       - name: Configure Web Push
         env:
           RESOURCE_GROUP_PREFIX: ${{ github.ref_name == 'next' && 'next' || vars.AZURE_RESOURCE_GROUP }}

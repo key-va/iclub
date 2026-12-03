@@ -4,7 +4,7 @@ import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/fu
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
 import { doSignatureVerification } from "../services/doSignatureVerification";
-import { doGuidsToPublic } from "../services/doGuidsToPublic";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { doSendPush } from "../services/doSendPush";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
@@ -102,7 +102,7 @@ export async function matchAccept(request: HttpRequest, context: InvocationConte
         throw error;
     }
 
-    await doGuidsToPublic();
+    await doGuidsToPrivate();
 
     await doSendPush({
         userIds: await doCompetitorUsers(guidsClient, challengerId),

@@ -2,7 +2,7 @@ import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/fu
 import { get, locked, push, relations, reply } from "../services/teamActions";
 import { doSignatureVerification } from "../services/doSignatureVerification";
 import { doUpsertRelation } from "../services/doUpsertRelation";
-import { doGuidsToPublic } from "../services/doGuidsToPublic";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { isTeamAdmin, isTeamMember } from "../services/teamRelations";
 
 export async function roundRole(
@@ -98,7 +98,7 @@ export async function roundRole(
                 return reply(409, "Return the player to available before marking them out");
             if (old === role) {
                 await doUpsertRelation(id, user, { role });
-                await doGuidsToPublic();
+                await doGuidsToPrivate();
                 return reply(200, "Role unchanged");
             }
             if (
@@ -115,7 +115,7 @@ export async function roundRole(
                     ? await get("user", user)
                     : undefined;
             await doUpsertRelation(id, user, { role });
-            await doGuidsToPublic();
+            await doGuidsToPrivate();
             const roundName =
                 currentRound.ext_stage ??
                 `Round ${currentRound.ext_number ?? currentRound.number}`;

@@ -5,7 +5,7 @@ import { resourceName, resourceSuffix } from "../stores/resourceNames";
 import { doNewGuid } from "./doNewGuid";
 import { doUpsertEntity } from "./doUpsertEntity";
 import { doUpsertRelation } from "./doUpsertRelation";
-import { doGuidsToPublic } from "./doGuidsToPublic";
+import { doGuidsToPrivate } from "./doGuidsToPrivate";
 import { CompetitionSnapshot, TeamMapping } from "./competitionProvider";
 import { providerFor } from "./trols";
 import {
@@ -351,6 +351,6 @@ export async function doSyncTeam(
             : {}),
         last_synced: new Date().toISOString(),
     });
-    await doGuidsToPublic();
+    await doGuidsToPrivate();
     return { created, updated, rounds: rounds.length };
 }

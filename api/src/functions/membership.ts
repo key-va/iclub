@@ -10,7 +10,7 @@ import { TableClient, odata } from '@azure/data-tables';
 import { resourceName, resourceSuffix } from '../stores/resourceNames';
 import { doSignatureVerification } from '../services/doSignatureVerification';
 import { doUpsertRelation } from '../services/doUpsertRelation';
-import { doGuidsToPublic } from '../services/doGuidsToPublic';
+import { doGuidsToPrivate } from '../services/doGuidsToPrivate';
 import { doCompleteMatch } from '../services/doCompleteMatch';
 import { doCompetitorUsers } from '../services/doCompetitorUsers';
 import { doSendPush } from '../services/doSendPush';
@@ -285,7 +285,7 @@ async function changeMembership(
 			});
 		}
 	}
-	await doGuidsToPublic();
+	await doGuidsToPrivate();
 	for (const notification of notifications)
 		await doSendPush(notification, context);
 	return reply(

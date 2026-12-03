@@ -1,7 +1,7 @@
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { entityEdits, loadEntity, reply, signedEntityRequest } from "../services/clubEntityRequests";
 import { doAssetToPublic } from "../services/doAssetToPublic";
-import { doGuidsToPublic } from "../services/doGuidsToPublic";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { updateIfCurrent } from "../services/joinRejection";
 
 export async function compUpdate(request: HttpRequest, context: InvocationContext) {
@@ -19,7 +19,7 @@ export async function compUpdate(request: HttpRequest, context: InvocationContex
     if (name !== undefined && !(await updateIfCurrent(comp, { name })))
         return reply(409, "The comp changed. Refresh and retry.");
     if (image) await doAssetToPublic(image, `${id}.jpg`);
-    await doGuidsToPublic();
+    await doGuidsToPrivate();
     return reply(200, "Comp updated", id);
 }
 

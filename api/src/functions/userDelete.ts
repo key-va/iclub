@@ -2,7 +2,7 @@ import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/fu
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
 import { doSignatureVerification } from "../services/doSignatureVerification";
-import { doGuidsToPublic } from "../services/doGuidsToPublic";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { doUpsertEntity } from "../services/doUpsertEntity";
 import { doAssetToPublic } from "../services/doAssetToPublic";
 
@@ -79,7 +79,7 @@ export async function userDelete(request: HttpRequest, context: InvocationContex
     await authsClient.deleteEntity("user", userId);
 
     // 5. Publish
-    await doGuidsToPublic();
+    await doGuidsToPrivate();
 
     context.log(`Removed user ${userId}`);
 

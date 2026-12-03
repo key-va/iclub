@@ -6,7 +6,7 @@ import { doSignatureVerification } from "../services/doSignatureVerification";
 import { doNewGuid } from "../services/doNewGuid";
 import { doUpsertEntity } from "../services/doUpsertEntity";
 import { doUpsertRelation } from "../services/doUpsertRelation";
-import { doGuidsToPublic } from "../services/doGuidsToPublic";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { doSendPush } from "../services/doSendPush";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
@@ -230,7 +230,7 @@ export async function matchCreate(request: HttpRequest, context: InvocationConte
         }
     }
 
-    await doGuidsToPublic();
+    await doGuidsToPrivate();
 
     await doSendPush({
         userIds: defenderUsers,

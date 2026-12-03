@@ -95,8 +95,8 @@ Module._load = function (id) {
                 if (rejectSignature) throw Error("Invalid signature");
             },
         };
-    if (id.endsWith("/doGuidsToPublic"))
-        return { doGuidsToPublic: async () => {
+    if (id.endsWith("/doGuidsToPrivate"))
+        return { doGuidsToPrivate: async () => {
             if (failPublish) {
                 failPublish = false;
                 throw new Error("Publishing interrupted");

@@ -2,7 +2,10 @@ import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/fu
 import { createPublicKey } from "crypto";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
+import { doClubForOrigin } from "../services/doClubForOrigin";
+import { doEnsureClubMember } from "../services/doEnsureClubMember";
 import { doNewGuid } from "../services/doNewGuid";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { doUpsertAuth } from "../services/doUpsertAuth";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
@@ -66,8 +69,10 @@ export async function userLogin(request: HttpRequest, context: InvocationContext
 
     const { partitionKey, rowKey, timestamp, etag, otp: used, ...properties } = user;
     const userId = rowKey as string;
+    const club = await doClubForOrigin(request.headers?.get("origin") ?? "");
     const deviceId = doNewGuid("device");
 
+    if (club && await doEnsureClubMember(club.clubId, userId)) await doGuidsToPrivate();
     await doUpsertAuth(userId, deviceId, { key });
 
     // Otp is single use

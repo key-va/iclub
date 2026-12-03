@@ -3,8 +3,8 @@
 	import '#lib/style.css';
 	import { onMount } from 'svelte';
 	import { beforeNavigate, goto, onNavigate } from '$app/navigation';
-	import { PUBLIC_URL, API_URL } from '#lib/config.ts';
-	import { guids, nameOf, hrefOf } from '#lib/stores/guids.ts';
+	import { API_URL } from '#lib/config.ts';
+	import { guids, nameOf, hrefOf, imageOf } from '#lib/stores/guids.ts';
 	import { local } from '#lib/stores/local.ts';
 	import { startPush } from '#lib/stores/push.ts';
 	import { getSystemAbout } from '#lib/stores/remote.ts';
@@ -232,7 +232,7 @@
 			<a class="button" href={homeHref} aria-label="home">
 				{#if isLoggedIn && callerId}
 					<button
-						style="background-image: url('{PUBLIC_URL}/{callerId}.jpg');"
+						style="background-image: url('{imageOf(callerId)}');"
 						aria-label={nameOf(callerId)}
 					></button>
 				{:else}

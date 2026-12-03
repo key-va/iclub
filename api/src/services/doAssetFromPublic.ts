@@ -10,11 +10,11 @@ const blobServiceClient = new BlobServiceClient(
     new DefaultAzureCredential()
 );
 
-// Removes <publicName> from the public blob container; a missing blob is not an error.
-export async function doAssetFromPublic(publicName: string): Promise<void> {
+// Removes an image from its container; a missing blob is not an error.
+export async function doAssetFromPublic(publicName: string, container: "private" | "public" = "private"): Promise<void> {
 
     await blobServiceClient
-        .getContainerClient("public")
+        .getContainerClient(container)
         .getBlockBlobClient(publicName)
         .deleteIfExists();
 }

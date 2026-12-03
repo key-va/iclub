@@ -500,7 +500,7 @@ test('doubles comp displays pair seeding and lets either partner access the matc
     const pair = (await output('pair', 'user_bob', 'pair_first', rows)).replaceAll(/<!--.*?-->/g, '');
     assert.match(pair, /0 won • lost 1[\s\S]*?aria-label="help"/);
     assert.doesNotMatch(pair, /doubles partnership/);
-    assert.match(pair, /public\/comp_test\.jpg/);
+    assert.match(pair, /private\/comp_test\.jpg/);
     assert.match(pair, /Doubles knockout<\/a><p>ranked 1[\s\S]*Alice and Bob vs Chris and Dana[\s\S]*<div class="group">\s*<article[^>]*><a [^>]*>Alice<\/a><p>member[\s\S]*Bob<\/a><p>member/);
     assert.match(pair, /aria-label="Match History"/);
     const match = await output('match', 'user_bob', 'match_doubles', rows);

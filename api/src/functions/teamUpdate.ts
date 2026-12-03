@@ -1,7 +1,7 @@
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { withTeam, reply } from "../services/teamActions";
 import { doAssetToPublic } from "../services/doAssetToPublic";
-import { doGuidsToPublic } from "../services/doGuidsToPublic";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { isTeamAdmin } from "../services/teamRelations";
 
 export async function teamUpdate(request: HttpRequest, context: InvocationContext) {
@@ -24,7 +24,7 @@ export async function teamUpdate(request: HttpRequest, context: InvocationContex
         )
             return reply(400, "Icon must be a JPEG of 1MB or less");
         await doAssetToPublic(image, `${teamId}.jpg`);
-        await doGuidsToPublic();
+        await doGuidsToPrivate();
         return reply(200, "Team icon updated", undefined, teamId);
     });
 }

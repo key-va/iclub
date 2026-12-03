@@ -3,7 +3,7 @@ import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
 import { doSignatureVerification } from "../services/doSignatureVerification";
 import { updateIfCurrent } from "../services/joinRejection";
-import { doGuidsToPublic } from "../services/doGuidsToPublic";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { doSendPush } from "../services/doSendPush";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
@@ -93,7 +93,7 @@ export async function ladderActivate(request: HttpRequest, context: InvocationCo
     if (!(await updateIfCurrent(entity, { state: "active" })))
         return { status: 409, jsonBody: { success: false, message: "This creation request has already changed" } };
 
-    await doGuidsToPublic();
+    await doGuidsToPrivate();
 
     if (ladderAdmins.length > 0) {
         await doSendPush({

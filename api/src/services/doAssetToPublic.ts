@@ -23,9 +23,9 @@ const contentTypes: Record<string, string> = {
     ".webp": "image/webp"
 };
 
-// Writes to the public blob container as <publicName>, replacing any existing blob.
+// Entity images go in private. Club branding explicitly uses public.
 // `source` is a local asset name, uploaded bytes, or an existing public blob to copy.
-export async function doAssetToPublic(source: string | Buffer | { publicName: string }, publicName: string): Promise<void> {
+export async function doAssetToPublic(source: string | Buffer | { publicName: string }, publicName: string, container: "private" | "public" = "private"): Promise<void> {
 
     // Keep asset lookups inside the assets folder
     const data = typeof source === "string"
@@ -36,7 +36,7 @@ export async function doAssetToPublic(source: string | Buffer | { publicName: st
                 .getBlockBlobClient(basename(source.publicName)).downloadToBuffer();
 
     await blobServiceClient
-        .getContainerClient("public")
+        .getContainerClient(container)
         .getBlockBlobClient(publicName)
         .uploadData(data, {
             blobHTTPHeaders: {

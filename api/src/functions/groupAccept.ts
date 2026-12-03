@@ -1,7 +1,7 @@
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { client, get, reply, withGroup } from "../services/clubEntityRequests";
 import { pendingApplicant, updateIfCurrent } from "../services/joinRejection";
-import { doGuidsToPublic } from "../services/doGuidsToPublic";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 
 export async function groupAccept(request: HttpRequest, context: InvocationContext) {
     return withGroup(request, context, async ({ id, group, mine, links, data, notify }) => {
@@ -24,7 +24,7 @@ export async function groupAccept(request: HttpRequest, context: InvocationConte
         if (!(await updateIfCurrent(applicant, membership, "Replace")))
             return reply(409, "This join request has already changed");
         await client.upsertEntity({ partitionKey: userId, rowKey: id, ...membership }, "Replace");
-        await doGuidsToPublic();
+        await doGuidsToPrivate();
         await notify(
             [userId],
             String(group.name),

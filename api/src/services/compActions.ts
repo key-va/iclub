@@ -8,7 +8,7 @@ import { resourceName, resourceSuffix } from "../stores/resourceNames";
 import { doSignatureVerification } from "./doSignatureVerification";
 import { doUpsertEntity } from "./doUpsertEntity";
 import { doUpsertRelation } from "./doUpsertRelation";
-import { doGuidsToPublic } from "./doGuidsToPublic";
+import { doGuidsToPrivate } from "./doGuidsToPrivate";
 import { doCompetitorUsers } from "./doCompetitorUsers";
 import { notificationName } from "./notificationName";
 import { doSendPush } from "./doSendPush";
@@ -269,7 +269,7 @@ async function notifyDrawnMatch(matchId: string, context: InvocationContext) {
 }
 
 export async function publishDraw(id: string, context: InvocationContext, renewGuard: () => Promise<void>) {
-    await doGuidsToPublic();
+    await doGuidsToPrivate();
     const comp = await get("comp", id);
     if (comp?.draw_notifications_pending !== true) return;
     const parent = comp.comp_system === "round_robin" ? elimBracketId("round", id, 1) : id;
@@ -414,7 +414,7 @@ export async function repairResult(id: string, pending: PendingResult, context: 
         }
         await projectMatch(nextId, elimRoundName(round + 1, rounds), nextPlayers);
     }
-    await doGuidsToPublic();
+    await doGuidsToPrivate();
     if (pending.drawnMatchId) await notifyDrawnMatch(pending.drawnMatchId, context);
     if (pending.openedRoundId)
         for (const link of await links(pending.openedRoundId, "match"))
@@ -485,7 +485,7 @@ export async function score(
     if (updated.every((player, index) =>
         player.result === players[index].result && player.score === players[index].score
     )) {
-        await doGuidsToPublic();
+        await doGuidsToPrivate();
         return reply(200, "Result already recorded", matchId);
     }
     if (action === "correct" && match.state !== "complete")
@@ -617,7 +617,7 @@ export async function saveMembership(id: string, changed: Map<string, Record<str
     await client.submitTransaction(updates);
     // Refresh all mirrors so the next request can repair interrupted writes.
     for (const row of await entryLinks(id)) await mirrorEntry(row);
-    await doGuidsToPublic();
+    await doGuidsToPrivate();
 }
 
 export function clearSeed(members: Row[], member: Row, extra: Record<string, unknown> = {}) {

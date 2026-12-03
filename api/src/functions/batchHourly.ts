@@ -3,7 +3,7 @@ import { app, InvocationContext, Timer } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
 import { doUpsertRelation } from "../services/doUpsertRelation";
-import { doGuidsToPublic } from "../services/doGuidsToPublic";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { doCompleteMatch } from "../services/doCompleteMatch";
 import { doFindDueMatches, MatchDeadlineState } from "../services/doFindDueMatches";
 import { doSendPush } from "../services/doSendPush";
@@ -142,7 +142,7 @@ export async function batchHourly(_timer: Timer, context: InvocationContext): Pr
         await warnDueMatches(context, "active")
     ];
 
-    if (changed.some(Boolean)) await doGuidsToPublic();
+    if (changed.some(Boolean)) await doGuidsToPrivate();
 }
 
 app.timer("batchHourly", {

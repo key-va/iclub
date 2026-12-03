@@ -23,3 +23,17 @@ export async function systemManifest(request: HttpRequest): Promise<HttpResponse
 }
 
 app.http("systemManifest", { methods: ["GET"], route: "system/manifest", authLevel: "anonymous", handler: systemManifest });
+
+export async function systemClub(request: HttpRequest): Promise<HttpResponseInit> {
+    const origin = request.query.get("origin");
+    try {
+        const club = origin ? await doClubForOrigin(origin) : null;
+        if (!club)
+            return { status: 404, jsonBody: { success: false, message: "No club configured for this origin" } };
+        return { status: 200, jsonBody: { success: true, data: { club_id: club.clubId } } };
+    } catch {
+        return { status: 503, jsonBody: { success: false, message: "Club lookup is unavailable" } };
+    }
+}
+
+app.http("systemClub", { methods: ["GET"], route: "system/club", authLevel: "anonymous", handler: systemClub });

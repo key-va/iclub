@@ -1,7 +1,7 @@
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { withTeam, get, push, relations, reply } from "../services/teamActions";
 import { doUpsertRelation } from "../services/doUpsertRelation";
-import { doGuidsToPublic } from "../services/doGuidsToPublic";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { isTeamAdmin } from "../services/teamRelations";
 
 export async function teamJoin(request: HttpRequest, context: InvocationContext) {
@@ -17,7 +17,7 @@ export async function teamJoin(request: HttpRequest, context: InvocationContext)
                 "You already belong to this team or have a pending request",
             );
         await doUpsertRelation(teamId, caller_id, { state: "pending" });
-        await doGuidsToPublic();
+        await doGuidsToPrivate();
         await push(
             (await relations(teamId))
                 .filter(isTeamAdmin)

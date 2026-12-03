@@ -3,7 +3,7 @@ import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
 import { doSignatureVerification } from "../services/doSignatureVerification";
 import { doUpsertRelation } from "../services/doUpsertRelation";
-import { doGuidsToPublic } from "../services/doGuidsToPublic";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { doSendPush } from "../services/doSendPush";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
@@ -89,7 +89,7 @@ export async function ladderJoin(request: HttpRequest, context: InvocationContex
     await doUpsertRelation(ladderId, caller_id, { ...attributes, is_participant: false, state: "pending" });
 
     // 5. Publish and ask the ladder admins to accept
-    await doGuidsToPublic();
+    await doGuidsToPrivate();
 
     if (ladderAdmins.length > 0) {
         let playerName = "A player";

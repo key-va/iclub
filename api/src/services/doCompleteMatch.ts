@@ -5,7 +5,7 @@ import { TableClient, odata } from "@azure/data-tables";
 import { InvocationContext } from "@azure/functions";
 import { doUpsertEntity } from "./doUpsertEntity";
 import { doUpsertRelation } from "./doUpsertRelation";
-import { doGuidsToPublic } from "./doGuidsToPublic";
+import { doGuidsToPrivate } from "./doGuidsToPrivate";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
@@ -204,7 +204,7 @@ export async function doCompleteMatch(input: CompleteMatchInput, context: Invoca
     }
     await doUpsertEntity("match", matchId, { ...attributesOf(match), state: "complete" });
 
-    await doGuidsToPublic();
+    await doGuidsToPrivate();
 
     context.log(`Match ${matchId} complete: winner ${winnerId}, ${forfeiterId ? `forfeited by ${forfeiterId}` : "scores submitted"}`);
 

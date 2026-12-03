@@ -2,7 +2,7 @@ import type { HttpRequest, InvocationContext } from "@azure/functions";
 import { odata } from "@azure/data-tables";
 import { client, get, relations, reply, signedEntityRequest } from "./clubEntityRequests";
 import { deleteIfPresent, sendRejection, updateIfCurrent } from "./joinRejection";
-import { doGuidsToPublic } from "./doGuidsToPublic";
+import { doGuidsToPrivate } from "./doGuidsToPrivate";
 import { withTeam } from "./teamActions";
 
 type EntityType = "ladder" | "group" | "comp" | "team";
@@ -36,7 +36,7 @@ async function reject(
     const current = await get(type, id);
     if (current?.state !== "rejected" || !(await deleteIfPresent(type, id, current.etag)))
         return reply(409, "This creation request has already changed");
-    await doGuidsToPublic();
+    await doGuidsToPrivate();
     await sendRejection(
         id, String(entity.name), recipients,
         `Your pending request to create ${entity.name} was rejected. Please review the club rules or reach out to your club admin.`,
