@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import { local } from '#lib/stores/local.ts';
 	import { hrefOf } from '#lib/stores/guids.ts';
+	import SummaryHelp from '#lib/components/SummaryHelp.svelte';
 
 	// The home route only decides where to send the user
 	onMount(() => {
@@ -12,6 +13,6 @@
 	});
 </script>
 
-<div class="row center">
-	<p>...loading...</p>
-</div>
+<SummaryHelp>
+	<p class="info center" role="status">...loading...</p>
+</SummaryHelp>
