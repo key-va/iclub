@@ -83,6 +83,14 @@
 	}
 </script>
 
+{#snippet arrow()}
+	<svg class="action-arrow" viewBox="0 0 24 24" width="1rem" height="1rem"
+		fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"
+		stroke-linejoin="round" aria-hidden="true">
+		<path d="M5 12h14M13 5l7 7-7 7" />
+	</svg>
+{/snippet}
+
 <div class="login">
 	<form class="group" onsubmit={(event) => { event.preventDefault(); void getOtp(); }}>
 		<div class="row right">
@@ -93,7 +101,9 @@
 					verifying = false;
 					error = '';
 				}} required />
-			<button aria-label="Request code" disabled={busy}>send code</button>
+			<button type="submit" aria-label="Request code" disabled={busy}>
+				{@render arrow()}
+			</button>
 		</div>
 	</form>
 
@@ -117,8 +127,9 @@
 				</div>
 			</div>
 			<div class="row right">
-				<button disabled={busy || !proof || (creating && (!fname.trim() || !lname.trim()))}>
-					{creating ? 'create account' : 'log in'}
+				<button type="submit" disabled={busy || !proof || (creating && (!fname.trim() || !lname.trim()))}>
+					<p>{creating ? 'create account' : 'login'}</p>
+					{@render arrow()}
 				</button>
 			</div>
 		</form>
