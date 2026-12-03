@@ -222,6 +222,11 @@
 
        appSettings: [
          {
+           // Keep the deployed package mounted when infrastructure is reapplied.
+           name: 'WEBSITE_RUN_FROM_PACKAGE'
+           value: '1'
+         }
+         {
            name: 'FUNCTIONS_EXTENSION_VERSION'
            value: '~4'
          }
