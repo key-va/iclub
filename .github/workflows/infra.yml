@@ -37,9 +37,47 @@ jobs:
             --resource-group ${{ github.ref_name == 'next' && 'next' || vars.AZURE_RESOURCE_GROUP }} \
             --template-file infra/main.bicep
 
+      - name: Wait for the SAS route before closing anonymous access
+        env:
+          RESOURCE_GROUP_PREFIX: ${{ github.ref_name == 'next' && 'next' || vars.AZURE_RESOURCE_GROUP }}
+        run: |
+          subscription=$(az account show --query id -o tsv)
+          private="/subscriptions/$subscription/resourceGroups/$RESOURCE_GROUP_PREFIX/providers/Microsoft.Storage/storageAccounts/${RESOURCE_GROUP_PREFIX}xsa/blobServices/default/containers/private"
+          access=$(az resource show --ids "$private" --api-version 2025-06-01 --query properties.publicAccess -o tsv 2>/dev/null || true)
+          # Fresh accounts and already-private containers need no transition check.
+          if [[ "${access,,}" != blob && "${access,,}" != container ]]; then
+            exit 0
+          fi
+
+          response=$(mktemp)
+          trap 'rm -f -- "$response"' EXIT
+          for attempt in {1..36}; do
+            timestamp=$(date +%s%3N)
+            status=$(curl -sS --max-time 8 -o "$response" -w '%{http_code}' \
+              -H 'Content-Type: application/json' --data "{\"timestamp\":$timestamp}" \
+              "https://${RESOURCE_GROUP_PREFIX}xfa.azurewebsites.net/api/system/blob-access") || status=unreachable
+            if [[ "$status" == 401 ]] &&
+              jq -e '.message == "A valid device signature is required"' "$response" > /dev/null; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::The SAS route is unavailable. Anonymous container access was not changed."
+          exit 1
+
       - name: Deploy Bicep
         run: |
           az deployment group create \
             --resource-group ${{ github.ref_name == 'next' && 'next' || vars.AZURE_RESOURCE_GROUP }} \
             --name infra \
             --template-file infra/main.bicep
+      - name: Verify snapshot container access
+        env:
+          RESOURCE_GROUP_PREFIX: ${{ github.ref_name == 'next' && 'next' || vars.AZURE_RESOURCE_GROUP }}
+        run: |
+          subscription=$(az account show --query id -o tsv)
+          storage="/subscriptions/$subscription/resourceGroups/$RESOURCE_GROUP_PREFIX/providers/Microsoft.Storage/storageAccounts/${RESOURCE_GROUP_PREFIX}xsa/blobServices/default/containers"
+          private_access=$(az resource show --ids "$storage/private" --api-version 2025-06-01 --query properties.publicAccess -o tsv)
+          public_access=$(az resource show --ids "$storage/public" --api-version 2025-06-01 --query properties.publicAccess -o tsv)
+          [[ "$private_access" == None || -z "$private_access" ]]
+          [[ "$public_access" == Blob ]]
