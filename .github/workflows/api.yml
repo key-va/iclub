@@ -94,17 +94,23 @@ jobs:
         run: |
           api_url="https://${RESOURCE_GROUP_PREFIX}xfa.azurewebsites.net/api"
           otp_response=$(mktemp)
+          sas_response=$(mktemp)
+          trap 'rm -f -- "$otp_response" "$sas_response"' EXIT
           for attempt in {1..18}; do
             about_status=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$api_url/system/about") || about_status=unreachable
             # An empty body exercises route dispatch without requesting an OTP.
             otp_status=$(curl -sS --max-time 10 -o "$otp_response" -w '%{http_code}' \
               -H 'Content-Type: application/json' --data '{}' "$api_url/user/otp") || otp_status=unreachable
-            if [[ "$about_status" == 200 && "$otp_status" == 400 ]] &&
+            timestamp=$(date +%s%3N)
+            sas_status=$(curl -sS --max-time 10 -o "$sas_response" -w '%{http_code}' \
+              -H 'Content-Type: application/json' --data "{\"timestamp\":$timestamp}" "$api_url/system/blob-access") || sas_status=unreachable
+            if [[ "$about_status" == 200 && "$otp_status" == 400 && "$sas_status" == 401 ]] &&
+              jq -e '.success == false and .message == "A valid device signature is required"' "$sas_response" >/dev/null &&
               jq -e '.success == false and .message == "email or phone is required"' "$otp_response" >/dev/null; then
-              echo "Live system/about and user/otp routes verified"
+              echo "Live system/about, user/otp and system/blob-access routes verified"
               exit 0
             fi
-            echo "Attempt $attempt: system/about $about_status, user/otp $otp_status"
+            echo "Attempt $attempt: system/about $about_status, user/otp $otp_status, system/blob-access $sas_status"
             sleep 10
           done
           echo "::error::The deployed API did not serve its expected routes"
