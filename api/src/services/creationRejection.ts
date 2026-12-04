@@ -40,7 +40,7 @@ async function reject(
     await sendRejection(
         id, String(entity.name), recipients,
         `Your pending request to create ${entity.name} was rejected. Please review the club rules or reach out to your club admin.`,
-        context, caller, "about",
+        context, caller, club,
     );
     return reply(200, "Creation request rejected", caller);
 }

@@ -92,12 +92,12 @@ export async function rejectJoin(
 
 export async function sendRejection(
     id: string, name: string, userIds: string[], content: string,
-    context: InvocationContext, caller?: string, path = "about",
+    context: InvocationContext, caller?: string, clubId?: string,
 ) {
     try {
         await doSendPush({
             userIds, exceptUserId: caller, heading: name, content,
-            path, collapseId: id,
+            path: "about", collapseId: id, entityId: id, clubId,
         }, context);
     } catch (error) {
         context.warn("Rejection push delivery failed", error);

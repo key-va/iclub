@@ -20,7 +20,7 @@ class TableClient {
  }
  async *listEntities({queryOptions:{filter}}) {
   for(const row of [...rows.values()]) {
-   const fields=[...filter.text.matchAll(/(PartitionKey|push_endpoint|url) eq /g)].map(m=>m[1]==='PartitionKey'?'partitionKey':m[1]);
+   const fields=[...filter.text.matchAll(/(PartitionKey|push_endpoint|url|origin) eq /g)].map(m=>m[1]==='PartitionKey'?'partitionKey':m[1]);
    if(fields.every((field,i)=>row[field]===filter.values[i]))yield {...row};
   }
  }
@@ -71,13 +71,16 @@ test('rebinding a browser clears previous account/device binding without deletin
  assert.equal((await userPush(request(),context)).status,200);
  assert.equal(rows.get('user_old|device_old').key,'old-key');assert.equal(rows.get('user_old|device_old').push_endpoint,'');
 });
-test('fan-out excludes actor, deduplicates subscriptions, uses each device origin and preserves payload',async()=>{
+test('fan-out excludes actor, deduplicates subscriptions and preserves payload within the club',async()=>{
+ seed('club','club_a',{url:'app.example'});
+ seed('match_1','ladder_a',{});
+ seed('ladder_a','club_a',{});
  await userPush(request(),context);
  seed('user_a','device_duplicate',{...rows.get('user_a|device_a'),partitionKey:'user_a',rowKey:'device_duplicate'});
- seed('user_b','device_b',{origin:'https://other.example',push_endpoint:endpoint+'2',push_p256dh:subscription.keys.p256dh,push_auth:subscription.keys.auth});
+ seed('user_b','device_b',{origin:'https://app.example',push_endpoint:endpoint+'2',push_p256dh:subscription.keys.p256dh,push_auth:subscription.keys.auth});
  const result=await doSendPush({userIds:['user_a','user_a','user_b','user_actor'],exceptUserId:'user_actor',heading:'Challenge',content:'Play now',path:'match/match_1',collapseId:'match_1'},context);
  assert.equal(result,true);assert.equal(sent.length,2);
- assert.deepEqual(sent.map(s=>s.payload.url),['https://app.example/match/match_1','https://other.example/match/match_1']);
+ assert.deepEqual(sent.map(s=>s.payload.url),['https://app.example/match/match_1','https://app.example/match/match_1']);
  assert.equal(sent[0].payload.tag,'match_1');assert.equal(sent[0].payload.title,'Challenge');
  // Real web-push encryption and VAPID signing, without contacting an external provider.
  const details=webpush.generateRequestDetails(sent[0].sub,JSON.stringify(sent[0].payload),sent[0].options);
@@ -85,7 +88,8 @@ test('fan-out excludes actor, deduplicates subscriptions, uses each device origi
 });
 test('expired endpoints are cleared while auth survives; transient failures retain the subscription',async()=>{
  await userPush(request(),context);
- const message={userIds:['user_a'],heading:'Test',content:'Update',path:'/'};
+ seed('club','club_a',{url:'app.example'});
+ const message={userIds:['user_a'],heading:'Test',content:'Update',path:'/',clubId:'club_a'};
  mockSend=async()=>{throw {statusCode:503};};
  assert.equal(await doSendPush(message,context),false);assert.equal(rows.get('user_a|device_a').push_endpoint,endpoint);
  mockSend=async()=>{throw {statusCode:410};};
@@ -104,13 +108,34 @@ test('manifest selects the club for the visiting origin and keeps navigation on 
  for(const origin of ['https://unknown.example','https://next.intra.club/path','http://next.intra.club','not-a-url'])
   assert.equal((await systemManifest({query:new URLSearchParams({origin})})).status,404);
 });
-test('push uses each subscription origin brand without requiring user-club relations',async()=>{
+test('a shared account receives pushes only on the club that owns the event',async()=>{
  await userPush(request(),context);
- seed('club','club_a',{name:'Club A',url:'app.example',foreground:'#FF1493',background:'#00BFFF'});
- seed('club','club_b',{name:'Club B',url:'other.example',foreground:'#00BFFF',background:'#B67233'});
+ seed('club','club_a',{name:'Club A',url:'app.example'});
+ seed('club','club_b',{name:'Club B',url:'other.example'});
+ seed('match_a','ladder_a',{});
+ seed('ladder_a','club_a',{});
+ seed('match_a','pair_shared',{});
+ seed('pair_shared','ladder_b',{});
+ seed('round_b','team_b',{});
+ seed('team_b','club_b',{});
  seed('user_a','device_other',{origin:'https://other.example',push_endpoint:endpoint+'other',push_p256dh:subscription.keys.p256dh,push_auth:subscription.keys.auth});
- assert.equal(await doSendPush({userIds:['user_a'],heading:'Match update',content:'Updated',path:'match/match_1'},context),true);
+ for (const path of ['match/match_a', 'round/round_b'])
+  assert.equal(await doSendPush({userIds:['user_a'],heading:'Update',content:'Updated',path},context),true);
+ assert.deepEqual(sent.map(s=>s.payload.url),['https://app.example/match/match_a','https://other.example/round/round_b']);
  assert.deepEqual(sent.map(s=>s.payload.icon),['https://testxsa.blob.core.windows.net/public/club_a.jpg','https://testxsa.blob.core.windows.net/public/club_b.jpg']);
  assert.deepEqual(sent.map(s=>s.payload.badge),sent.map(s=>s.payload.icon));
- assert.deepEqual(sent.map(s=>new URL(s.payload.url).origin),['https://app.example','https://other.example']);
+});
+
+test('generic destinations use the event owner even when its creation request was deleted',async()=>{
+ await userPush(request(),context);
+ seed('club','club_a',{url:'app.example'});
+ seed('group_a','club_a',{});
+ const message={userIds:['user_a'],heading:'Rejected',content:'Update',path:'about'};
+ assert.equal(await doSendPush({...message,entityId:'group_a'},context),true);
+ assert.equal(await doSendPush({...message,clubId:'club_a',entityId:'team_deleted'},context),true);
+ assert.equal(await doSendPush({...message,entityId:'team_missing'},context),false);
+ seed('team_ambiguous','club_a',{});
+ seed('team_ambiguous','club_b',{});
+ assert.equal(await doSendPush({...message,entityId:'team_ambiguous'},context),false);
+ assert.deepEqual(sent.map(s=>s.payload.url),Array(2).fill('https://app.example/about'));
 });

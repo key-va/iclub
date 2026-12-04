@@ -6,7 +6,40 @@ import { doClubForOrigin } from "./doClubForOrigin";
 import { doWebPushConfig, isPushEndpoint } from "./doWebPushConfig";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
-const client = new TableClient(`https://${resourceName(resourceSuffix.storageAccount)}.table.core.windows.net`, "auths", new DefaultAzureCredential());
+const storage = resourceName(resourceSuffix.storageAccount);
+const credential = new DefaultAzureCredential();
+const tableUrl = `https://${storage}.table.core.windows.net`;
+const client = new TableClient(tableUrl, "auths", credential);
+const graph = new TableClient(tableUrl, "guids", credential);
+
+// Follow ownership links only. Participants and shared pairs must not carry
+// a notification into clubs that are unrelated to the event.
+const parentTypes: Record<string, string[]> = {
+    ladder: ["club"],
+    comp: ["club"],
+    team: ["club"],
+    group: ["club"],
+    round: ["team", "comp"],
+    match: ["ladder", "comp", "team", "round"],
+};
+
+async function ownerOf(entityId: string): Promise<string | undefined> {
+    const visited = new Set([entityId]);
+    const clubs = new Set<string>();
+    for (const id of visited) {
+        const type = id.split("_")[0];
+        if (type === "club") {
+            clubs.add(id);
+            continue;
+        }
+        const allowed = parentTypes[type];
+        if (!allowed) continue;
+        for await (const row of graph.listEntities({ queryOptions: { filter: odata`PartitionKey eq ${id}` } })) {
+            if (row.rowKey && allowed.includes(row.rowKey.split("_")[0])) visited.add(row.rowKey);
+        }
+    }
+    return clubs.size === 1 ? [...clubs][0] : undefined;
+}
 
 export interface PushMessage {
     userIds: string[];
@@ -15,6 +48,9 @@ export interface PushMessage {
     content: string;
     path: string;
     collapseId?: string;
+    // Use the entity behind a generic link, or the saved club after deletion.
+    entityId?: string;
+    clubId?: string;
 }
 
 // Best effort, as before. A notification failure must never fail the user's action.
@@ -22,25 +58,40 @@ export async function doSendPush(message: PushMessage, context?: InvocationConte
     try {
         const vapidDetails = doWebPushConfig();
         if (!vapidDetails) { context?.warn("WEB_PUSH_VAPID_KEYS is not configured; push not sent."); return false; }
+        const recipients = new Set(message.userIds.filter(id => id !== message.exceptUserId));
+        if (!recipients.size) return false;
+        const entityId = message.entityId ?? message.path.replace(/^\/+/, "").split(/[/?#]/)[1] ?? "";
+        const clubId = message.clubId ?? await ownerOf(entityId);
+        if (!clubId) {
+            context?.warn(`Web Push skipped: no unique owning club for ${entityId || message.path}.`);
+            return false;
+        }
+        const club = await graph.getEntity<{ url?: string }>("club", clubId);
+        if (!club.url) {
+            context?.warn(`Web Push skipped: no configured URL for ${clubId}.`);
+            return false;
+        }
+        const origin = `https://${club.url}`;
+        const brand = await doClubForOrigin(origin);
+        if (brand?.clubId !== clubId) {
+            context?.warn(`Web Push skipped: invalid club origin for ${clubId}.`);
+            return false;
+        }
+        const url = new URL(`/${message.path.replace(/^\/+/, "")}`, origin);
+        if (url.origin !== origin) return false;
+
         const seen = new Set<string>();
-        const brands = new Map<string, Awaited<ReturnType<typeof doClubForOrigin>>>();
         let accepted = false;
-        for (const userId of new Set(message.userIds.filter(id => id !== message.exceptUserId))) {
-            for await (const row of client.listEntities({ queryOptions: { filter: odata`PartitionKey eq ${userId}` } })) {
+        for (const userId of recipients) {
+            for await (const row of client.listEntities({ queryOptions: { filter: odata`PartitionKey eq ${userId} and origin eq ${origin}` } })) {
                 const endpoint = row.push_endpoint as string;
-                if (!row.rowKey?.startsWith("device_") || !isPushEndpoint(endpoint) || seen.has(endpoint)) continue;
+                if (row.origin !== origin || !row.rowKey?.startsWith("device_") || !isPushEndpoint(endpoint) || seen.has(endpoint)) continue;
                 seen.add(endpoint);
                 try {
-                    const origin = new URL(String(row.origin)).origin;
-                    // Always open the app origin where this device subscribed.
-                    const url = new URL(`/${message.path.replace(/^\/+/, "")}`, origin);
-                    if (url.origin !== origin || !/^https?:$/.test(url.protocol)) continue;
-                    if (!brands.has(origin)) brands.set(origin, await doClubForOrigin(origin).catch(() => null));
-                    const brand = brands.get(origin);
                     await webpush.sendNotification({ endpoint, keys: { p256dh: String(row.push_p256dh), auth: String(row.push_auth) } }, JSON.stringify({
                         title: message.heading, body: message.content, url: url.href,
-                        icon: brand?.icon ?? new URL("/favicons/favicon-192.png", origin).href,
-                        badge: brand?.icon ?? new URL("/favicons/favicon-android.png", origin).href,
+                        icon: brand.icon,
+                        badge: brand.icon,
                         tag: message.collapseId
                     }), { vapidDetails, TTL: 86400, timeout: 10000 });
                     accepted = true;
