@@ -1,6 +1,7 @@
 import { browser } from '$app/env';
 import { derived } from 'svelte/store';
 import { guids, type GuidRow } from '#lib/stores/guids.ts';
+import { publicClub } from '#lib/stores/club.ts';
 import { PUBLIC_URL } from '#lib/config.ts';
 
 export function brandingForHost(items: GuidRow[], hostname: string) {
@@ -18,4 +19,7 @@ export function brandingForHost(items: GuidRow[], hostname: string) {
 	};
 }
 
-export const branding = derived(guids, state => brandingForHost(state.items, browser ? window.location.hostname : ''));
+export const branding = derived([guids, publicClub], ([state, club]) => {
+	const fromSnapshot = brandingForHost(state.items, browser ? window.location.hostname : '');
+	return fromSnapshot.clubId ? fromSnapshot : club ?? fromSnapshot;
+});

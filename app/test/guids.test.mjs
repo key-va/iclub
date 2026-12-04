@@ -12,7 +12,7 @@ before(async () => {
     const result = await build({
         configFile: false, logLevel: 'error',
         plugins: [svelte({ configFile: false })],
-        resolve: { alias: { '#lib': resolve('src/lib') } },
+        resolve: { alias: { '#lib': resolve('src/lib'), '$app/env': resolve('test/fixtures/browserEnv.mjs') } },
         define: { 'import.meta.env.VITE_PREFIX': JSON.stringify('iclub-test') },
         build: { write: false, minify: false,
             lib: { entry: resolve('test/fixtures/guidsReactive.svelte.ts'), formats: ['es'] } }

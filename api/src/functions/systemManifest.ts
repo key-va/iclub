@@ -30,7 +30,7 @@ export async function systemClub(request: HttpRequest): Promise<HttpResponseInit
         const club = origin ? await doClubForOrigin(origin) : null;
         if (!club)
             return { status: 404, jsonBody: { success: false, message: "No club configured for this origin" } };
-        return { status: 200, jsonBody: { success: true, data: { club_id: club.clubId } } };
+        return { status: 200, jsonBody: { success: true, data: { ...club, club_id: club.clubId } } };
     } catch {
         return { status: 503, jsonBody: { success: false, message: "Club lookup is unavailable" } };
     }

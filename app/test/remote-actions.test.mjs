@@ -181,3 +181,38 @@ test('confirmation destinations come from entity IDs or safe local API paths', (
     assert.equal(remote.navigationHref('/login'), '/login');
     assert.throws(() => remote.navigationHref('//outside.example'), /Invalid navigation/);
 });
+
+test('private snapshots and entity images share one SAS and retry with a new token on 403', async () => {
+    const { guids, imageOf } = await server.ssrLoadModule('/src/lib/stores/guids.ts');
+    const snapshot = 'https://iclub-testxsa.blob.core.windows.net/private/club_test.json';
+    const key = await server.ssrLoadModule('/src/lib/stores/auth.ts').then(auth => auth.generateKeyPair());
+    local.setLocalData({ caller_id: 'user_admin', device_id: 'device_test', connect_key: key.privateKey });
+    let grants = 0;
+    let reads = 0;
+    globalThis.fetch = async (url, options) => {
+        if (options.method === 'POST') {
+            assert.match(new URL(url).pathname, /\/api\/system\/blob-access$/);
+            const body = JSON.parse(options.body);
+            assert.ok(body.signature && body.timestamp);
+            assert.equal(body.caller_id, 'user_admin');
+            return Response.json({ data: { sas: `sig=test-${++grants}`, expires: Date.now() + 600_000 } });
+        }
+        reads++;
+        if (reads === 2) {
+            assert.equal(url, snapshot + '?sig=test-1');
+            return new Response(null, { status: 403 });
+        }
+        assert.equal(url, snapshot + `?sig=test-${grants}`);
+        return Response.json([]);
+    };
+    try {
+        await guids.load(snapshot);
+        assert.match(imageOf('user_admin'), /\?sig=test-1$/);
+        await guids.refresh();
+        assert.equal(reads, 3);
+        assert.match(imageOf('user_admin'), /\?sig=test-2$/);
+        assert.doesNotMatch(imageOf('club_test'), /\?/);
+        local.clearLocalData();
+        assert.equal(imageOf('user_admin'), '');
+    } finally { guids.reset(); }
+});

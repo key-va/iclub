@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { loadClub } from '#lib/stores/club.ts';
+	import { page } from '$app/state';
 	import { branding } from '#lib/stores/branding.ts';
 	import '#lib/style.css';
 	import { onMount } from 'svelte';
@@ -20,7 +22,7 @@
 			? `${API_URL}/system/manifest?origin=${encodeURIComponent(appOrigin)}`
 			: '/manifest.webmanifest'
 	);
-	const themeReady = $derived($guids.loaded || $guids.error !== null);
+	const themeReady = $derived($guids.loaded || $guids.error !== null || Boolean($branding.clubId));
 	const pageBackground = $derived(themeReady ? $branding.background : '#FFFFFF');
 	$effect(() => {
 		document.documentElement.style.setProperty('--page-background', pageBackground);
@@ -45,10 +47,15 @@
 	});
 
 	const callerId = $derived($local.caller_id);
-	const isLoggedIn = $derived(Boolean($local.caller_id && $local.device_id));
+	const isLoggedIn = $derived(Boolean($local.caller_id && $local.device_id && $local.connect_key));
 	const homeHref = $derived(
 		isLoggedIn && callerId ? hrefOf(callerId) : '/login'
 	);
+
+	$effect(() => {
+		if (!isLoggedIn && page.url.pathname !== '/login')
+			void goto('/login', { replaceState: true });
+	});
 
 	let originX = innerWidth;
 	let originY = innerHeight;
@@ -134,18 +141,21 @@
 		};
 		addEventListener('pointerdown', track, true);
 
-		// load the guids snapshot once on startup, then keep it fresh
-		guids
-			.load()
-			.catch((err) => console.error('[guids] initial load failed', err));
-		guids.startAutoRefresh(90000);
+		void loadClub().catch((error) => console.error('[club] lookup failed', error));
+		const stopSession = local.subscribe((identity) => {
+			guids.reset();
+			if (!identity.caller_id || !identity.device_id || !identity.connect_key) return;
+			void guids.load().catch((error) => console.error('[guids] initial load failed', error));
+			guids.startAutoRefresh(90000);
+		});
 
 		const stopPush = startPush();
 
 		return () => {
 			removeEventListener('pointerdown', track, true);
 			clearWipe();
-			guids.stopAutoRefresh();
+			stopSession();
+			guids.reset();
 			stopPush();
 		};
 	});
@@ -172,6 +182,7 @@
 	<div class="navigation-wipe-shape" bind:this={wipeShape}></div>
 </div>
 
+{#if isLoggedIn}
 <div class="fixed-top">
 	<div class="row right">
 		<a class="button" href="/browse" aria-label="Browse">
@@ -197,8 +208,12 @@
 	</div>
 </div>
 
+{/if}
+
 <div class="slot">
-	{@render children()}
+	{#if isLoggedIn || page.url.pathname === '/login'}
+		{@render children()}
+	{/if}
 </div>
 
 <div class="footer">

@@ -15,6 +15,8 @@ const tableClient = new TableClient(
     credential
 );
 
+export class DeviceSignatureError extends Error {}
+
 export interface SignatureVerificationInput {
     callerId: string;
     deviceId?: string;
@@ -48,14 +50,14 @@ export async function doSignatureVerification(
 ): Promise<void> {
 
     if (typeof input.callerId !== "string" || typeof input.signature !== "string" || !input.signature) {
-        throw new Error("Caller and signature are required");
+        throw new DeviceSignatureError("Caller and signature are required");
     }
     if (input.callerId.startsWith("bot_")) {
         doBotVerification({ callerId: input.callerId, signature: input.signature });
         return;
     }
     if (typeof input.deviceId !== "string" || !input.deviceId) {
-        throw new Error("Device ID is required for user callers");
+        throw new DeviceSignatureError("Device ID is required for user callers");
     }
 
     let publicKeyBase64: string | undefined;
@@ -71,14 +73,14 @@ export async function doSignatureVerification(
     } catch (err: any) {
 
         if (err?.statusCode === 404) {
-            throw new Error("Device not registered for caller");
+            throw new DeviceSignatureError("Device not registered for caller");
         }
 
         throw err;
     }
 
     if (!publicKeyBase64 || publicKeyBase64.trim().length === 0) {
-        throw new Error("Public key missing for device");
+        throw new DeviceSignatureError("Public key missing for device");
     }
 
     // Stored key is Base64 SPKI
@@ -103,7 +105,7 @@ export async function doSignatureVerification(
     context?.log("signature valid:", isValid, "caller:", input.callerId);
 
     if (!isValid) {
-        throw new Error("Invalid signature");
+        throw new DeviceSignatureError("Invalid signature");
     }
 }
 

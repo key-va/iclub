@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { requestOtp, verifyOtp, createUser, loginUser } from '#lib/stores/remote.ts';
 	import { generateKeyPair, setSession } from '#lib/stores/auth.ts';
-	import { guids, hrefOf } from '#lib/stores/guids.ts';
+	import { hrefOf } from '#lib/stores/guids.ts';
 	import { requestPushPermission } from '#lib/stores/push.ts';
 
 	let email = $state('');
@@ -68,7 +68,6 @@
 			if (!result.data?.user_id || !result.data.device_id) throw new Error('The API did not return a device session');
 			const { user_id, device_id } = result.data;
 			setSession({ caller_id: user_id, device_id, connect_key: keys.privateKey });
-			void guids.refresh().catch((error) => console.error('[guids] post-login refresh failed', error));
 			await goto(hrefOf(user_id), { replaceState: true });
 		} catch (e) {
 			proof = '';
