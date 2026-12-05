@@ -52,6 +52,7 @@ test('each club exports its own graph and includes shared players without traver
     link('pair_a', 'user_partner');
     link('round_team', 'user_partner', { role: 'selected' });
     link('group_a', 'message_a');
+    for (const id of ['match_a', 'round_team', 'message_a', 'pair_a']) link('club_a', id);
     link('message_a', 'user_sender');
     link('ladder_b', 'match_b');
     link('match_b', 'user_shared');
@@ -69,6 +70,10 @@ test('each club exports its own graph and includes shared players without traver
     assert.deepEqual(ids(a), ['club_a', 'comp_a', 'group_a', 'ladder_a', 'match_a', 'match_comp',
         'message_a', 'pair_a', 'round_comp', 'round_team', 'team_a', 'user_member', 'user_partner',
         'user_sender', 'user_shared']);
+    for (const id of ['match_a', 'round_team', 'message_a', 'pair_a']) {
+        assert.ok(a.some(row => row.pk === 'club_a' && row.rk === id));
+        assert.ok(a.some(row => row.pk === id && row.rk === 'club_a'));
+    }
     assert.deepEqual(ids(b), ['club_b', 'ladder_b', 'match_b', 'user_b', 'user_shared']);
     assert.ok(a.some(row => row.pk === 'pair_a' && row.rk === 'match_a' && row.role === 'challenger'));
     assert.ok(a.some(row => row.pk === 'match_a' && row.rk === 'pair_a' && row.role === 'challenger'));

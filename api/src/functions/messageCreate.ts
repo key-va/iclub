@@ -124,7 +124,7 @@ export async function messageCreate(request: HttpRequest, context: InvocationCon
     if (isGroup && (!caller_id.startsWith("user_") || !sender)) {
         return { status: 403, jsonBody: { success: false, message: "A user account is required" } };
     }
-    const messageId = await doPostMessage({ matchId, text, senderId: caller_id });
+    const messageId = await doPostMessage(guidsClient, { matchId, text, senderId: caller_id });
 
     await doGuidsToPrivate();
 
@@ -135,6 +135,7 @@ export async function messageCreate(request: HttpRequest, context: InvocationCon
             heading: `${match.name}`,
             content: `${sender?.name ?? "A player"}: ${text}`,
             path: `${parentType}/${matchId}`,
+            entityId: messageId,
             collapseId: matchId
         }, context);
     } catch (error) {

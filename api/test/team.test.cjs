@@ -295,6 +295,8 @@ test("only associated club admin activates; fetch failure leaves pending; approv
     assert.equal(get(A, T).is_member, true);
     assert.equal(get(T, A).role, undefined);
     const r = [...rows.values()].find((r) => r.partitionKey === "round");
+    assert.ok(get(r.rowKey, C));
+    assert.ok(get(C, r.rowKey));
     assert.equal(get(r.rowKey, A).role, "pending");
     assert.equal(get(A, r.rowKey).role, "pending");
     assert.equal((await call("activate", CLUBADMIN)).status, 409);
@@ -628,6 +630,8 @@ test("signed non-members may post round messages; sync preserves them and signat
     );
     assert.equal(response.status, 201);
     const id = response.jsonBody.data.message_id;
+    assert.ok(get(id, C));
+    assert.ok(get(C, id));
     assert.ok(get(r.rowKey, id));
     assert.equal(get(id, OUT).role, "sender");
     assert.deepEqual(new Set(pushes.at(-1).userIds), new Set([A, U, B]));

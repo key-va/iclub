@@ -26,13 +26,14 @@ const WARNING_HOURS = 12;
 // Records the action as a bot message in the match history and notifies both players with it
 async function postBotMessage(context: InvocationContext, matchId: string, name: string, text: string): Promise<void> {
 
-    await doPostMessage({ matchId, text, senderId: botId });
+    const messageId = await doPostMessage(guidsClient, { matchId, text, senderId: botId });
 
     await doSendPush({
         userIds: await playersOf(matchId),
         heading: name,
         content: text,
         path: `match/${matchId}`,
+        entityId: messageId,
         collapseId: `${matchId}_bot`
     }, context);
 }

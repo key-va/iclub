@@ -4,6 +4,7 @@ import { TableClient, odata, type TransactionAction } from "@azure/data-tables";
 import { doSignatureVerification } from "../services/doSignatureVerification";
 import { doNewGuid } from "../services/doNewGuid";
 import { doUpsertEntity } from "../services/doUpsertEntity";
+import { findOwningClub } from "../services/findOwningClub";
 import { doUpsertRelation } from "../services/doUpsertRelation";
 import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { updateIfCurrent } from "../services/joinRejection";
@@ -131,6 +132,7 @@ export async function ladderAccept(request: HttpRequest, context: InvocationCont
             .sort((a, b) => a.id.localeCompare(b.id));
         const firstName = (name: unknown) => String(name || "Player").trim().split(/\s+/)[0];
         const name = ordered.map(p => firstName(p.user.name)).join(" and ");
+        const clubId = await findOwningClub(guidsClient, ladderId);
         const pairId = doNewGuid("pair");
         const rank = lastRank + 1;
         const points = ladder.ladder_system === "win_points" ? rank : 0;
@@ -142,6 +144,7 @@ export async function ladderAccept(request: HttpRequest, context: InvocationCont
         // Prepare the pair before committing either request, so a failed setup leaves both pending.
         await doUpsertEntity("pair", pairId, { name, ladder_id: ladderId });
         for (const id of ids) await doUpsertRelation(pairId, id, { role: "member" });
+        if (clubId) await doUpsertRelation(pairId, clubId);
         // Commit both applicants together so rejection cannot race one half of a pair.
         const changes: TransactionAction[] = accepted.map(({ etag, attributes }, index) =>
             ["update", { partitionKey: ladderId, rowKey: ids[index], ...attributes }, "Replace", { etag }]);
@@ -151,7 +154,7 @@ export async function ladderAccept(request: HttpRequest, context: InvocationCont
             if (![404, 412].includes(error?.statusCode)) throw error;
             await Promise.allSettled([
                 guidsClient.deleteEntity("pair", pairId),
-                ...ids.flatMap(id => [
+                ...[...ids, ...(clubId ? [clubId] : [])].flatMap(id => [
                     guidsClient.deleteEntity(pairId, id),
                     guidsClient.deleteEntity(id, pairId),
                 ]),

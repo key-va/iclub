@@ -7,6 +7,7 @@ import { TableClient, TransactionAction, odata } from "@azure/data-tables";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 import { doSignatureVerification } from "./doSignatureVerification";
 import { doUpsertEntity } from "./doUpsertEntity";
+import { findOwningClub } from "./findOwningClub";
 import { doUpsertRelation } from "./doUpsertRelation";
 import { doGuidsToPrivate } from "./doGuidsToPrivate";
 import { doCompetitorUsers } from "./doCompetitorUsers";
@@ -64,6 +65,8 @@ export async function prepareCompPair(compId: string, ids: string[]) {
     const digest = createHash("sha256").update(JSON.stringify([compId, ...ordered])).digest("hex");
     const pairId = `pair_${compId.slice(5, 24)}_${digest.slice(0, 12)}`;
     await writeIfChanged("pair", pairId, { name: (await Promise.all(ordered.map(entryName))).join(" and ") });
+    const clubId = await findOwningClub(client, compId);
+    if (clubId) await doUpsertRelation(pairId, clubId);
     for (const id of ordered) await doUpsertRelation(pairId, id, { role: "member" });
     return pairId;
 }
@@ -189,19 +192,20 @@ async function projectMatch(matchId: string, label: string, players: Competitor[
 
 async function prepareDrawMatch(
     compId: string, round: number, position: number, label: string,
-    players: Competitor[], open = true,
+    players: Competitor[], clubId: string | undefined, open = true,
 ) {
     const matchId = elimBracketId("match", compId, round, position);
     // The match row is committed last so an interrupted projection can resume.
     const existing = await get("match", matchId);
     if (existing && sameAttributes(existing, { name: existing.name, state: existing.state }))
         return;
+    if (clubId) await doUpsertRelation(matchId, clubId);
     await doUpsertRelation(compId, matchId);
     await doUpsertRelation(elimBracketId("round", compId, round), matchId, { bracket_match: position });
     await projectMatch(matchId, label, players, open);
 }
 
-async function startRoundRobin(comp: Row, entrants: Row[], renewGuard: () => Promise<void>) {
+async function startRoundRobin(comp: Row, entrants: Row[], renewGuard: () => Promise<void>, clubId?: string) {
     const id = comp.rowKey;
     const schedule = roundRobinDraw(entrants.map(row => row.rowKey));
     for (const [index, round] of schedule.entries()) {
@@ -210,6 +214,7 @@ async function startRoundRobin(comp: Row, entrants: Row[], renewGuard: () => Pro
         const label = `Round ${number}`;
         await renewGuard();
         await writeIfChanged("round", roundId, { name: `${comp.name} ${label}` });
+        if (clubId) await doUpsertRelation(roundId, clubId);
         await doUpsertRelation(id, roundId, { bracket_round: number });
         if (round.bye) await doUpsertRelation(roundId, round.bye, { role: "bye" });
         // Wait for every in-flight write before releasing the comp guard on failure.
@@ -217,7 +222,7 @@ async function startRoundRobin(comp: Row, entrants: Row[], renewGuard: () => Pro
             await renewGuard();
             const batch = await Promise.allSettled(round.matches.slice(offset, offset + 8)
                 .map(([first, second], i) => prepareDrawMatch(
-                    id, number, offset + i + 1, label, assignedPlayers(first, second), index === 0,
+                    id, number, offset + i + 1, label, assignedPlayers(first, second), clubId, index === 0,
                 )));
             for (const result of batch)
                 if (result.status === "rejected") throw result.reason;
@@ -227,8 +232,9 @@ async function startRoundRobin(comp: Row, entrants: Row[], renewGuard: () => Pro
 
 export async function startDraw(elim: Row, entrants: Row[], renewGuard: () => Promise<void>) {
     const id = elim.rowKey;
+    const clubId = await findOwningClub(client, id);
     if (elim.comp_system === "round_robin") {
-        await startRoundRobin(elim, entrants, renewGuard);
+        await startRoundRobin(elim, entrants, renewGuard, clubId);
         await updateComp(id, { state: "active", draw_notifications_pending: true }, ["draw_version"]);
         return;
     }
@@ -240,6 +246,7 @@ export async function startDraw(elim: Row, entrants: Row[], renewGuard: () => Pr
         const roundId = elimBracketId("round", id, round);
         const label = elimRoundName(round, rounds);
         await writeIfChanged("round", roundId, { name: `${elim.name} ${label}` });
+        if (clubId) await doUpsertRelation(roundId, clubId);
         await doUpsertRelation(id, roundId, { bracket_round: round });
         for (let position = 1; position <= 2 ** (rounds - round); position++) {
             await renewGuard();
@@ -253,7 +260,7 @@ export async function startDraw(elim: Row, entrants: Row[], renewGuard: () => Pr
                 players[0].result = "bye";
                 winners.set(matchId, players[0].id);
             }
-            await prepareDrawMatch(id, round, position, label, players);
+            await prepareDrawMatch(id, round, position, label, players, clubId);
         }
     }
     await updateComp(id, { state: "active", draw_notifications_pending: true }, ["draw_version"]);

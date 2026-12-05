@@ -5,6 +5,7 @@ import { TableClient, TransactionAction, odata } from "@azure/data-tables";
 import { doSignatureVerification } from "../services/doSignatureVerification";
 import { doNewGuid } from "../services/doNewGuid";
 import { doUpsertEntity } from "../services/doUpsertEntity";
+import { findOwningClub } from "../services/findOwningClub";
 import { doUpsertRelation } from "../services/doUpsertRelation";
 import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { doSendPush } from "../services/doSendPush";
@@ -168,6 +169,7 @@ export async function matchCreate(request: HttpRequest, context: InvocationConte
     const label = (row: Record<string, unknown> | undefined) => competitorType === "pair" ? String(row?.name ?? "Pair") : playerName(row?.name);
     const name = `${label(challengerUser)} vs ${label(defenderUser)}`;
 
+    const clubId = await findOwningClub(guidsClient, ladderId);
     const matchId = doNewGuid("match");
 
     const entrants = [[challengerId, challenger], [defenderId, defender]] as const;
@@ -190,6 +192,7 @@ export async function matchCreate(request: HttpRequest, context: InvocationConte
 
     try {
         await doUpsertRelation(matchId, ladderId);
+        if (clubId) await doUpsertRelation(matchId, clubId);
         await doUpsertRelation(matchId, challengerId, { role: "challenger" });
         await doUpsertRelation(matchId, defenderId, { role: "defender" });
         if (competitorType === "pair") {
@@ -206,6 +209,7 @@ export async function matchCreate(request: HttpRequest, context: InvocationConte
         // A write may report an error after the service commits it.
         if (!(await getRow("match", matchId))) {
             const linked = new Set([ladderId, challengerId, defenderId, ...challengerUsers, ...defenderUsers]);
+            if (clubId) linked.add(clubId);
             for (const id of linked) {
                 for (const [pk, rk] of [[matchId, id], [id, matchId]]) {
                     try {

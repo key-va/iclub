@@ -390,6 +390,7 @@ test("any signed-in user can message; notifications include every participant, i
         const id = r.jsonBody.data.message_id;
         assert.equal(get("message", id).name, "Hello team 👋");
         mirrors(id, "group_g");
+        mirrors(id, "club_home");
         mirrors(id, caller);
         assert.equal(get(id, caller).role, "sender");
         const push = pushes.at(-1);
@@ -543,6 +544,7 @@ test("Elim seeds follow tap order and a failed draw reuses match IDs and ranked 
     assert.deepEqual(matches.filter(row => row.state === "bye").map(row => winner(row.rowKey)).sort(), entrants.slice(0, 3).sort());
     for (const match of matches) {
         mirrors(id, match.rowKey);
+        mirrors(match.rowKey, "club_home");
         assert.deepEqual(Object.keys(match).sort(), ["etag", "name", "partitionKey", "rowKey", "state"]);
     }
     const round = elimBracketId("round", id, 1);
@@ -550,6 +552,7 @@ test("Elim seeds follow tap order and a failed draw reuses match IDs and ranked 
     assert.equal(get(id, round).bracket_round, 1);
     assert.equal(get(round, firstId).bracket_match, 1);
     mirrors(id, round);
+    mirrors(round, "club_home");
     mirrors(round, firstId);
     assert.equal(get("comp", id).rounds, undefined);
     assert.equal(get("comp", id).draw_version, undefined);

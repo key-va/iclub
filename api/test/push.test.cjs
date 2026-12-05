@@ -113,6 +113,7 @@ test('a shared account receives pushes only on the club that owns the event',asy
  seed('club','club_a',{name:'Club A',url:'app.example'});
  seed('club','club_b',{name:'Club B',url:'other.example'});
  seed('match_a','ladder_a',{});
+ seed('match_a','club_a',{});
  seed('ladder_a','club_a',{});
  seed('match_a','pair_shared',{});
  seed('pair_shared','ladder_b',{});

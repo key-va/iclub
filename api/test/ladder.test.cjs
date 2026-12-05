@@ -90,11 +90,13 @@ after(()=>{Module._load=originalLoad;});
 
 test('individual requests stay pending; only admin can pair two distinct pending users',async()=>{
     seed();
+    entity('club','club_home',{});relation(L,'club_home',{});
     for (const user of [A,B]) { assert.equal((await call(join,user,undefined,{ladder_id:L})).status,200);assert.equal(get(L,user).state,'pending'); }
     assert.equal((await call(accept,A,{user_ids:[A,B]},{ladder_id:L})).status,403);
     assert.equal((await call(accept,ADMIN,{user_ids:[A,A]},{ladder_id:L})).status,400);
     const r=await call(accept,ADMIN,{user_ids:[B,A]},{ladder_id:L});assert.equal(r.status,200);
     const id=r.jsonBody.data.pair_id;
+    assert.ok(get(id,'club_home'));assert.ok(get('club_home',id));
     assert.equal(get('pair',id).ladder_id,L);assert.equal(get(id,A).role,'member');assert.equal(get(id,B).role,'member');
     assert.equal(get(L,id).rank,1);assert.equal(get(L,A).is_admin,undefined);
     assert.equal((await call(accept,ADMIN,{user_ids:[A,B]},{ladder_id:L})).status,409);mirrored();
@@ -204,8 +206,10 @@ test('format mismatch, overlapping pairs, busy opponents, reach and signature ch
 
 test('singles joining, acceptance, challenges, scoring, messaging and forfeit remain supported',async()=>{
     seed('singles');
+    entity('club','club_home',{});relation(L,'club_home',{});
     for(const user of [A,C]){await call(join,user,undefined,{ladder_id:L});assert.equal((await call(accept,ADMIN,{user_id:user},{ladder_id:L})).status,200);}
     const r=await call(create,C,{ladder_id:L,challenger_id:C,defender_id:A});assert.equal(r.status,201);const id=r.jsonBody.subject;
+    assert.ok(get(id,'club_home'));assert.ok(get('club_home',id));
     await call(matchAccept,A,undefined,{match_id:id});
     assert.equal((await call(complete,C,{challenger_score:6,defender_score:1},{match_id:id})).status,200);
     assert.equal(get(L,C).rank,1);assert.equal(get(L,A).state,'cooling');assert.deepEqual(new Set(pushes.at(-1).userIds),new Set([A,C]));

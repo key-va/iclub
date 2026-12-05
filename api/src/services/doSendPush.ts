@@ -2,6 +2,7 @@ import { InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
 import webpush from "web-push";
+import { findOwningClub } from "./findOwningClub";
 import { doClubForOrigin } from "./doClubForOrigin";
 import { doWebPushConfig, isPushEndpoint } from "./doWebPushConfig";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
@@ -11,35 +12,6 @@ const credential = new DefaultAzureCredential();
 const tableUrl = `https://${storage}.table.core.windows.net`;
 const client = new TableClient(tableUrl, "auths", credential);
 const graph = new TableClient(tableUrl, "guids", credential);
-
-// Follow ownership links only. Participants and shared pairs must not carry
-// a notification into clubs that are unrelated to the event.
-const parentTypes: Record<string, string[]> = {
-    ladder: ["club"],
-    comp: ["club"],
-    team: ["club"],
-    group: ["club"],
-    round: ["team", "comp"],
-    match: ["ladder", "comp", "team", "round"],
-};
-
-async function ownerOf(entityId: string): Promise<string | undefined> {
-    const visited = new Set([entityId]);
-    const clubs = new Set<string>();
-    for (const id of visited) {
-        const type = id.split("_")[0];
-        if (type === "club") {
-            clubs.add(id);
-            continue;
-        }
-        const allowed = parentTypes[type];
-        if (!allowed) continue;
-        for await (const row of graph.listEntities({ queryOptions: { filter: odata`PartitionKey eq ${id}` } })) {
-            if (row.rowKey && allowed.includes(row.rowKey.split("_")[0])) visited.add(row.rowKey);
-        }
-    }
-    return clubs.size === 1 ? [...clubs][0] : undefined;
-}
 
 export interface PushMessage {
     userIds: string[];
@@ -61,7 +33,7 @@ export async function doSendPush(message: PushMessage, context?: InvocationConte
         const recipients = new Set(message.userIds.filter(id => id !== message.exceptUserId));
         if (!recipients.size) return false;
         const entityId = message.entityId ?? message.path.replace(/^\/+/, "").split(/[/?#]/)[1] ?? "";
-        const clubId = message.clubId ?? await ownerOf(entityId);
+        const clubId = message.clubId ?? await findOwningClub(graph, entityId);
         if (!clubId) {
             context?.warn(`Web Push skipped: no unique owning club for ${entityId || message.path}.`);
             return false;

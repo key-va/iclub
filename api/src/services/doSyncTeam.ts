@@ -285,6 +285,7 @@ export async function doSyncTeam(
                 ([key, value]) => previousAttributes[key] !== value,
             )
         ) {
+            if (!old && graph.clubId) await doUpsertRelation(id, graph.clubId);
             await doUpsertEntity("round", id, next);
             if (old) updated++;
             else created++;
