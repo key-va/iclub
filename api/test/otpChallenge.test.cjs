@@ -90,8 +90,8 @@ test('OTP requests send the test code using the configured sender and reply-to',
     assert.equal(response.status, 200);
     assert.ok(response.jsonBody.data.challenge);
     const message = messages.at(-1);
-    assert.equal(message.senderAddress, 'DoNotReply@intra.club');
-    assert.deepEqual(message.replyTo, [{ address: 'bot@intra.club' }]);
+    assert.equal(message.senderAddress, 'bot@intra.club');
+    assert.deepEqual(message.replyTo, [{ address: 'bot@intra.club', displayName: 'Intra Club Bot' }]);
     assert.deepEqual(message.recipients.to, [{ address: 'otp@example.test' }]);
     assert.match(message.content.plainText, /111111/);
     const count = messages.length;

@@ -10,8 +10,8 @@ const client = new EmailClient(
 export async function sendOtpEmail(address: string): Promise<void> {
     const abortSignal = AbortSignal.timeout(25_000);
     const poller = await client.beginSend({
-        senderAddress: "DoNotReply@intra.club",
-        replyTo: [{ address: "bot@intra.club" }],
+        senderAddress: "bot@intra.club",
+        replyTo: [{ address: "bot@intra.club", displayName: "Intra Club Bot" }],
         recipients: { to: [{ address }] },
         content: {
             subject: "Your Intra Club verification code",
