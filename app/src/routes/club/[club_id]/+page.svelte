@@ -23,8 +23,7 @@
 	let showHelp = $state(false);
 	const showDirectory = $derived(isLoggedIn && $guids.loaded);
 	const strings = $derived($helpStrings.status === 'ready' ? $helpStrings.strings : {});
-	const intro = $derived(strings['feature.club'] ??
-		'Intra Club helps you participate in ladders, competitions, teams and groups. Browse below to find your and join club activities.');
+	const intro = $derived(strings['feature.club']);
 	onMount(() => { void loadHelpStrings(); });
 
 	let filter = $state('');
@@ -74,12 +73,14 @@
 	{#if club}
 		<EntityHeader title={club.name} subtitle="club" image={club.icon} />
 		<SummaryHelp>
-			<p class="info center">
-				<strong>{club.name}</strong>
-				{#if details?.description}<br />{details.description}{/if}
-				{#if address}<br />{address}{/if}
-				<br /><HelpInlineText text={typeof intro === 'string' ? intro : ''} />
-			</p>
+			<p class="info center"><strong>{club.name}</strong></p>
+			{#if details?.description || address || (typeof intro === 'string' && intro.trim())}
+				<p class="info center summary-copy">
+					{#if details?.description}{details.description}<br />{/if}
+					{#if address}{address}<br />{/if}
+					{#if typeof intro === 'string'}<HelpInlineText text={intro} />{/if}
+				</p>
+			{/if}
 		</SummaryHelp>
 		<PageActions open={showHelp} onclick={() => {
 			showHelp = !showHelp;
@@ -153,6 +154,7 @@
 </div>
 
 <style>
+	.summary-copy { padding-top: 0; }
 	.section-help { padding: 0.5em 2em; }
 
 	.page {

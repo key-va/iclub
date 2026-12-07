@@ -80,7 +80,7 @@ test('blob help retries, shares one request, and renders feature and option para
     const club = render(Club, {
         context: new Map([['__request__', { page: { params: { club_id: 'club_test' } } }]])
     }).body.replace(/<!--.*?-->/g, '');
-    assert.match(club, /Club introduction from strings[\s\S]*no actions[\s\S]*aria-expanded="true"/);
+    assert.match(club, /<strong>Test Club<\/strong><\/p>\s*<p class="info center summary-copy[^"]*">\s*Club introduction from strings[\s\S]*no actions[\s\S]*aria-expanded="true"/);
     assert.match(club, /<strong>Ladders<\/strong>[\s\S]*Ladder introduction/);
     assert.doesNotMatch(club, /<strong>(?:Matches|Rounds)<\/strong>|Match introduction|Round introduction/);
     for (const html of [ladder]) {

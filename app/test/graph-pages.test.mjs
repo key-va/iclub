@@ -400,7 +400,7 @@ test('Club details are public and the signed-in directory lists browsable entiti
         { pk: 'comp', rk: 'comp_finished', name: 'Finished draw', state: 'complete' }
     ];
     const html = await output('club', 'user_admin', undefined, rows);
-    assert.match(html, /Test Club[\s\S]*123 Test Street[\s\S]*Intra Club helps you participate/);
+    assert.match(html, /<strong>Test Club<\/strong><\/p>[\s\S]*<p class="info center summary-copy[^"]*">[\s\S]*123 Test Street/);
     assert.doesNotMatch(html, /club\.example|placeholder="filter"|Open ladder|aria-label="Users"|>Create Team/);
     const signedIn = await output('club', 'user_admin', undefined, rows, 'device_test');
     assert.match(signedIn, /placeholder="filter"[\s\S]*Open ladder[\s\S]*Open entries/);
