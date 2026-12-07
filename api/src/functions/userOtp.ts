@@ -1,8 +1,9 @@
-import { app, HttpRequest, HttpResponseInit } from "@azure/functions";
+import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
-import { issueOtp, verifyOtp } from "../services/otpChallenge";
+import { cancelOtp, issueOtp, verifyOtp } from "../services/otpChallenge";
 
+import { sendOtpEmail } from "../services/sendOtpEmail";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
 const storageAccount = resourceName(resourceSuffix.storageAccount);
@@ -13,7 +14,7 @@ const tableClient = new TableClient(
     new DefaultAzureCredential()
 );
 
-export async function userOtp(request: HttpRequest): Promise<HttpResponseInit> {
+export async function userOtp(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
 
     let body: { data?: { email?: string; phone?: string } };
 
@@ -43,11 +44,29 @@ export async function userOtp(request: HttpRequest): Promise<HttpResponseInit> {
         break;
     }
 
+    const address = typeof email === "string" && email.trim()
+        ? contact
+        : user?.email;
+    if (typeof address !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
+        return { status: 400, jsonBody: { success: false, message: "A valid email address is required" } };
+    }
+
     const challenge = await issueOtp(contact, String(user?.rowKey ?? ""));
+    if (!challenge) {
+        return { status: 429, headers: { "Retry-After": "30" },
+            jsonBody: { success: false, message: "Please wait 30 seconds before requesting another code" } };
+    }
+    try {
+        await sendOtpEmail(address);
+    } catch (error: any) {
+        context.error("OTP email failed", { code: error?.code, statusCode: error?.statusCode });
+        await cancelOtp(contact, challenge).catch(() => context.error("Could not cancel undelivered OTP challenge"));
+        return { status: 503, jsonBody: { success: false, message: "Could not send the verification email. Please retry." } };
+    }
     return {
         status: 200,
         headers: { "Cache-Control": "no-store" },
-        jsonBody: { success: true, message: "OTP requested", data: { exists: Boolean(user), challenge } }
+        jsonBody: { success: true, message: "Verification email sent", data: { exists: Boolean(user), challenge } }
     };
 }
 

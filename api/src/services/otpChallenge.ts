@@ -9,14 +9,9 @@ const partitionKey = "otp_challenge";
 const lifetimeMs = 5 * 60_000;
 const rowKeyFor = (contact: string) => createHash("sha256").update(contact).digest("hex");
 
-export async function issueOtp(contact: string, userId: string) {
-    const challenge = randomUUID();
-    await client.upsertEntity({
-        partitionKey, rowKey: rowKeyFor(contact), challenge, userId,
-        expires: Date.now() + lifetimeMs
-    }, "Replace");
-    return challenge;
-}
+// Fixed for testing until per-request codes are enabled.
+export const otpCode = "111111";
+const resendDelayMs = 30_000;
 
 interface Challenge {
     challenge: string;
@@ -25,18 +20,49 @@ interface Challenge {
     proof?: string;
 }
 
-async function readOtp(contact: string) {
+async function getOtp(contact: string) {
     try {
-        const row = await client.getEntity<Challenge>(partitionKey, rowKeyFor(contact));
-        return row.expires > Date.now() ? row : undefined;
+        return await client.getEntity<Challenge>(partitionKey, rowKeyFor(contact));
     } catch (error: any) {
         if (error?.statusCode !== 404) throw error;
     }
 }
 
+async function readOtp(contact: string) {
+    const row = await getOtp(contact);
+    return row && row.expires > Date.now() ? row : undefined;
+}
+
+export async function issueOtp(contact: string, userId: string): Promise<string | undefined> {
+    const previous = await getOtp(contact);
+    const now = Date.now();
+    if (previous && previous.expires - lifetimeMs + resendDelayMs > now) return;
+    const challenge = randomUUID();
+    const row = {
+        partitionKey, rowKey: rowKeyFor(contact), challenge, userId, expires: now + lifetimeMs
+    };
+    try {
+        if (previous) await client.updateEntity(row, "Replace", { etag: previous.etag });
+        else await client.createEntity(row);
+        return challenge;
+    } catch (error: any) {
+        if (![404, 409, 412].includes(error?.statusCode)) throw error;
+    }
+}
+
+export async function cancelOtp(contact: string, challenge: string): Promise<void> {
+    const row = await getOtp(contact);
+    if (row?.challenge !== challenge) return;
+    try {
+        await client.deleteEntity(partitionKey, row.rowKey, { etag: row.etag });
+    } catch (error: any) {
+        if (![404, 412].includes(error?.statusCode)) throw error;
+    }
+}
+
 export async function verifyOtp(contact: string, challenge: string, code: string) {
     const row = await readOtp(contact);
-    if (!row || row.challenge !== challenge || code !== "111111") return;
+    if (!row || row.challenge !== challenge || code !== otpCode) return;
     if (row.proof) return row.proof;
     const proof = randomUUID();
     try {
