@@ -8,9 +8,6 @@ before(async () => {
     server = await createServer({
         plugins: [{ name: 'expose-page-actions', enforce: 'pre', transform(source, id) {
             const path = id.replaceAll('\\', '/');
-            if (path.endsWith('/routes/club/[club_id]/+page.svelte')) {
-                return source.replace('let showHelp = $state(false);', 'let showHelp = $state(page.url?.searchParams.has("help") ?? false);');
-            }
             if (path.endsWith('/stores/blobAccess.ts')) return `
                     export const privateBlobUrl = url => url;
                     export const authorizeBlob = async url => url;
@@ -19,7 +16,7 @@ before(async () => {
                 <script>let { href, title, description, detail, children, colour, isWhite, currentSelection } = $props();</script>
                 <article data-colour={colour} data-white={isWhite}><a {href}>{title}</a><p>{description}</p>{@render detail?.()}{@render children?.()}{#if !children && currentSelection}<button disabled><p>{currentSelection}</p></button>{/if}</article>`;
             if (path.endsWith('/components/hiddenOptions.svelte')) return `
-                <script>let { title, children, badge } = $props();</script><section aria-label={title} data-count={badge}>{@render children?.()}</section>`;
+                <script>let { title, children, badge, inline } = $props();</script><section aria-label={title} data-count={badge} data-inline={inline === false ? "false" : undefined}>{@render children?.()}</section>`;
             if (path.endsWith('/components/apiService.svelte')) return `
                 <script>let { name, disabled = false, children } = $props();</script>
                 <button aria-label={name} {disabled}>{name}</button>{@render children?.()}`;
@@ -67,7 +64,7 @@ function fixture() {
     link('message_test', 'user_alice', { role: 'sender' });
     return items;
 }
-async function output(type, caller = 'user_admin', viewedId, items = fixture(), deviceId = null, url) {
+async function output(type, caller = 'user_admin', viewedId, items = fixture(), deviceId = null) {
     await loadGraph(guids, items);
     local.setLocalData({ caller_id: caller, device_id: deviceId, connect_key: deviceId ? 'key' : null });
     if (type === 'club') {
@@ -76,7 +73,7 @@ async function output(type, caller = 'user_admin', viewedId, items = fixture(), 
             entity: { pk: 'club', rk: 'club_test', url: 'club.example', street: '123 Test Street' } });
     }
     return render(pages[type], {
-        context: new Map([['__request__', { page: { url, params: { [`${type}_id`]: viewedId ?? (type === 'user' ? 'user_alice' : `${type}_test`) } } }]])
+        context: new Map([['__request__', { page: { params: { [`${type}_id`]: viewedId ?? (type === 'user' ? 'user_alice' : `${type}_test`) } } }]])
     }).body;
 }
 function hasAction(html, name) { return html.includes(`aria-label="${name}"`); }
@@ -412,14 +409,14 @@ test('Club details are public and the signed-in directory lists browsable entiti
     assert.doesNotMatch(signedIn, /aria-label="(?:Ladders|Comps|Groups|Teams)"/);
     assert.match(signedIn.replaceAll(/<!--.*?-->/g, ''), /<div class="group">\s*<article><a [^>]*>Open ladder[\s\S]*?Open entries<\/a><p>comp<\/p><\/article>\s*<\/div>\s*<section aria-label="Users"/);
     assert.match(signedIn, /aria-label="Users" data-count="2"[\s\S]*href="\/user\/user_alice">Alice[\s\S]*href="\/user\/user_bob">Bob/);
-    assert.doesNotMatch(signedIn, /More Options|href="\/(?:ladder|comp|group|team)\/create"/);
-    const helpUrl = new URL('https://club.example/club/club_test?help');
-    const expanded = await output('club', 'user_admin', undefined, rows, 'device_test', helpUrl);
+    const options = signedIn.match(/<section aria-label="More Options" data-inline="false">([\s\S]*?)<\/section>/);
+    assert.ok(options);
+    assert.ok(options.index > signedIn.indexOf('href="/user/user_bob"'));
     for (const type of ['ladder', 'comp', 'group', 'team']) {
-        assert.match(expanded, new RegExp(`Open entries[\\s\\S]*href="/${type}/create"[\\s\\S]*aria-label="Users"`));
+        assert.ok(options[1].includes(`href="/${type}/create"`));
+        assert.ok(!signedIn.slice(0, options.index).includes(`href="/${type}/create"`));
     }
-    const guestExpanded = await output('club', 'user_admin', undefined, rows, null, helpUrl);
-    assert.doesNotMatch(guestExpanded, /href="\/(?:ladder|comp|group|team)\/create"/);
+    assert.doesNotMatch(html, /More Options|href="\/(?:ladder|comp|group|team)\/create"/);
     const sparseProfile = await output('user', 'user_admin', 'user_admin', fixture());
     assert.match(sparseProfile, /aria-label="Ladders" data-count="1"/);
     assert.doesNotMatch(sparseProfile, /aria-label="(?:Pending Approval|Competitions|Groups)"/);

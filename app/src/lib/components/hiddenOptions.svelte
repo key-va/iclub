@@ -27,16 +27,16 @@
 		badge,
 		isWhite = false,
 		helpIcon = false,
-		inline = false,
+		inline,
 		timeout,
 		children,
 		belowRow
 	}: Props = $props();
 
 	const moreOptions = $derived(title === 'More Options' || title === 'More');
-	const replaceRow = $derived(inline || moreOptions);
+	const replaceRow = $derived(inline ?? moreOptions);
 	const revertAfter = $derived(
-		moreOptions ? 9000 : (timeout ?? (replaceRow ? 9000 : 0))
+		moreOptions && replaceRow ? 9000 : (timeout ?? (replaceRow ? 9000 : 0))
 	);
 	let toggleButton = $state<HTMLButtonElement>();
 	let contentNode = $state<HTMLDivElement>();
