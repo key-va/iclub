@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { loadClub } from '#lib/stores/club.ts';
+	import { loadAbout } from '#lib/stores/club.ts';
 	import { page } from '$app/state';
 	import { branding } from '#lib/stores/branding.ts';
 	import '#lib/style.css';
@@ -9,12 +9,13 @@
 	import { guids, nameOf, hrefOf, imageOf } from '#lib/stores/guids.ts';
 	import { local } from '#lib/stores/local.ts';
 	import { startPush } from '#lib/stores/push.ts';
-	import { getSystemAbout } from '#lib/stores/remote.ts';
+	import EntityHeader from '#lib/components/EntityHeader.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 
 	let version = $state<string | null>(null);
+	let aboutPending = $state(true);
 
 	const appOrigin = window.location.origin;
 	const manifestUrl = $derived(
@@ -22,7 +23,7 @@
 			? `${API_URL}/system/manifest?origin=${encodeURIComponent(appOrigin)}`
 			: '/manifest.webmanifest'
 	);
-	const themeReady = $derived($guids.loaded || $guids.error !== null || Boolean($branding.clubId));
+	const themeReady = $derived(!aboutPending && Boolean($branding.clubId));
 	const pageBackground = $derived(themeReady ? $branding.background : '#FFFFFF');
 	$effect(() => {
 		document.documentElement.style.setProperty('--page-background', pageBackground);
@@ -127,13 +128,14 @@
 	});
 
 	onMount(() => {
-		getSystemAbout()
+		loadAbout()
 			.then((result) => {
-				version = result.data?.version ?? null;
+				version = result.version ?? null;
 			})
 			.catch((error) =>
-				console.error('[about] could not load API version', error)
-			);
+				console.error('[about] could not load app configuration', error)
+			)
+			.finally(() => { aboutPending = false; });
 
 		const track = (e: PointerEvent) => {
 			originX = e.clientX;
@@ -141,7 +143,6 @@
 		};
 		addEventListener('pointerdown', track, true);
 
-		void loadClub().catch((error) => console.error('[club] lookup failed', error));
 		const stopSession = local.subscribe((identity) => {
 			guids.reset();
 			if (!identity.caller_id || !identity.device_id || !identity.connect_key) return;
@@ -211,7 +212,9 @@
 {/if}
 
 <div class="slot">
-	{#if isLoggedIn || page.url.pathname === '/login'}
+	{#if aboutPending}
+		<div role="status"><EntityHeader title="Loading" subtitle="please wait" /></div>
+	{:else if isLoggedIn || page.url.pathname === '/login'}
 		{@render children()}
 	{/if}
 </div>

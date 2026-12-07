@@ -12,24 +12,36 @@ interface Club {
 	appleIcon: string;
 }
 
-export const publicClub = writable<Club | null>(null);
-let lookup: Promise<Club> | undefined;
+interface About {
+	version: string;
+	WEB_PUSH_PUBLIC_KEY: string | null;
+	club: (Omit<Club, 'appleIcon'> & { icon180: string }) | null;
+}
 
-export function loadClub(): Promise<Club> {
+export const publicClub = writable<Club | null>(null);
+let lookup: Promise<About> | undefined;
+
+export function loadAbout(): Promise<About> {
 	lookup ??= (async () => {
-		const origin = encodeURIComponent(window.location.origin);
-		const response = await fetch(`${API_URL}/system/club?origin=${origin}`);
-		if (!response.ok) throw new Error(`Could not resolve club (${response.status})`);
-		const { data } = await response.json();
-		const id = data?.club_id;
-		if (typeof id !== 'string' || !/^club_[a-z0-9_-]+$/i.test(id))
-			throw new Error('Club lookup returned an invalid ID');
-		const club: Club = { ...data, clubId: id, appleIcon: data.icon180 };
-		publicClub.set(club);
-		return club;
+		const response = await fetch(`${API_URL}/system/about`, { cache: 'no-store' });
+		if (!response.ok) throw new Error(`Could not load app configuration (${response.status})`);
+		const { data } = await response.json() as { data: About };
+		if (!data || !('club' in data))
+			throw new Error('App configuration did not include club information');
+		const club = data.club;
+		if (club && /^club_[a-z0-9_-]+$/i.test(club.clubId))
+			publicClub.set({ ...club, appleIcon: club.icon180 });
+		return data;
 	})().catch((error) => {
 		lookup = undefined;
 		throw error;
 	});
 	return lookup;
+}
+
+export async function loadClub(): Promise<Club> {
+	const { club } = await loadAbout();
+	if (!club || !/^club_[a-z0-9_-]+$/i.test(club.clubId))
+		throw new Error('No club configured for this site');
+	return { ...club, appleIcon: club.icon180 };
 }

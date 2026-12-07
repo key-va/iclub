@@ -1,7 +1,8 @@
 import { get } from 'svelte/store';
 import { installed } from '#lib/stores/installed.ts';
 import { local } from '#lib/stores/local.ts';
-import { updatePushSubscription, getSystemAbout } from '#lib/stores/remote.ts';
+import { updatePushSubscription } from '#lib/stores/remote.ts';
+import { loadAbout } from '#lib/stores/club.ts';
 import { guids } from '#lib/stores/guids.ts';
 
 let pendingSave: Promise<unknown> = Promise.resolve();
@@ -107,11 +108,11 @@ function startInstalledPush(): () => void {
 	};
 	navigator.serviceWorker.addEventListener('message', received);
 	(async () => {
-		const result = await getSystemAbout();
+		const result = await loadAbout();
 		if (disposed) return;
-		if (!result.data?.WEB_PUSH_PUBLIC_KEY)
+		if (!result.WEB_PUSH_PUBLIC_KEY)
 			throw new Error('Web Push is not configured on the API');
-		publicKey = result.data.WEB_PUSH_PUBLIC_KEY;
+		publicKey = result.WEB_PUSH_PUBLIC_KEY;
 		await navigator.serviceWorker.register('/service.js', { scope: '/' });
 		registration = await navigator.serviceWorker.ready;
 		sync();

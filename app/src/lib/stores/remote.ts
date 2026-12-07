@@ -217,12 +217,6 @@ export const getTeamOptions = (data: Record<string, unknown>) =>
 		data,
 		false
 	);
-export const getSystemAbout = () =>
-	callApi<{ version: string; WEB_PUSH_PUBLIC_KEY: string | null }>(
-		'system/about',
-		{},
-		false
-	);
 export const updatePushSubscription = (
 	subscription: PushSubscriptionJSON | null
 ) => callApi('user/push', { subscription });

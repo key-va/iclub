@@ -93,12 +93,13 @@ jobs:
           RESOURCE_GROUP_PREFIX: ${{ github.ref_name == 'next' && 'next' || vars.AZURE_RESOURCE_GROUP }}
         run: |
           api_url="https://${RESOURCE_GROUP_PREFIX}xfa.azurewebsites.net/api"
+          app_origin="${{ github.ref_name == 'next' && 'https://next.intra.club' || 'https://app.intra.club' }}"
           about_response=$(mktemp)
           otp_response=$(mktemp)
           sas_response=$(mktemp)
           trap 'rm -f -- "$about_response" "$otp_response" "$sas_response"' EXIT
           for attempt in {1..18}; do
-            about_status=$(curl -sS --max-time 10 -o "$about_response" -w '%{http_code}' "$api_url/system/about?check=$(date +%s%3N)") || about_status=unreachable
+            about_status=$(curl -sS --max-time 10 -o "$about_response" -w '%{http_code}' -H "Origin: $app_origin" "$api_url/system/about?check=$(date +%s%3N)") || about_status=unreachable
             # An empty body exercises route dispatch without requesting an OTP.
             otp_status=$(curl -sS --max-time 10 -o "$otp_response" -w '%{http_code}' \
               -H 'Content-Type: application/json' --data '{}' "$api_url/user/otp") || otp_status=unreachable
@@ -106,7 +107,7 @@ jobs:
             sas_status=$(curl -sS --max-time 10 -o "$sas_response" -w '%{http_code}' \
               -H 'Content-Type: application/json' --data "{\"timestamp\":$timestamp}" "$api_url/system/blob-access") || sas_status=unreachable
             if [[ "$about_status" == 200 && "$otp_status" == 400 && "$sas_status" == 401 ]] &&
-              jq -e '.success == true and (.data | has("version") and has("WEB_PUSH_PUBLIC_KEY") and (has("counts") | not))' "$about_response" >/dev/null &&
+              jq -e '.success == true and (.data | has("version") and has("WEB_PUSH_PUBLIC_KEY") and has("club") and (has("counts") | not))' "$about_response" >/dev/null &&
               jq -e '.success == false and .message == "A valid device signature is required"'  "$sas_response" >/dev/null &&
               jq -e '.success == false and .message == "email or phone is required"' "$otp_response" >/dev/null; then
               echo "Live system/about, user/otp and system/blob-access routes verified"
