@@ -27,8 +27,8 @@ before(async () => {
     render = (await server.ssrLoadModule('svelte/server')).render;
     guids = (await server.ssrLoadModule('/src/lib/stores/guids.ts')).guids;
     local = await server.ssrLoadModule('/src/lib/stores/local.ts');
-    pages = Object.fromEntries(await Promise.all(['group', 'team', 'ladder', 'round', 'match', 'user', 'comp', 'pair', 'browse'].map(async type =>
-        [type, (await server.ssrLoadModule(type === 'browse' ? `/src/routes/${type}/+page.svelte` : `/src/routes/${type}/[${type}_id]/+page.svelte`)).default])));
+    pages = Object.fromEntries(await Promise.all(['group', 'team', 'ladder', 'round', 'match', 'user', 'comp', 'pair', 'club'].map(async type =>
+        [type, (await server.ssrLoadModule(`/src/routes/${type}/[${type}_id]/+page.svelte`)).default])));
 });
 after(async () => { await server?.close(); });
 function fixture() {
@@ -66,7 +66,12 @@ function fixture() {
 }
 async function output(type, caller = 'user_admin', viewedId, items = fixture(), deviceId = null) {
     await loadGraph(guids, items);
-    local.setLocalData({ caller_id: caller, device_id: deviceId, connect_key: null });
+    local.setLocalData({ caller_id: caller, device_id: deviceId, connect_key: deviceId ? 'key' : null });
+    if (type === 'club') {
+        const { publicClub } = await server.ssrLoadModule('/src/lib/stores/club.ts');
+        publicClub.set({ clubId: 'club_test', name: 'Test Club',
+            entity: { pk: 'club', rk: 'club_test', url: 'club.example', street: '123 Test Street' } });
+    }
     return render(pages[type], {
         context: new Map([['__request__', { page: { params: { [`${type}_id`]: viewedId ?? (type === 'user' ? 'user_alice' : `${type}_test`) } } }]])
     }).body;
@@ -382,7 +387,7 @@ test('Competition page mirrors ladder controls and scopes requests and ranking b
     for (const label of ['Rank Alice', 'Unrank Alice'])
         assert.match(drawn, new RegExp(`aria-label="${label}"[^>]*disabled`));
 });
-test('Browse shows About and lists active entities and competitions accepting entries', async () => {
+test('Club details are public and the signed-in directory lists browsable entities', async () => {
     const rows = [
         { pk: 'user', rk: 'user_bob', name: 'Bob' },
         { pk: 'user', rk: 'user_alice', name: 'Alice' },
@@ -394,21 +399,18 @@ test('Browse shows About and lists active entities and competitions accepting en
         { pk: 'comp', rk: 'comp_active', name: 'Active draw', state: 'active' },
         { pk: 'comp', rk: 'comp_finished', name: 'Finished draw', state: 'complete' }
     ];
-    const html = await output('browse', 'user_admin', undefined, rows);
-    assert.match(html, /data-white="true"><a href="\/about">About<\/a>[\s\S]*placeholder="filter"[\s\S]*Open ladder/);
-    assert.match(html, /Open ladder/);
-    assert.match(html, /Open entries<\/a><p>comp<\/p>/);
-    assert.match(html, /Active draw/);
-    assert.doesNotMatch(html, />Browse<|>Profile<|Pending team|Pending group|Pending comp|Finished draw/);
-    assert.match(html, /aria-label="Ladders" data-count="1"[\s\S]*Open ladder[\s\S]*aria-label="Competitions" data-count="2"[\s\S]*Open entries/);
-    assert.doesNotMatch(html, /aria-label="(?:Teams|Groups)"|>New (?:Ladder|Team|Group|Competition)</);
-    const signedIn = await output('browse', 'user_admin', undefined, rows, 'device_test');
+    const html = await output('club', 'user_admin', undefined, rows);
+    assert.match(html, /Test Club[\s\S]*123 Test Street[\s\S]*club.example/);
+    assert.doesNotMatch(html, /placeholder="filter"|Open ladder|aria-label="Users"|>New Team/);
+    const signedIn = await output('club', 'user_admin', undefined, rows, 'device_test');
+    assert.match(signedIn, /placeholder="filter"[\s\S]*Open ladder[\s\S]*Open entries/);
+    assert.match(signedIn, /Active draw/);
+    assert.doesNotMatch(signedIn, /Pending team|Pending group|Pending comp|Finished draw/);
     assert.match(signedIn, /aria-label="Competitions"[\s\S]*href="\/team\/create">New Team[\s\S]*href="\/group\/create">New Group/);
     assert.match(signedIn, /New Group[\s\S]*aria-label="Users" data-count="2"[\s\S]*href="\/user\/user_alice">Alice[\s\S]*href="\/user\/user_bob">Bob/);
-    assert.match(html, /aria-label="Users" data-count="2"/);
     assert.doesNotMatch(signedIn, /href="\/user\/create"/);
     assert.doesNotMatch(signedIn, /aria-label="(?:Teams|Groups)"|>New (?:Ladder|Competition)</);
-    const noLadders = await output('browse', 'user_admin', undefined, rows.filter(row => row.pk !== 'ladder'), 'device_test');
+    const noLadders = await output('club', 'user_admin', undefined, rows.filter(row => row.pk !== 'ladder'), 'device_test');
     assert.match(noLadders, /href="\/ladder\/create">New Ladder[\s\S]*aria-label="Competitions"/);
     assert.doesNotMatch(noLadders, /aria-label="Ladders"/);
     const sparseProfile = await output('user', 'user_admin', 'user_admin', fixture());

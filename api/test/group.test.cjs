@@ -950,7 +950,7 @@ test("group admins can reject only pending applicants and notify them once", asy
     assert.deepEqual(pushes.at(-1).userIds, [data.user_id]);
     assert.equal(pushes.at(-1).content,
         `Your pending request was rejected. Please review the ${get("group", "group_g").name} rules or reach out to your club admin.`);
-    assert.equal(pushes.at(-1).path, "about");
+    assert.equal(pushes.at(-1).path, undefined);
     const notified = pushes.length;
     assert.equal((await call("reject", "user_creator", data)).status, 409);
     assert.equal(pushes.length, notified);
@@ -978,7 +978,7 @@ test("a club admin can reject a pending comp creation and prevent later approval
     assert.equal(get(id, elimAdmin), undefined);
     assert.equal(get(elimAdmin, id), undefined);
     assert.equal(get("user_visitor", id), undefined);
-    assert.equal(pushes.at(-1).path, "about");
+    assert.equal(pushes.at(-1).path, undefined);
     assert.deepEqual(pushes.at(-1).userIds, [elimAdmin]);
     assert.equal((await elimCall(id, "activate", clubAdmin)).status, 404);
 });

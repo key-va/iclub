@@ -18,7 +18,7 @@ export interface PushMessage {
     exceptUserId?: string;
     heading: string;
     content: string;
-    path: string;
+    path?: string;
     collapseId?: string;
     // Use the entity behind a generic link, or the saved club after deletion.
     entityId?: string;
@@ -32,7 +32,7 @@ export async function doSendPush(message: PushMessage, context?: InvocationConte
         if (!vapidDetails) { context?.warn("WEB_PUSH_VAPID_KEYS is not configured; push not sent."); return false; }
         const recipients = new Set(message.userIds.filter(id => id !== message.exceptUserId));
         if (!recipients.size) return false;
-        const entityId = message.entityId ?? message.path.replace(/^\/+/, "").split(/[/?#]/)[1] ?? "";
+        const entityId = message.entityId ?? message.path?.replace(/^\/+/, "").split(/[/?#]/)[1] ?? "";
         const clubId = message.clubId ?? await findOwningClub(graph, entityId);
         if (!clubId) {
             context?.warn(`Web Push skipped: no unique owning club for ${entityId || message.path}.`);
@@ -49,7 +49,8 @@ export async function doSendPush(message: PushMessage, context?: InvocationConte
             context?.warn(`Web Push skipped: invalid club origin for ${clubId}.`);
             return false;
         }
-        const url = new URL(`/${message.path.replace(/^\/+/, "")}`, origin);
+        const path = message.path ?? `club/${clubId}`;
+        const url = new URL(`/${path.replace(/^\/+/, "")}`, origin);
         if (url.origin !== origin) return false;
 
         const seen = new Set<string>();

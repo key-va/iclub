@@ -3,6 +3,16 @@ import { API_URL } from '#lib/config.ts';
 
 interface Club {
 	clubId: string;
+	entity: {
+		pk: 'club';
+		rk: string;
+		url?: string;
+		description?: string;
+		street?: string;
+		suburb?: string;
+		postcode?: string | number;
+		[key: string]: unknown;
+	};
 	name: string;
 	foreground: string;
 	background: string;

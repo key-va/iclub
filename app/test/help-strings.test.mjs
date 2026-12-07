@@ -71,9 +71,9 @@ test('blob help retries, shares one request, and renders feature and option para
     const team = render(Team, { context }).body;
     assert.match(team, /aria-label="Association"[\s\S]*Bayside Region Tennis[\s\S]*Team introduction[\s\S]*Association help[\s\S]*BRTA help/);
     assert.match(team, /inputmode="numeric" placeholder="Minimum to field \(4\)" aria-label="Minimum to field"/);
-    const About = (await server.ssrLoadModule('/src/routes/about/+page.svelte')).default;
-    const about = render(About, { context }).body.replace(/<!--.*?-->/g, "");
-    assert.match(about, /Intra Club helps you manage and participate in ladders, competitions, teams and groups/);
+    const ClubHelp = (await server.ssrLoadModule('/src/lib/components/ClubHelp.svelte')).default;
+    const about = render(ClubHelp, { context }).body.replace(/<!--.*?-->/g, "");
+    assert.match(about, /About introduction/);
     assert.match(about, /<strong>Ladders<\/strong><\/p>[\s\S]*?aria-label="Ladders" aria-expanded="true"[\s\S]*?M18 6 6 18M6 6l12 12[\s\S]*?<\/button><\/div>\s*<p[^>]*>Ladder introduction<\/p>[\s\S]*?Ladder paragraph one[\s\S]*?Ladder paragraph two/);
     for (const html of [ladder, about]) {
         assert.match(html, /role="img" aria-label="Red" style="background: red;"><\/span>[\s\S]*?player is away/);
@@ -84,6 +84,5 @@ test('blob help retries, shares one request, and renders feature and option para
     }
     assert.equal((about.match(/Ladder introduction/g) ?? []).length, 1);
     assert.match(about, /<strong>Teams<\/strong><\/p>[\s\S]*?aria-label="Teams" aria-expanded="false"[\s\S]*?M9 9a3[\s\S]*?<\/button><\/div>\s*<p[^>]*>Team introduction<\/p>/);
-    assert.doesNotMatch(about, /aria-label="Groups"|More about teams|About introduction|A topic with only long help|Best of three help/);
-    assert.equal((about.match(/class="group"/g) ?? []).length, 2);
+    assert.doesNotMatch(about, /aria-label="Groups"|More about teams|A topic with only long help|Best of three help/);
 });

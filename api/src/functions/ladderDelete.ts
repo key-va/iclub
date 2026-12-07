@@ -72,6 +72,7 @@ export async function ladderDelete(request: HttpRequest, context: InvocationCont
         related.push(row.rowKey as string);
     }
 
+    const clubs = related.filter(id => id.startsWith("club_"));
     for (const other of related) {
         await guidsClient.deleteEntity(other, ladderId);
         await guidsClient.deleteEntity(ladderId, other);
@@ -91,7 +92,7 @@ export async function ladderDelete(request: HttpRequest, context: InvocationCont
         jsonBody: {
             success: true,
             message: "Okay, ladder deleted",
-            subject: "/browse"
+            subject: clubs.length === 1 ? `/club/${clubs[0]}` : "/"
         }
     };
 }

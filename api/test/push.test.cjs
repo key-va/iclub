@@ -131,12 +131,12 @@ test('generic destinations use the event owner even when its creation request wa
  await userPush(request(),context);
  seed('club','club_a',{url:'app.example'});
  seed('group_a','club_a',{});
- const message={userIds:['user_a'],heading:'Rejected',content:'Update',path:'about'};
+ const message={userIds:['user_a'],heading:'Rejected',content:'Update'};
  assert.equal(await doSendPush({...message,entityId:'group_a'},context),true);
  assert.equal(await doSendPush({...message,clubId:'club_a',entityId:'team_deleted'},context),true);
  assert.equal(await doSendPush({...message,entityId:'team_missing'},context),false);
  seed('team_ambiguous','club_a',{});
  seed('team_ambiguous','club_b',{});
  assert.equal(await doSendPush({...message,entityId:'team_ambiguous'},context),false);
- assert.deepEqual(sent.map(s=>s.payload.url),Array(2).fill('https://app.example/about'));
+ assert.deepEqual(sent.map(s=>s.payload.url),Array(2).fill('https://app.example/club/club_a'));
 });

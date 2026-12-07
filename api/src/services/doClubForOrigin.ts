@@ -12,9 +12,14 @@ export async function doClubForOrigin(origin: string) {
     if (url.protocol !== "https:" || url.port || url.username || url.password || url.origin !== origin) return null;
     for await (const row of client.listEntities({ queryOptions: { filter: odata`PartitionKey eq ${"club"} and url eq ${url.hostname}` } })) {
         if (row.url !== url.hostname) continue;
+        const {
+            partitionKey, rowKey, timestamp, etag, team_request_until, operation_guard,
+            ...attributes
+        } = row;
         const colour = (value: unknown, fallback: string) => typeof value === "string" && /^#[\da-f]{6}$/i.test(value) ? value : fallback;
         return {
             clubId: row.rowKey,
+            entity: { ...attributes, pk: "club", rk: row.rowKey },
             name: String(row.name || "Intra Club"),
             foreground: colour(row.foreground, "#FF1493"),
             background: colour(row.background, "#00BFFF"),

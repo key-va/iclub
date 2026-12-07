@@ -49,12 +49,14 @@
 
 	const callerId = $derived($local.caller_id);
 	const isLoggedIn = $derived(Boolean($local.caller_id && $local.device_id && $local.connect_key));
+	const clubHref = $derived($branding.clubId ? hrefOf($branding.clubId) : null);
+	const isClubPage = $derived(Boolean(clubHref && page.url.pathname === clubHref));
 	const homeHref = $derived(
 		isLoggedIn && callerId ? hrefOf(callerId) : '/login'
 	);
 
 	$effect(() => {
-		if (!isLoggedIn && page.url.pathname !== '/login')
+		if (!aboutPending && !isLoggedIn && !isClubPage && page.url.pathname !== '/login')
 			void goto('/login', { replaceState: true });
 	});
 
@@ -183,11 +185,11 @@
 	<div class="navigation-wipe-shape" bind:this={wipeShape}></div>
 </div>
 
-{#if isLoggedIn}
+{#if clubHref}
 <div class="fixed-top">
 	<div class="row right">
-		<a class="button" href="/browse" aria-label="Browse">
-			<button aria-label="Browse">
+		<a class="button" href={clubHref} aria-label="Club">
+			<button aria-label="Club">
 				<svg
 					viewBox="0 0 24 24"
 					width="1rem"
@@ -198,7 +200,7 @@
 					stroke-linecap="round"
 					stroke-linejoin="round"
 					role="img"
-					aria-label="Browse"
+					aria-label="Club"
 				>
 					<line x1="4" y1="5" x2="20" y2="5" />
 					<line x1="4" y1="12" x2="20" y2="12" />
@@ -214,7 +216,7 @@
 <div class="slot">
 	{#if aboutPending}
 		<div role="status"><EntityHeader title="Loading" subtitle="please wait" /></div>
-	{:else if isLoggedIn || page.url.pathname === '/login'}
+	{:else if isLoggedIn || isClubPage || page.url.pathname === '/login'}
 		{@render children()}
 	{/if}
 </div>

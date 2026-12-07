@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { branding } from '#lib/stores/branding.ts';
 	import NotFound from '#lib/components/NotFound.svelte';
 	import HelpText from '#lib/components/HelpText.svelte';
 	import MatchRecord from '#lib/components/matches/MatchRecord.svelte';
@@ -117,11 +118,11 @@
 			{/each}
 		{/each}
 
-		{#if viewingOwnPage && !pendingCreations.length && sections.every((section) => !section.memberships.length)}
+		{#if viewingOwnPage && $branding.clubId && !pendingCreations.length && sections.every((section) => !section.memberships.length)}
 			<div class="group">
 				<RouteLink
-					href="/browse"
-					title="Browse"
+					href={hrefOf($branding.clubId)}
+					title="Club"
 					description="ladders, teams, groups and competitions"
 				/>
 			</div>

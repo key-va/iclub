@@ -6,7 +6,10 @@ const writes = [];
 class TableClient {
     constructor(_endpoint, table) { this.table = table; }
     async getEntity(pk, rk) { return { partitionKey: pk, rowKey: rk, name: 'Original', is_admin: rk === 'user_admin' }; }
-    async *listEntities() { }
+    async *listEntities({ queryOptions } = {}) {
+        if (this.table === 'guids' && queryOptions?.filter?.endsWith('ladder_test'))
+            yield { partitionKey: 'ladder_test', rowKey: 'club_test' };
+    }
     async deleteEntity(pk, rk) { writes.push([this.table, pk, rk]); }
 }
 Module._load = function(id, parent, main) {
@@ -35,7 +38,7 @@ test('successful deletion returns a real local destination while retaining clean
     assert.equal(writes.find(row => row[0] === 'doUpsertEntity')[3].name, 'User Removed');
     const ladder = await ladderDelete(request('user_admin', { ladder_id: 'ladder_test' }), context);
     assert.equal(ladder.status, 200);
-    assert.equal(ladder.jsonBody.subject, '/browse');
+    assert.equal(ladder.jsonBody.subject, '/club/club_test');
     assert.ok(writes.some(row => row[0] === 'guids' && row[1] === 'ladder' && row[2] === 'ladder_test'));
 });
 

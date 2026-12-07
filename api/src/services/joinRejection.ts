@@ -97,7 +97,7 @@ export async function sendRejection(
     try {
         await doSendPush({
             userIds, exceptUserId: caller, heading: name, content,
-            path: "about", collapseId: id, entityId: id, clubId,
+            collapseId: id, entityId: id, clubId,
         }, context);
     } catch (error) {
         context.warn("Rejection push delivery failed", error);
