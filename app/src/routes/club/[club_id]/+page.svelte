@@ -39,8 +39,7 @@
 		{ type: 'ladder', title: 'Ladders', create: 'Create Ladder' },
 		{ type: 'comp', title: 'Comps', create: 'Create Competition' },
 		{ type: 'group', title: 'Groups', create: 'Create Group' },
-		{ type: 'team', title: 'Teams', create: 'Create Team' },
-		{ type: 'user', title: 'Users' }
+		{ type: 'team', title: 'Teams', create: 'Create Team' }
 	];
 	const search = $derived(filter.trim());
 	const nameQuery = $derived(search ? `?name=${encodeURIComponent(search)}` : '');
@@ -52,33 +51,23 @@
 			`${e.name ?? ''} ${e.pk}`.toLowerCase().includes(q)
 		);
 	});
+	const users = $derived(filtered.filter((entity) => entity.pk === 'user'));
 </script>
 
-{#snippet shortHelp(type: string)}
+{#snippet shortHelp(type: string, title: string)}
 	{@const text = strings[`feature.${type}`]}
 	{#if typeof text === 'string' && text.trim()}
-		<div class="group">
-			<p class="info section-help"><HelpInlineText {text} /></p>
-		</div>
+		<p class="info section-help"><strong>{title}</strong><br /><HelpInlineText {text} /></p>
 	{/if}
 {/snippet}
 
-{#snippet directoryRows(section: (typeof sections)[number], items: typeof filtered)}
-	{#each items as entity (entity.rk)}
-		<RouteLink
-			href={hrefOf(entity.rk)}
-			title={entity.name ?? 'no name'}
-			description={entity.pk}
-			image={imageOf(entity.rk)}
-		/>
-	{:else}
-		{#if section.create}
-			<RouteLink
-				href={`/${section.type}/create${section.type === 'team' ? '' : nameQuery}`}
-				title={section.create}
-			/>
-		{/if}
-	{/each}
+{#snippet entityRow(entity: (typeof filtered)[number])}
+	<RouteLink
+		href={hrefOf(entity.rk)}
+		title={entity.name ?? 'no name'}
+		description={entity.pk}
+		image={imageOf(entity.rk)}
+	/>
 {/snippet}
 
 <div class="page">
@@ -98,10 +87,14 @@
 		}} />
 
 		{#if showHelp}
-			<HiddenOptions title="Matches" />
-			{@render shortHelp('match')}
-			<HiddenOptions title="Rounds" />
-			{@render shortHelp('round')}
+			<div class="group">
+				{@render shortHelp('match', 'Matches')}
+				{@render shortHelp('round', 'Rounds')}
+				{#each sections as section (section.type)}
+					{@render shortHelp(section.type, section.title)}
+				{/each}
+				{@render shortHelp('user', 'Users')}
+			</div>
 		{/if}
 
 		{#if showDirectory}
@@ -132,22 +125,22 @@
 				</div>
 			</div>
 
-		{/if}
-
-		{#if showDirectory || showHelp}
-			{#each sections as section (section.type)}
-				{@const items = showDirectory ? filtered.filter((entity) => entity.pk === section.type) : []}
-				<HiddenOptions title={section.title} badge={showDirectory ? items.length : undefined} />
-				{#if showHelp}{@render shortHelp(section.type)}{/if}
-				{#if showDirectory}
-					{#if section.type === 'user'}
-						{@render directoryRows(section, items)}
+			<div class="group">
+				{#each sections as section (section.type)}
+					{#each filtered.filter((entity) => entity.pk === section.type) as entity (entity.rk)}
+						{@render entityRow(entity)}
 					{:else}
-						<div class="group">
-							{@render directoryRows(section, items)}
-						</div>
-					{/if}
-				{/if}
+						<RouteLink
+							href={`/${section.type}/create${section.type === 'team' ? '' : nameQuery}`}
+							title={section.create}
+						/>
+					{/each}
+				{/each}
+			</div>
+
+			<HiddenOptions title="Users" badge={users.length} />
+			{#each users as user (user.rk)}
+				{@render entityRow(user)}
 			{/each}
 		{/if}
 	{:else}
