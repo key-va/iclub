@@ -50,10 +50,11 @@ export function clubSnapshots(rows: GraphRow[]): Map<string, GraphRow[]> {
         }
     }
 
+    const sharedBots = [...entities.values()].filter(row => row.pk === "bot").map(row => row.rk);
     const snapshots = new Map<string, GraphRow[]>();
     for (const club of entities.values()) {
         if (club.pk !== "club") continue;
-        const included = new Set([club.rk]);
+        const included = new Set([club.rk, ...sharedBots]);
         for (const id of included) {
             const type = entities.get(id)!.pk;
             for (const link of links.get(id) ?? []) {
@@ -67,7 +68,7 @@ export function clubSnapshots(rows: GraphRow[]): Map<string, GraphRow[]> {
             }
         }
 
-        // Profiles are leaves in discovery. Include only relations between
+        // Profiles and shared bots are leaves in discovery. Include only relations between
         // entities that independently belong in this snapshot.
         const snapshot = [];
         for (const id of included) {

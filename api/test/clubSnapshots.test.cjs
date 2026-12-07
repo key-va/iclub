@@ -36,7 +36,7 @@ const add = (...ids) => rows.push(...ids.map(id => ({ pk: id.split('_')[0], rk: 
 const link = (a, b, attrs = {}) => rows.push({ pk: a, rk: b, ...attrs }, { pk: b, rk: a, ...attrs });
 
 test('each club exports its own graph and includes shared players without traversing their other activity', async () => {
-    add('club_a', 'club_b', 'club_empty', 'ladder_a', 'ladder_b', 'team_a', 'comp_a', 'group_a',
+    add('bot_shared', 'club_a', 'club_b', 'club_empty', 'ladder_a', 'ladder_b', 'team_a', 'comp_a', 'group_a',
         'round_team', 'round_comp', 'match_a', 'match_b', 'match_comp', 'pair_a', 'message_a',
         'user_shared', 'user_partner', 'user_sender', 'user_b', 'user_member', 'group_unowned');
     for (const id of ['ladder_a', 'team_a', 'comp_a', 'group_a']) link('club_a', id);
@@ -54,6 +54,7 @@ test('each club exports its own graph and includes shared players without traver
     link('group_a', 'message_a');
     for (const id of ['match_a', 'round_team', 'message_a', 'pair_a']) link('club_a', id);
     link('message_a', 'user_sender');
+    link('message_a', 'bot_shared', { role: 'sender' });
     link('ladder_b', 'match_b');
     link('match_b', 'user_shared');
     link('match_b', 'user_b');
@@ -65,16 +66,18 @@ test('each club exports its own graph and includes shared players without traver
     const a = uploads.get('club_a.json');
     const b = uploads.get('club_b.json');
     const empty = uploads.get('club_empty.json');
-    assert.deepEqual(empty, [{ pk: 'club', rk: 'club_empty' }]);
+    assert.deepEqual(empty, [{ pk: 'club', rk: 'club_empty' }, { pk: 'bot', rk: 'bot_shared' }]);
+    assert.ok(a.some(row => row.pk === 'bot_shared' && row.rk === 'message_a'));
+    assert.ok(!b.some(row => row.rk === 'message_a'));
     const ids = snapshot => snapshot.filter(({ pk }) => !pk.includes('_')).map(({ rk }) => rk).sort();
-    assert.deepEqual(ids(a), ['club_a', 'comp_a', 'group_a', 'ladder_a', 'match_a', 'match_comp',
+    assert.deepEqual(ids(a), ['bot_shared', 'club_a', 'comp_a', 'group_a', 'ladder_a', 'match_a', 'match_comp',
         'message_a', 'pair_a', 'round_comp', 'round_team', 'team_a', 'user_member', 'user_partner',
         'user_sender', 'user_shared']);
     for (const id of ['match_a', 'round_team', 'message_a', 'pair_a']) {
         assert.ok(a.some(row => row.pk === 'club_a' && row.rk === id));
         assert.ok(a.some(row => row.pk === id && row.rk === 'club_a'));
     }
-    assert.deepEqual(ids(b), ['club_b', 'ladder_b', 'match_b', 'user_b', 'user_shared']);
+    assert.deepEqual(ids(b), ['bot_shared', 'club_b', 'ladder_b', 'match_b', 'user_b', 'user_shared']);
     assert.ok(a.some(row => row.pk === 'pair_a' && row.rk === 'match_a' && row.role === 'challenger'));
     assert.ok(a.some(row => row.pk === 'match_a' && row.rk === 'pair_a' && row.role === 'challenger'));
     assert.equal(exported, a.length + b.length + empty.length);
