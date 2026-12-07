@@ -400,19 +400,18 @@ test('Club details are public and the signed-in directory lists browsable entiti
         { pk: 'comp', rk: 'comp_finished', name: 'Finished draw', state: 'complete' }
     ];
     const html = await output('club', 'user_admin', undefined, rows);
-    assert.match(html, /Test Club[\s\S]*123 Test Street[\s\S]*club.example/);
-    assert.doesNotMatch(html, /placeholder="filter"|Open ladder|aria-label="Users"|>New Team/);
+    assert.match(html, /Test Club[\s\S]*123 Test Street[\s\S]*Intra Club helps you participate/);
+    assert.doesNotMatch(html, /club\.example|placeholder="filter"|Open ladder|aria-label="Users"|>Create Team/);
     const signedIn = await output('club', 'user_admin', undefined, rows, 'device_test');
     assert.match(signedIn, /placeholder="filter"[\s\S]*Open ladder[\s\S]*Open entries/);
     assert.match(signedIn, /Active draw/);
     assert.doesNotMatch(signedIn, /Pending team|Pending group|Pending comp|Finished draw/);
-    assert.match(signedIn, /aria-label="Competitions"[\s\S]*href="\/team\/create">New Team[\s\S]*href="\/group\/create">New Group/);
-    assert.match(signedIn, /New Group[\s\S]*aria-label="Users" data-count="2"[\s\S]*href="\/user\/user_alice">Alice[\s\S]*href="\/user\/user_bob">Bob/);
+    assert.match(signedIn, /aria-label="Comps"[\s\S]*aria-label="Groups" data-count="0"[\s\S]*href="\/group\/create">Create Group[\s\S]*aria-label="Teams" data-count="0"[\s\S]*href="\/team\/create">Create Team/);
+    assert.match(signedIn, /Create Team[\s\S]*aria-label="Users" data-count="2"[\s\S]*href="\/user\/user_alice">Alice[\s\S]*href="\/user\/user_bob">Bob/);
     assert.doesNotMatch(signedIn, /href="\/user\/create"/);
-    assert.doesNotMatch(signedIn, /aria-label="(?:Teams|Groups)"|>New (?:Ladder|Competition)</);
+    assert.doesNotMatch(signedIn, />Create (?:Ladder|Competition)</);
     const noLadders = await output('club', 'user_admin', undefined, rows.filter(row => row.pk !== 'ladder'), 'device_test');
-    assert.match(noLadders, /href="\/ladder\/create">New Ladder[\s\S]*aria-label="Competitions"/);
-    assert.doesNotMatch(noLadders, /aria-label="Ladders"/);
+    assert.match(noLadders, /aria-label="Ladders" data-count="0"[\s\S]*href="\/ladder\/create">Create Ladder[\s\S]*aria-label="Comps"/);
     const sparseProfile = await output('user', 'user_admin', 'user_admin', fixture());
     assert.match(sparseProfile, /aria-label="Ladders" data-count="1"/);
     assert.doesNotMatch(sparseProfile, /aria-label="(?:Pending Approval|Competitions|Groups)"/);

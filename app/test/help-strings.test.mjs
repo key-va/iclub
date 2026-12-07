@@ -19,7 +19,8 @@ test('blob help retries, shares one request, and renders feature and option para
                             "let associations = $state<Option[]>([{ id: 'brta', name: 'Bayside Region Tennis' }]);");
                 }
                 if (id.endsWith('/routes/ladder/create/+page.svelte') ||
-                    id.endsWith('/components/CompetitionCreate.svelte')) {
+                    id.endsWith('/components/CompetitionCreate.svelte') ||
+                    id.endsWith('/routes/club/[club_id]/+page.svelte')) {
                     return source.replace('let showHelp = $state(false);', 'let showHelp = $state(true);');
                 }
             }
@@ -32,7 +33,9 @@ test('blob help retries, shares one request, and renders feature and option para
 
     const catalog = {
         'feature.ladder': 'Ladder introduction',
-        'feature.about': 'About introduction',
+        'feature.club': 'Club introduction from strings',
+        'feature.match': 'Match introduction',
+        'feature.round': 'Round introduction',
         'feature.future.long': ['A topic with only long help'],
         'feature.ladder.long': ['Ladder paragraph one', 'Ladder paragraph two', 'Red: player is away', 'Green: player can play', 'A green dot means active', "Use 'out' or 'available' when you can't play."],
         'feature.comp': 'Competition introduction',
@@ -71,18 +74,20 @@ test('blob help retries, shares one request, and renders feature and option para
     const team = render(Team, { context }).body;
     assert.match(team, /aria-label="Association"[\s\S]*Bayside Region Tennis[\s\S]*Team introduction[\s\S]*Association help[\s\S]*BRTA help/);
     assert.match(team, /inputmode="numeric" placeholder="Minimum to field \(4\)" aria-label="Minimum to field"/);
-    const ClubHelp = (await server.ssrLoadModule('/src/lib/components/ClubHelp.svelte')).default;
-    const about = render(ClubHelp, { context }).body.replace(/<!--.*?-->/g, "");
-    assert.match(about, /About introduction/);
-    assert.match(about, /<strong>Ladders<\/strong><\/p>[\s\S]*?aria-label="Ladders" aria-expanded="true"[\s\S]*?M18 6 6 18M6 6l12 12[\s\S]*?<\/button><\/div>\s*<p[^>]*>Ladder introduction<\/p>[\s\S]*?Ladder paragraph one[\s\S]*?Ladder paragraph two/);
-    for (const html of [ladder, about]) {
+    const Club = (await server.ssrLoadModule('/src/routes/club/[club_id]/+page.svelte')).default;
+    const { publicClub } = await server.ssrLoadModule('/src/lib/stores/club.ts');
+    publicClub.set({ clubId: 'club_test', name: 'Test Club', entity: { pk: 'club', rk: 'club_test' } });
+    const club = render(Club, {
+        context: new Map([['__request__', { page: { params: { club_id: 'club_test' } } }]])
+    }).body.replace(/<!--.*?-->/g, '');
+    assert.match(club, /Club introduction from strings[\s\S]*no actions[\s\S]*aria-expanded="true"/);
+    assert.match(club, /<strong>Matches<\/strong>[\s\S]*Match introduction[\s\S]*<strong>Rounds<\/strong>[\s\S]*Round introduction[\s\S]*<strong>Ladders<\/strong>[\s\S]*Ladder introduction/);
+    for (const html of [ladder]) {
         assert.match(html, /role="img" aria-label="Red" style="background: red;"><\/span>[\s\S]*?player is away/);
         assert.match(html, /player is away\s*<br\/>\s*<span[^>]*aria-label="Green"[^>]*><\/span>player can play\s*<\/p>/);
         assert.doesNotMatch(html, /Red: player is away|Green: player can play/);
         assert.match(html, /A green dot means active/);
         assert.match(html, /Use <strong>out<\/strong> or <strong>available<\/strong> when you can't play\./);
     }
-    assert.equal((about.match(/Ladder introduction/g) ?? []).length, 1);
-    assert.match(about, /<strong>Teams<\/strong><\/p>[\s\S]*?aria-label="Teams" aria-expanded="false"[\s\S]*?M9 9a3[\s\S]*?<\/button><\/div>\s*<p[^>]*>Team introduction<\/p>/);
-    assert.doesNotMatch(about, /aria-label="Groups"|More about teams|A topic with only long help|Best of three help/);
+    assert.doesNotMatch(club, /Ladder paragraph one|More about teams|A topic with only long help|Best of three help/);
 });
