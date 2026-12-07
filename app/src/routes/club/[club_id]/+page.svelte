@@ -57,8 +57,28 @@
 {#snippet shortHelp(type: string)}
 	{@const text = strings[`feature.${type}`]}
 	{#if typeof text === 'string' && text.trim()}
-		<p class="info section-help"><HelpInlineText {text} /></p>
+		<div class="group">
+			<p class="info section-help"><HelpInlineText {text} /></p>
+		</div>
 	{/if}
+{/snippet}
+
+{#snippet directoryRows(section: (typeof sections)[number], items: typeof filtered)}
+	{#each items as entity (entity.rk)}
+		<RouteLink
+			href={hrefOf(entity.rk)}
+			title={entity.name ?? 'no name'}
+			description={entity.pk}
+			image={imageOf(entity.rk)}
+		/>
+	{:else}
+		{#if section.create}
+			<RouteLink
+				href={`/${section.type}/create${section.type === 'team' ? '' : nameQuery}`}
+				title={section.create}
+			/>
+		{/if}
+	{/each}
 {/snippet}
 
 <div class="page">
@@ -120,21 +140,13 @@
 				<HiddenOptions title={section.title} badge={showDirectory ? items.length : undefined} />
 				{#if showHelp}{@render shortHelp(section.type)}{/if}
 				{#if showDirectory}
-					{#each items as entity (entity.rk)}
-						<RouteLink
-							href={hrefOf(entity.rk)}
-							title={entity.name ?? 'no name'}
-							description={entity.pk}
-							image={imageOf(entity.rk)}
-						/>
+					{#if section.type === 'user'}
+						{@render directoryRows(section, items)}
 					{:else}
-						{#if section.create}
-							<RouteLink
-								href={`/${section.type}/create${section.type === 'team' ? '' : nameQuery}`}
-								title={section.create}
-							/>
-						{/if}
-					{/each}
+						<div class="group">
+							{@render directoryRows(section, items)}
+						</div>
+					{/if}
 				{/if}
 			{/each}
 		{/if}
