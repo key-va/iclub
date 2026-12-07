@@ -81,7 +81,8 @@ test('blob help retries, shares one request, and renders feature and option para
         context: new Map([['__request__', { page: { params: { club_id: 'club_test' } } }]])
     }).body.replace(/<!--.*?-->/g, '');
     assert.match(club, /Club introduction from strings[\s\S]*no actions[\s\S]*aria-expanded="true"/);
-    assert.match(club, /<strong>Matches<\/strong>[\s\S]*Match introduction[\s\S]*<strong>Rounds<\/strong>[\s\S]*Round introduction[\s\S]*<strong>Ladders<\/strong>[\s\S]*Ladder introduction/);
+    assert.match(club, /<strong>Ladders<\/strong>[\s\S]*Ladder introduction/);
+    assert.doesNotMatch(club, /<strong>(?:Matches|Rounds)<\/strong>|Match introduction|Round introduction/);
     for (const html of [ladder]) {
         assert.match(html, /role="img" aria-label="Red" style="background: red;"><\/span>[\s\S]*?player is away/);
         assert.match(html, /player is away\s*<br\/>\s*<span[^>]*aria-label="Green"[^>]*><\/span>player can play\s*<\/p>/);

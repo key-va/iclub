@@ -407,12 +407,12 @@ test('Club details are public and the signed-in directory lists browsable entiti
     assert.match(signedIn, /Active draw/);
     assert.doesNotMatch(signedIn, /Pending team|Pending group|Pending comp|Finished draw/);
     assert.doesNotMatch(signedIn, /aria-label="(?:Ladders|Comps|Groups|Teams)"/);
-    assert.match(signedIn.replaceAll(/<!--.*?-->/g, ''), /<div class="group">\s*<article><a [^>]*>Open ladder[\s\S]*?href="\/group\/create">Create Group[\s\S]*?href="\/team\/create">Create Team<\/a><p><\/p><\/article>\s*<\/div>\s*<section aria-label="Users"/);
-    assert.match(signedIn, /Create Team[\s\S]*aria-label="Users" data-count="2"[\s\S]*href="\/user\/user_alice">Alice[\s\S]*href="\/user\/user_bob">Bob/);
+    assert.match(signedIn.replaceAll(/<!--.*?-->/g, ''), /<div class="group">\s*<article><a [^>]*>Open ladder[\s\S]*?Open entries<\/a><p>comp<\/p><\/article>\s*<\/div>\s*<section aria-label="Users"/);
+    assert.match(signedIn, /aria-label="Users" data-count="2"[\s\S]*href="\/user\/user_alice">Alice[\s\S]*href="\/user\/user_bob">Bob[\s\S]*aria-label="More Options"/);
+    for (const type of ['ladder', 'comp', 'group', 'team']) {
+        assert.ok(signedIn.indexOf(`href="/${type}/create"`) > signedIn.indexOf('aria-label="More Options"'));
+    }
     assert.doesNotMatch(signedIn, /href="\/user\/create"/);
-    assert.doesNotMatch(signedIn, />Create (?:Ladder|Competition)</);
-    const noLadders = await output('club', 'user_admin', undefined, rows.filter(row => row.pk !== 'ladder'), 'device_test');
-    assert.match(noLadders, /href="\/ladder\/create">Create Ladder[\s\S]*Open entries/);
     const sparseProfile = await output('user', 'user_admin', 'user_admin', fixture());
     assert.match(sparseProfile, /aria-label="Ladders" data-count="1"/);
     assert.doesNotMatch(sparseProfile, /aria-label="(?:Pending Approval|Competitions|Groups)"/);

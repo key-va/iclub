@@ -11,6 +11,7 @@
 	import { local } from '#lib/stores/local.ts';
 	import { entities, guids, hrefOf, imageOf, isBrowsableEntity } from '#lib/stores/guids.ts';
 
+	import ActionLink from '#lib/components/ActionLink.svelte';
 	import HiddenOptions from '#lib/components/hiddenOptions.svelte';
 	import RouteLink from '#lib/components/routeLink.svelte';
 
@@ -88,8 +89,6 @@
 
 		{#if showHelp}
 			<div class="group">
-				{@render shortHelp('match', 'Matches')}
-				{@render shortHelp('round', 'Rounds')}
 				{#each sections as section (section.type)}
 					{@render shortHelp(section.type, section.title)}
 				{/each}
@@ -125,23 +124,28 @@
 				</div>
 			</div>
 
-			<div class="group">
-				{#each sections as section (section.type)}
-					{#each filtered.filter((entity) => entity.pk === section.type) as entity (entity.rk)}
-						{@render entityRow(entity)}
-					{:else}
-						<RouteLink
-							href={`/${section.type}/create${section.type === 'team' ? '' : nameQuery}`}
-							title={section.create}
-						/>
+			{#if filtered.some(isBrowsableEntity)}
+				<div class="group">
+					{#each sections as section (section.type)}
+						{#each filtered.filter((entity) => entity.pk === section.type) as entity (entity.rk)}
+							{@render entityRow(entity)}
+						{/each}
 					{/each}
-				{/each}
-			</div>
+				</div>
+			{/if}
 
 			<HiddenOptions title="Users" badge={users.length} />
 			{#each users as user (user.rk)}
 				{@render entityRow(user)}
 			{/each}
+			<HiddenOptions inline title="More Options">
+				{#each sections as section (section.type)}
+					<ActionLink
+						href={`/${section.type}/create${section.type === 'team' ? '' : nameQuery}`}
+						name={section.create}
+					/>
+				{/each}
+			</HiddenOptions>
 		{/if}
 	{:else}
 		<NotFound />
