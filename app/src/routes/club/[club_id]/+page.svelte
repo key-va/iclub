@@ -134,18 +134,21 @@
 				</div>
 			{/if}
 
+			{#if showHelp}
+				<div class="row right action-row create-links">
+					{#each sections as section (section.type)}
+						<ActionLink
+							href={`/${section.type}/create${section.type === 'team' ? '' : nameQuery}`}
+							name={section.create}
+						/>
+					{/each}
+				</div>
+			{/if}
+
 			<HiddenOptions title="Users" badge={users.length} />
 			{#each users as user (user.rk)}
 				{@render entityRow(user)}
 			{/each}
-			<HiddenOptions inline title="More Options">
-				{#each sections as section (section.type)}
-					<ActionLink
-						href={`/${section.type}/create${section.type === 'team' ? '' : nameQuery}`}
-						name={section.create}
-					/>
-				{/each}
-			</HiddenOptions>
 		{/if}
 	{:else}
 		<NotFound />
@@ -154,6 +157,7 @@
 
 <style>
 	.section-help { padding: 0.5em 2em; }
+	.create-links { flex-wrap: wrap; }
 
 	.page {
 		width: 100%;
