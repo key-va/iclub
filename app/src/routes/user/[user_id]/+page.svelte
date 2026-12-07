@@ -122,8 +122,8 @@
 			<div class="group">
 				<RouteLink
 					href={hrefOf($branding.clubId)}
-					title="Club"
-					description="ladders, teams, groups and competitions"
+					title={$branding.name}
+					description="browse"
 				/>
 			</div>
 		{/if}

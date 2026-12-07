@@ -145,7 +145,7 @@
 				{@render glyph()}
 			</button>
 		{:else if !children}
-			<div class="round-icon-small {badge !== undefined ? 'grey' : 'blue'}">
+			<div class="round-icon-small {badge !== undefined ? 'static-badge' : 'blue'}">
 				{@render glyph()}
 			</div>
 		{/if}
@@ -169,6 +169,11 @@
 </div>
 
 <style>
+	.static-badge {
+		background: transparent;
+		border-color: transparent;
+	}
+
 	.inline {
 		display: flex;
 		align-items: center;
