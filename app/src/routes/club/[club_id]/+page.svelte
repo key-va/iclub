@@ -36,10 +36,10 @@
 		.sort((a, b) => (a.name ?? 'no name').localeCompare(b.name ?? 'no name')));
 
 	const sections = [
-		{ type: 'ladder', title: 'Ladders', create: 'Create Ladder' },
-		{ type: 'comp', title: 'Comps', create: 'Create Competition' },
-		{ type: 'group', title: 'Groups', create: 'Create Group' },
-		{ type: 'team', title: 'Teams', create: 'Create Team' }
+		{ type: 'ladder', title: 'Ladders', createTitle: 'New Ladder', createDescription: 'create a new ladder' },
+		{ type: 'comp', title: 'Comps', createTitle: 'New Competition', createDescription: 'create a new competition' },
+		{ type: 'group', title: 'Groups', createTitle: 'New Group', createDescription: 'create a new group' },
+		{ type: 'team', title: 'Teams', createTitle: 'New Team', createDescription: 'create a new team' }
 	];
 	const search = $derived(filter.trim());
 	const nameQuery = $derived(search ? `?name=${encodeURIComponent(search)}` : '');
@@ -141,7 +141,8 @@
 				{#each sections as section (section.type)}
 					<RouteLink
 						href={`/${section.type}/create${section.type === 'team' ? '' : nameQuery}`}
-						title={section.create}
+						title={section.createTitle}
+						description={section.createDescription}
 					/>
 				{/each}
 			</HiddenOptions>
