@@ -74,8 +74,7 @@ Comp, group and team actions register explicit routes in separate action files, 
 Current endpoints in `api/src/functions/`:
 
 - `system/about` ([systemAbout.ts](./api/src/functions/systemAbout.ts))
-  - returns entity counts from `guids`
-  - returns `version` (`261125`) for the app footer, entity counts and `WEB_PUSH_PUBLIC_KEY` when configured (never private keys)
+  - returns `version` (`261125`) for the app footer and `WEB_PUSH_PUBLIC_KEY` when configured (never private keys)
 - `system/restore` ([systemRestore.ts](./api/src/functions/systemRestore.ts))
   - replaces `guids` table from posted array, then republishes `guids.json`
 - `user/otp` ([userOtp.ts](./api/src/functions/userOtp.ts))

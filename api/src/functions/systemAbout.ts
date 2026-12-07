@@ -1,41 +1,15 @@
-import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
-import { DefaultAzureCredential } from "@azure/identity";
-import { TableClient } from "@azure/data-tables";
-
+import { app, HttpResponseInit } from "@azure/functions";
 import { doWebPushConfig } from "../services/doWebPushConfig";
-import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
-const storageAccount = resourceName(resourceSuffix.storageAccount);
-
-const tableClient = new TableClient(
-    `https://${storageAccount}.table.core.windows.net`,
-    "guids",
-    new DefaultAzureCredential()
-);
-
-
-export async function systemAbout(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
-
-    // Entity rows have a bare type as pk (e.g. "user"); relation rows use entity ids (containing "_") as pk.
-    const counts: Record<string, number> = {};
-    let total = 0;
-
-    for await (const row of tableClient.listEntities({ queryOptions: { select: ["PartitionKey"] } })) {
-        const pk = row.partitionKey;
-        if (!pk || pk.includes("_")) continue;
-        counts[pk] = (counts[pk] ?? 0) + 1;
-        total++;
-    }
-
+export function systemAbout(): HttpResponseInit {
     return {
         status: 200,
         jsonBody: {
             success: true,
-            message: `Okay, Intra Club is up and running with ${total} total entities`,
+            message: "Okay, Intra Club is up and running",
             data: {
                 version: "261125",
-                WEB_PUSH_PUBLIC_KEY: doWebPushConfig()?.publicKey ?? null,
-                counts
+                WEB_PUSH_PUBLIC_KEY: doWebPushConfig()?.publicKey ?? null
             }
         }
     };
