@@ -82,11 +82,6 @@
 				</p>
 			{/if}
 		</SummaryHelp>
-		<PageActions open={showHelp} onclick={() => {
-			showHelp = !showHelp;
-			if (showHelp) void loadHelpStrings();
-		}} />
-
 		{#if showHelp}
 			<div class="group">
 				{#each sections as section (section.type)}
@@ -95,6 +90,11 @@
 				{@render shortHelp('user', 'Users')}
 			</div>
 		{/if}
+
+		<PageActions open={showHelp} onclick={() => {
+			showHelp = !showHelp;
+			if (showHelp) void loadHelpStrings();
+		}} />
 
 		{#if showDirectory}
 
