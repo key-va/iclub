@@ -9,8 +9,6 @@
 	import UserTeam from '#lib/components/teams/UserTeam.svelte';
 
 	import EntityHeader from '#lib/components/EntityHeader.svelte';
-	import { goto } from '$app/navigation';
-	import { clearSession } from '#lib/stores/auth.ts';
 	import { page } from '$app/state';
 	import { local } from '#lib/stores/local.ts';
 	import {
@@ -71,11 +69,6 @@
 		{ type: 'team', title: 'Teams', memberships: teams },
 		{ type: 'group', title: 'Groups', memberships: groups }
 	]);
-
-	async function logout() {
-		await clearSession();
-		await goto('/login');
-	}
 </script>
 
 <div class="page">
@@ -132,10 +125,7 @@
 
 		{#if viewingOwnPage}
 			<HiddenOptions inline title="More Options">
-				<button class="blue" aria-label="logout" onclick={logout}>
-					<p>logout</p>
-				</button>
-				<ActionLink href={`${hrefOf(user_id)}/edit`} />
+				<ActionLink href={`${hrefOf(user_id)}/edit`} name="profile" />
 			</HiddenOptions>
 		{/if}
 	{:else}
