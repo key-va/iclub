@@ -75,6 +75,7 @@
 	);
 	// One row of inputs per set, labelled by match format
 	const setLabels: Record<string, string[]> = {
+		single_set: ['single set'],
 		super_set: ['super set'],
 		best_of_three: ['set 1', 'set 2', 'tie break'],
 		fast_four: ['set 1', 'set 2', 'set 3']
@@ -85,6 +86,7 @@
 			setLabels.super_set
 	);
 	const maxGamesByFormat: Record<string, number> = {
+		single_set: 7,
 		super_set: 8,
 		best_of_three: 7,
 		fast_four: 4
@@ -162,7 +164,13 @@
 			)
 		)
 	);
+	const singleSetResult = $derived.by(() => {
+		const winner = Math.max(challengerSets[0], defenderSets[0]);
+		const loser = Math.min(challengerSets[0], defenderSets[0]);
+		return (winner === 6 && loser <= 4) || (winner === 7 && (loser === 5 || loser === 6));
+	});
 	const scoreValid = $derived(
+		(matchFormat !== 'single_set' || singleSetResult) &&
 		playedRows.length > 0 &&
 			playedRows.every(
 				(row, index) =>
@@ -274,6 +282,10 @@
 			{#if hasInvalidScores}
 				<div class="row left help">
 					<p class="error">Scores must be a number from 0 to {maxGames}.</p>
+				</div>
+			{:else if matchFormat === 'single_set' && challengerScores[0] && defenderScores[0] && !singleSetResult}
+				<div class="row left help">
+					<p class="error">Enter a completed single set score (6–0 to 6–4, 7–5 or 7–6).</p>
 				</div>
 			{/if}
 		</div>

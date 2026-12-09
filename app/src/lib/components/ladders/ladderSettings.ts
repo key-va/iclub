@@ -20,6 +20,7 @@ export const matchFormatSetting = {
 	label: 'match format',
 	default: 'super_set',
 	values: {
+		single_set: { label: 'Single set' },
 		super_set: { label: 'Super set' },
 		best_of_three: { label: 'Best of three' },
 		fast_four: { label: 'Fast four' }

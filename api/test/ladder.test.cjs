@@ -258,6 +258,15 @@ test('multi-set results, invalid scores and zero cooling work for doubles',async
     assert.equal(get(id,'pair_bottom').score,'6,2,6');assert.equal(get(L,'pair_bottom').points,2);assert.equal(get(L,'pair_top').state,'active');
 });
 
+test('single set accepts a completed tiebreak score and rejects an unfinished or multi-set result',async()=>{
+    doubles();get('ladder',L).match_format='single_set';
+    const id=await challenge();await call(matchAccept,B,undefined,{match_id:id});
+    assert.equal((await call(complete,A,{challenger_score:6,defender_score:5},{match_id:id})).status,400);
+    assert.equal((await call(complete,A,{challenger_score:[6,6],defender_score:[2,3]},{match_id:id})).status,400);
+    assert.equal((await call(complete,A,{challenger_score:7,defender_score:6},{match_id:id})).status,200);
+    assert.equal(get(id,'pair_bottom').score,7);
+});
+
 test('retirement handles every unresolved match but preserves already completed matches',async()=>{
     doubles();const id=await challenge();
     // Historical storage can contain multiple unresolved matches; retirement must close all of them.

@@ -1,5 +1,5 @@
 import { roundRobinDraw } from "./roundRobinDraw";
-import { matchFormatRules, setsWon } from "./matchFormats";
+import { isSingleSetResult, matchFormatRules, setsWon } from "./matchFormats";
 import { createHash } from "node:crypto";
 import { HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
@@ -477,6 +477,8 @@ export async function score(
     const b = forfeit ? [] : games(data.second_score);
     if (!a || !b || a.length !== b.length)
         return reply(400, `Enter a whole-number score from 0 to ${maxGames} for both sides in each played set`);
+    if (!forfeit && elim.match_format === "single_set" && !isSingleSetResult(a, b))
+        return reply(400, "Enter a completed single set score (6–0 to 6–4, 7–5 or 7–6)");
     const firstWon = setsWon(a, b);
     const secondWon = setsWon(b, a);
     if (!forfeit && firstWon === secondWon)

@@ -1,4 +1,4 @@
-import { matchFormatRules, setsWon } from "./matchFormats";
+import { isSingleSetResult, matchFormatRules, setsWon } from "./matchFormats";
 import { doCompetitorUsers } from "./doCompetitorUsers";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
@@ -114,6 +114,10 @@ export async function doCompleteMatch(input: CompleteMatchInput, context: Invoca
     }
     const challengerGames = challengerScore ?? [];
     const defenderGames = defenderScore ?? [];
+
+    if (!forfeiterId && ladder.match_format === "single_set" && !isSingleSetResult(challengerGames, defenderGames)) {
+        return { ok: false, status: 400, message: "Enter a completed single set score (6–0 to 6–4, 7–5 or 7–6)" };
+    }
 
     const challengerWon = setsWon(challengerGames, defenderGames) > setsWon(defenderGames, challengerGames);
     const winnerId = forfeiterId
