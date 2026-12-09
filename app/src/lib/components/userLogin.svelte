@@ -115,10 +115,11 @@
 					</div>
 				{/if}
 				<div class="row right">
-					<input type="text" aria-label="Verification code" inputmode="numeric" pattern="[0-9]{6}"
+					<input type="text" aria-label="Verification code" aria-describedby="otp-instructions" inputmode="numeric" pattern="[0-9]{6}"
 						maxlength="6" placeholder="XXXXXX" autocomplete="one-time-code" value={otp}
 						disabled={busy} oninput={(event) => checkCode(event.currentTarget.value)} required />
 				</div>
+				<p id="otp-instructions" class="center">Enter the code sent to your email address</p>
 			</div>
 			<div class="row right">
 				<button type="submit" class:pink={canSubmit} class:grey={!canSubmit} disabled={!canSubmit}>

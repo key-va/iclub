@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomInt, randomUUID } from "node:crypto";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient } from "@azure/data-tables";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
@@ -9,12 +9,11 @@ const partitionKey = "otp_challenge";
 const lifetimeMs = 5 * 60_000;
 const rowKeyFor = (contact: string) => createHash("sha256").update(contact).digest("hex");
 
-// Fixed for testing until per-request codes are enabled.
-export const otpCode = "111111";
 const resendDelayMs = 30_000;
 
 interface Challenge {
     challenge: string;
+    code: string;
     userId: string;
     expires: number;
     proof?: string;
@@ -33,18 +32,19 @@ async function readOtp(contact: string) {
     return row && row.expires > Date.now() ? row : undefined;
 }
 
-export async function issueOtp(contact: string, userId: string): Promise<string | undefined> {
+export async function issueOtp(contact: string, userId: string): Promise<{ challenge: string; code: string } | undefined> {
     const previous = await getOtp(contact);
     const now = Date.now();
     if (previous && previous.expires - lifetimeMs + resendDelayMs > now) return;
     const challenge = randomUUID();
+    const code = String(randomInt(100_000, 1_000_000));
     const row = {
-        partitionKey, rowKey: rowKeyFor(contact), challenge, userId, expires: now + lifetimeMs
+        partitionKey, rowKey: rowKeyFor(contact), challenge, code, userId, expires: now + lifetimeMs
     };
     try {
         if (previous) await client.updateEntity(row, "Replace", { etag: previous.etag });
         else await client.createEntity(row);
-        return challenge;
+        return { challenge, code };
     } catch (error: any) {
         if (![404, 409, 412].includes(error?.statusCode)) throw error;
     }
@@ -62,7 +62,7 @@ export async function cancelOtp(contact: string, challenge: string): Promise<voi
 
 export async function verifyOtp(contact: string, challenge: string, code: string) {
     const row = await readOtp(contact);
-    if (!row || row.challenge !== challenge || code !== otpCode) return;
+    if (!row || row.challenge !== challenge || code !== row.code) return;
     if (row.proof) return row.proof;
     const proof = randomUUID();
     try {

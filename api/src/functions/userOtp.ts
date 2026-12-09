@@ -51,13 +51,14 @@ export async function userOtp(request: HttpRequest, context: InvocationContext):
         return { status: 400, jsonBody: { success: false, message: "A valid email address is required" } };
     }
 
-    const challenge = await issueOtp(contact, String(user?.rowKey ?? ""));
-    if (!challenge) {
+    const issued = await issueOtp(contact, String(user?.rowKey ?? ""));
+    if (!issued) {
         return { status: 429, headers: { "Retry-After": "30" },
             jsonBody: { success: false, message: "Please wait 30 seconds before requesting another code" } };
     }
+    const { challenge, code } = issued;
     try {
-        await sendOtpEmail(address);
+        await sendOtpEmail(address, code);
     } catch (error: any) {
         context.error("OTP email failed", { code: error?.code, statusCode: error?.statusCode });
         await cancelOtp(contact, challenge).catch(() => context.error("Could not cancel undelivered OTP challenge"));

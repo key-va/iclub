@@ -54,10 +54,11 @@ Module._load = original;
 
 test('signup proof is tied to contact, purpose and expiry, and can be consumed only once', async () => {
     const email = 'new@example.test';
-    const challenge = await issueOtp(email, '');
+    const { challenge, code } = await issueOtp(email, '');
+    assert.match(code, /^[1-9]\d{5}$/);
     assert.equal(await verifyOtp(email, challenge, '000000'), undefined);
-    assert.equal(await verifyOtp('other@example.test', challenge, '111111'), undefined);
-    const proof = await verifyOtp(email, challenge, '111111');
+    assert.equal(await verifyOtp('other@example.test', challenge, code), undefined);
+    const proof = await verifyOtp(email, challenge, code);
     assert.ok(proof && proof !== challenge);
     assert.equal(await consumeOtp(email, proof, 'user_existing'), false);
     assert.deepEqual((await Promise.all([consumeOtp(email, proof, ''), consumeOtp(email, proof, '')])).sort(), [false, true]);
@@ -65,25 +66,25 @@ test('signup proof is tied to contact, purpose and expiry, and can be consumed o
     const fresh = await issueOtp(email, '');
     const row = [...rows.values()][0];
     row.expires = Date.now() - 1;
-    assert.equal(await verifyOtp(email, fresh, '111111'), undefined);
+    assert.equal(await verifyOtp(email, fresh.challenge, fresh.code), undefined);
 });
 
 test('requesting another code invalidates existing proof and login proof binds to the user', async () => {
     const email = 'login@example.test';
     const old = await issueOtp(email, 'user_one');
-    const oldProof = await verifyOtp(email, old, '111111');
+    const oldProof = await verifyOtp(email, old.challenge, old.code);
     assert.equal(await issueOtp(email, 'user_one'), undefined);
-    const oldRow = [...rows.values()].find(row => row.challenge === old);
+    const oldRow = [...rows.values()].find(row => row.challenge === old.challenge);
     oldRow.expires -= 31_000;
     const next = await issueOtp(email, 'user_one');
     assert.equal(await consumeOtp(email, oldProof, 'user_one'), false);
-    assert.equal(await verifyOtp(email, old, '111111'), undefined);
-    const proof = await verifyOtp(email, next, '111111');
+    assert.equal(await verifyOtp(email, old.challenge, old.code), undefined);
+    const proof = await verifyOtp(email, next.challenge, next.code);
     assert.equal(await consumeOtp(email, proof, ''), false);
     assert.equal(await consumeOtp(email, proof, 'user_one'), true);
 });
 
-test('OTP requests send the test code using the configured sender and reply-to', async () => {
+test('OTP requests send the issued code using the configured sender and reply-to', async () => {
     const request = { json: async () => ({ data: { email: '  OTP@example.test ' } }) };
     const context = { error() {} };
     const response = await userOtp(request, context);
@@ -93,7 +94,13 @@ test('OTP requests send the test code using the configured sender and reply-to',
     assert.equal(message.senderAddress, 'bot@intra.club');
     assert.deepEqual(message.replyTo, [{ address: 'bot@intra.club', displayName: 'Intra Club Bot' }]);
     assert.deepEqual(message.recipients.to, [{ address: 'otp@example.test' }]);
-    assert.match(message.content.plainText, /111111/);
+    const { challenge } = response.jsonBody.data;
+    assert.deepEqual(response.jsonBody.data, { exists: false, challenge });
+    const code = /^Your Intra Club verification code is ([1-9]\d{5})$/.exec(message.content.subject)?.[1];
+    assert.ok(code);
+    assert.equal(message.content.plainText,
+        `Your Intra Club verification code is ${code}. If you didn't request this code, you can ignore this email.\n\nThanks,\n🤖 Intra Club Bot`);
+    assert.ok(await verifyOtp('otp@example.test', challenge, code));
     const count = messages.length;
     assert.equal((await userOtp(request, context)).status, 429);
     assert.equal(messages.length, count);
