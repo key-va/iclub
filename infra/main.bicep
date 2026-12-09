@@ -104,6 +104,7 @@
            ]
            exposedHeaders: [
              '*'
+             'ETag'
            ]
            maxAgeInSeconds: 3600
          }

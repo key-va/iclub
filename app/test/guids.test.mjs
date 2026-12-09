@@ -101,3 +101,50 @@ test('failed refresh keeps the visible graph and disposed consumers can be recre
         finally { recreated.stop(); }
     } finally { first.stop(); second.stop(); }
 });
+
+test('snapshot ETags skip unchanged bodies and are scoped to the URL and session', async () => {
+    const originalFetch = globalThis.fetch;
+    const url = 'https://example.test/club.json';
+    const otherUrl = 'https://example.test/other.json';
+    const initial = fixture();
+    const changed = [{ ...initial[0], name: 'Updated' }, ...initial.slice(1)];
+    const requests = [];
+    const responses = [
+        new Response(JSON.stringify(initial), { headers: { ETag: '"one"' } }),
+        new Response(null, { status: 304 }),
+        new Response(JSON.stringify(changed), { headers: { ETag: '"two"' } }),
+        new Response(null, { status: 304 }),
+        new Response(JSON.stringify(initial), { headers: { ETag: '"other"' } }),
+        new Response(JSON.stringify(initial))
+    ];
+    globalThis.fetch = async (target, options) => {
+        requests.push([target, new Headers(options.headers).get('If-None-Match')]);
+        return responses.shift();
+    };
+    graph.guids.reset();
+    const readState = () => {
+        let current;
+        graph.guids.subscribe(state => { current = state; })();
+        return current;
+    };
+    try {
+        await graph.guids.load(url);
+        const items = readState().items;
+        assert.equal(await graph.guids.refresh(), items);
+        assert.equal(readState().items, items);
+        assert.equal(readState().refreshing, false);
+        await graph.guids.refresh();
+        assert.equal(graph.nameOf('user_test'), 'Updated');
+        await graph.guids.refresh();
+        await graph.guids.load(otherUrl);
+        graph.guids.reset();
+        await graph.guids.load(otherUrl);
+        assert.deepEqual(requests, [
+            [url, null], [url, '"one"'], [url, '"one"'], [url, '"two"'],
+            [otherUrl, null], [otherUrl, null]
+        ]);
+    } finally {
+        globalThis.fetch = originalFetch;
+        graph.guids.reset();
+    }
+});

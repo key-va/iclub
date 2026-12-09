@@ -149,7 +149,7 @@
 			guids.reset();
 			if (!identity.caller_id || !identity.device_id || !identity.connect_key) return;
 			void guids.load().catch((error) => console.error('[guids] initial load failed', error));
-			guids.startAutoRefresh(90000);
+			guids.startAutoRefresh(15_000);
 		});
 
 		const stopPush = startPush();

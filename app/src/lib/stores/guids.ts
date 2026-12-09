@@ -68,14 +68,19 @@ function mergeRows(previous: GuidRow[], incoming: GuidRow[]): GuidRow[] {
 }
 
 function createGuidsStore() {
-	const { subscribe, update, set } = writable<GuidsState>({ ...initialState });
+	const stateStore = writable<GuidsState>({ ...initialState });
+	const { subscribe, update, set } = stateStore;
 
 	let generation = 0;
+	let requestNumber = 0;
+	let appliedRequest = 0;
+	let snapshot: { url: string; etag: string | null } | undefined;
 	let refreshTimer: ReturnType<typeof setInterval> | null = null;
 
 	async function fetchGuids(isRefresh: boolean, url?: string): Promise<GuidRow[]> {
 		let targetUrl = url ?? '';
 		const session = generation;
+		const request = ++requestNumber;
 
 		update((state) => {
 			targetUrl = targetUrl || state.sourceUrl;
@@ -94,7 +99,12 @@ function createGuidsStore() {
 				const club = await loadClub();
 				targetUrl = `${PRIVATE_URL}/${club.clubId}.json`;
 			}
-			const read = (url: string) => fetch(url, { method: 'GET', cache: 'no-store' });
+			const etag = snapshot?.url === targetUrl ? snapshot.etag : null;
+			const read = (url: string) => fetch(url, {
+				method: 'GET',
+				cache: 'no-store',
+				headers: etag ? { 'If-None-Match': etag } : undefined
+			});
 			const signed = targetUrl.startsWith(`${PRIVATE_URL}/`);
 			const requestUrl = signed ? await authorizeBlob(targetUrl) : targetUrl;
 			if (session !== generation) return [];
@@ -102,6 +112,19 @@ function createGuidsStore() {
 			if (signed && response.status === 403 && session === generation)
 				response = await read(await authorizeBlob(targetUrl, requestUrl));
 			if (session !== generation) return [];
+
+			if (request < appliedRequest) return get(stateStore).items;
+
+			if (response.status === 304 && etag) {
+				update((state) => ({
+					...state,
+					loading: false,
+					refreshing: false,
+					error: null,
+					lastFetchedAt: new Date().toISOString()
+				}));
+				return get(stateStore).items;
+			}
 
 			if (!response.ok) {
 				throw new Error(`Failed to fetch club snapshot (${response.status})`);
@@ -114,6 +137,9 @@ function createGuidsStore() {
 				throw new Error('Club snapshot did not return an array');
 			}
 
+			if (request < appliedRequest) return get(stateStore).items;
+			appliedRequest = request;
+			snapshot = { url: targetUrl, etag: response.headers.get('ETag') };
 			update((state) => {
 				const items = mergeRows(state.items, json as GuidRow[]);
 
@@ -133,7 +159,7 @@ function createGuidsStore() {
 			return json as GuidRow[];
 		} catch (error) {
 			if (session !== generation) return [];
-			update((state) => ({
+			if (request >= appliedRequest) update((state) => ({
 				...state,
 				loading: false,
 				refreshing: false,
@@ -169,6 +195,9 @@ function createGuidsStore() {
 			if (!intervalMs || intervalMs <= 0) return;
 
 			refreshTimer = setInterval(() => {
+				if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+				const { loading, refreshing } = get(stateStore);
+				if (loading || refreshing) return;
 				fetchGuids(true).catch(() => {
 					// state.error is already set
 				});
@@ -186,6 +215,7 @@ function createGuidsStore() {
 		reset() {
 			stopAutoRefresh();
 			generation++;
+			snapshot = undefined;
 			set({ ...initialState });
 		}
 	};
