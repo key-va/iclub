@@ -81,4 +81,7 @@ test('each club exports its own graph and includes shared players without traver
     assert.ok(a.some(row => row.pk === 'pair_a' && row.rk === 'match_a' && row.role === 'challenger'));
     assert.ok(a.some(row => row.pk === 'match_a' && row.rk === 'pair_a' && row.role === 'challenger'));
     assert.equal(exported, a.length + b.length + empty.length);
+    uploads.clear();
+    assert.equal(await doGuidsToPrivate('club_a'), a.length);
+    assert.deepEqual([...uploads.keys()], ['club_a.json']);
 });

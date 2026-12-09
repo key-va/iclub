@@ -27,19 +27,19 @@ See [club-create.md](./club-create.md) for all provisioning fields.
 
 ## Restore
 
-The bootstrap row array goes inside `data`; the endpoint no longer accepts a raw unauthenticated array. For example, a bot can read the existing complete bootstrap file and construct the request:
+Upload a nightly club snapshot to the private container as `<club_id>.restore`. The file contains the same JSON array as the corresponding `<club_id>.json` snapshot. Then post this body to `/api/system/restore` over HTTPS.
 
 ```js
-const rows = JSON.parse(await fs.readFile('shared/sample-data.json', 'utf8'));
 const body = {
   caller_id: 'bot_0000-00-00_00-00-00_bootstrap00b',
   signature: process.env.INTRA_CLUB_BOT_KEY,
-  data: rows
+  data: { club_id: 'club_0000-00-00_00-00-00_bootstrap00n' }
 };
-// POST JSON.stringify(body) to /api/system/restore over HTTPS.
 ```
 
-Restore replaces the public graph with the supplied array, as before. Missing/invalid credentials and normal-user callers are rejected before any deletion. Do not place the key inside individual graph rows or club attributes.
+Restore validates the snapshot and rolls back that club’s graph, including removing its activities added after the backup. It republishes that club’s JSON and leaves the restore file in place. Existing shared users, bots, other clubs, and the Auths table are preserved. Missing shared profiles in the backup are recreated.
+
+Run restore while writes affecting the club are paused. The restore file lease prevents simultaneous restores from that file. Table batches can commit separately, so retry a failed restore with the same file. Keep the bot key in the request credentials and outside the snapshot.
 
 ## Other endpoints
 

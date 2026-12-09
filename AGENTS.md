@@ -76,7 +76,7 @@ Current endpoints in `api/src/functions/`:
 - `system/about` ([systemAbout.ts](./api/src/functions/systemAbout.ts))
   - returns `version` (`261125`) for the app footer and `WEB_PUSH_PUBLIC_KEY` when configured (never private keys)
 - `system/restore` ([systemRestore.ts](./api/src/functions/systemRestore.ts))
-  - replaces `guids` table from posted array, then republishes `guids.json`
+  - restores a club from `private/<club_id>.restore`, then republishes that club’s snapshot
 - `user/otp` ([userOtp.ts](./api/src/functions/userOtp.ts))
   - checks if contact exists, sets placeholder OTP for existing users
 - `user/login` ([userLogin.ts](./api/src/functions/userLogin.ts))
@@ -344,7 +344,7 @@ Keep shared infrastructure composable while implementing feature rules in their 
 
 - API-only `INTRA_CLUB_BOT_KEY` references vault secret `intra-club-bot-key`. The owner creates the secret; deployment wires its reference and does not generate/read the value. The old `SYSTEM_BOT_SECRET` path is removed.
 - `doBotVerification` (exported from `doSignatureVerification.ts`) requires a `bot_...` caller ID and the exact key in `signature`. Missing/unresolved configuration and wrong keys fail closed; comparison uses fixed-length SHA-256 digests and `timingSafeEqual`. Never log request credentials.
-- `system/restore` and `club/create` require this bot authentication before validation/writes. Restore now accepts `{ caller_id, signature, data: [ ...rows ] }`; a raw unauthenticated array is no longer accepted. Bootstrap works with an empty graph because bot verification does not require a bot row to exist.
+- `system/restore` and `club/create` require this bot authentication before validation/writes. Restore accepts `{ caller_id, signature, data: { club_id } }` and reads a single club snapshot from private blob storage. Bootstrap works with an empty graph because bot verification does not require a bot row to exist.
 - Existing mutation endpoints accept bot keys through `doSignatureVerification` and allow bots to omit `device_id`; endpoint-specific role/ownership rules still apply. Human callers retain device-based ECDSA authentication. `user/push` remains a real-user/device endpoint.
 - `system/about` and `system/manifest` remain public. OTP/login/signup remain public entry flows. No key is exposed to frontend configuration.
 - Examples: [docs/bot-access.md](./docs/bot-access.md).

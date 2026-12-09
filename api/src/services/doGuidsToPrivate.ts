@@ -19,7 +19,7 @@ const blobServiceClient = new BlobServiceClient(
     credential
 );
 
-interface GraphRow {
+export interface GraphRow {
     pk: string;
     rk: string;
     [key: string]: unknown;
@@ -81,7 +81,7 @@ export function clubSnapshots(rows: GraphRow[]): Map<string, GraphRow[]> {
     return snapshots;
 }
 
-export async function doGuidsToPrivate(): Promise<number> {
+export async function doGuidsToPrivate(onlyClubId?: string): Promise<number> {
 
     const rows: GraphRow[] = [];
 
@@ -113,6 +113,7 @@ export async function doGuidsToPrivate(): Promise<number> {
     const container = blobServiceClient.getContainerClient("private");
     let exported = 0;
     for (const [clubId, snapshot] of clubSnapshots(rows)) {
+        if (onlyClubId && clubId !== onlyClubId) continue;
         await container.getBlockBlobClient(`${clubId}.json`).uploadData(
             Buffer.from(JSON.stringify(snapshot), "utf8"),
             { blobHTTPHeaders: { blobContentType: "application/json" } }

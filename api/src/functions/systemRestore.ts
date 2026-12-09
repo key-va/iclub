@@ -3,8 +3,10 @@ import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/fu
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, type TransactionAction } from "@azure/data-tables";
 
+import { BlobServiceClient } from "@azure/storage-blob";
+import { planClubRestore, restoreRowKey, RestoreValidationError } from "../services/clubRestorePlan";
 import { doBotVerification } from "../services/doSignatureVerification";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
+import { doGuidsToPrivate, type GraphRow } from "../services/doGuidsToPrivate";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
@@ -17,6 +19,11 @@ const tableClient = new TableClient(
     "guids",
     credential
 );
+
+const privateContainer = new BlobServiceClient(
+    `https://${storageAccount}.blob.core.windows.net`,
+    credential
+).getContainerClient("private");
 
 const maxBatchOperations = 100;
 // Leave room below Azure's 4 MiB limit for multipart framing and SDK serialization.
@@ -50,13 +57,15 @@ function addAction(partitions: Map<string, TransactionAction[]>, action: Transac
     actions.push(action);
 }
 
-async function submitBatches(batches: TransactionAction[][]) {
+async function submitBatches(batches: TransactionAction[][], checkLease: () => void) {
     let next = 0;
     let failed = false;
     const workers = Array.from({ length: Math.min(batchConcurrency, batches.length) }, async () => {
         try {
-            while (!failed && next < batches.length)
+            while (!failed && next < batches.length) {
+                checkLease();
                 await tableClient.submitTransaction(batches[next++]);
+            }
         } catch (error) {
             failed = true;
             throw error;
@@ -68,91 +77,99 @@ async function submitBatches(batches: TransactionAction[][]) {
         if (result.status === "rejected") throw result.reason;
 }
 
+async function applyRows(rows: GraphRow[], action: "create" | "upsert" | "delete", checkLease: () => void) {
+    const partitions = new Map<string, TransactionAction[]>();
+    for (const { pk, rk, ts, et, ...properties } of rows) {
+        const keys = { partitionKey: pk, rowKey: rk };
+        addAction(partitions, action === "delete" ? ["delete", keys]
+            : action === "create" ? ["create", { ...properties, ...keys }]
+            : ["upsert", { ...properties, ...keys }, "Replace"]);
+    }
+    await submitBatches(planBatches(partitions), checkLease);
+}
+
 export async function systemRestore(
     request: HttpRequest,
     context: InvocationContext
 ): Promise<HttpResponseInit> {
-
-    let body: { caller_id?: string; signature?: string; data?: unknown };
+    let body: { caller_id?: string; signature?: string; data?: { club_id?: string } };
     try { body = await request.json() as typeof body; }
     catch { return { status: 400, jsonBody: { success: false, message: "Invalid JSON payload" } }; }
     try { doBotVerification({ callerId: body?.caller_id, signature: body?.signature }); }
     catch (error) { return { status: 401, jsonBody: { success: false, message: error instanceof Error ? error.message : "Unauthorised" } }; }
 
+    const clubId = body.data?.club_id;
+    if (typeof clubId !== "string" || !/^club_[a-z0-9_-]{1,250}$/.test(clubId)) {
+        return { status: 400, jsonBody: { success: false, message: "A valid data.club_id is required." } };
+    }
+
+    const blob = privateContainer.getBlockBlobClient(`${clubId}.restore`);
+    const lease = blob.getBlobLeaseClient();
     try {
-        const rows = body.data;
+        await lease.acquireLease(60);
+    } catch (error: any) {
+        if (error?.statusCode === 404)
+            return { status: 404, jsonBody: { success: false, message: "Club restore file not found." } };
+        if (error?.statusCode === 409)
+            return { status: 409, jsonBody: { success: false, message: "Club restore file is already leased." } };
+        context.error("Could not open club restore file.", error);
+        return { status: 500, jsonBody: { success: false, message: "Could not open club restore file." } };
+    }
 
-        if (!Array.isArray(rows)) {
-            return {
-                status: 400,
-                jsonBody: {
-                    success: false,
-                    message: "data must contain a JSON array."
-                }
-            };
-        }
+    let leaseError: unknown;
+    let renewal: Promise<void> | undefined;
+    const renew = setInterval(() => {
+        if (leaseError || renewal) return;
+        renewal = lease.renewLease().then(() => {}, error => { leaseError = error; })
+            .finally(() => { renewal = undefined; });
+    }, 20_000);
+    const checkLease = () => {
+        if (leaseError) throw leaseError;
+    };
 
-        const inserts = new Map<string, TransactionAction[]>();
-        const keys = new Set<string>();
-        for (const row of rows) {
-            if (
-                !row ||
-                typeof row !== "object" ||
-                typeof row.pk !== "string" ||
-                typeof row.rk !== "string"
-            ) {
-                return {
-                    status: 400,
-                    jsonBody: { success: false, message: "Every row must contain pk and rk." }
-                };
-            }
-            const key = JSON.stringify([row.pk, row.rk]);
-            if (keys.has(key))
-                return { status: 400, jsonBody: { success: false, message: "Duplicate pk and rk." } };
-            keys.add(key);
-            const { pk, rk, ts, et, ...properties } = row;
-            addAction(inserts, ["create", { ...properties, partitionKey: pk, rowKey: rk }]);
-        }
-        const insertBatches = planBatches(inserts);
+    try {
+        const file = await blob.downloadToBuffer(0, undefined, { conditions: { leaseId: lease.leaseId } });
+        let backup: unknown;
+        try { backup = JSON.parse(file.toString("utf8").replace(/^\uFEFF/, "")); }
+        catch { throw new RestoreValidationError("Club restore file is not valid JSON."); }
 
-        const deletes = new Map<string, TransactionAction[]>();
-        let deleted = 0;
+        const current: GraphRow[] = [];
         for await (const { partitionKey, rowKey } of tableClient.listEntities({
             queryOptions: { select: ["PartitionKey", "RowKey"] }
         })) {
-            addAction(deletes, ["delete", { partitionKey, rowKey }]);
-            deleted++;
+            if (partitionKey && rowKey) current.push({ pk: partitionKey, rk: rowKey });
         }
 
-        await submitBatches(planBatches(deletes));
-        await submitBatches(insertBatches);
-        const restored = rows.length;
+        const plan = planClubRestore(clubId, backup, current);
+        const shared = plan.writes.filter(row => row.pk === "user" || row.pk === "bot");
+        const scoped = plan.writes.filter(row => row.pk !== "user" && row.pk !== "bot");
+        await applyRows(plan.anchors, "create", checkLease);
+        await applyRows(shared, "create", checkLease);
+        await applyRows(scoped, "upsert", checkLease);
+        await applyRows(plan.removals, "delete", checkLease);
+        await applyRows(plan.finalRemovals, "delete", checkLease);
 
-        // Publish the resulting table.
-        const exported = await doGuidsToPrivate();
-
+        checkLease();
+        const exported = await doGuidsToPrivate(clubId);
+        const existing = new Set(current.map(restoreRowKey));
+        const deleted = plan.removals.length + plan.finalRemovals.filter(row => existing.has(restoreRowKey(row))).length;
         return {
             status: 200,
             jsonBody: {
                 success: true,
-                message: `Okay, restored ${restored} rows (${deleted} removed, ${exported} exported)`,
-                data: { deleted, restored, exported }
+                message: `Okay, restored ${plan.writes.length} rows (${deleted} removed, ${exported} exported)`,
+                data: { club_id: clubId, deleted, restored: plan.writes.length, exported }
             }
         };
-
     } catch (error) {
-
-        context.error("Restore failed.", error);
-
-        return {
-            status: 500,
-            jsonBody: {
-                success: false,
-                message: error instanceof Error
-                    ? error.message
-                    : "Restore failed."
-            }
-        };
+        if (error instanceof RestoreValidationError)
+            return { status: 400, jsonBody: { success: false, message: error.message } };
+        context.error("Club restore failed.", error);
+        return { status: 500, jsonBody: { success: false, message: "Club restore failed. Retry with the same file." } };
+    } finally {
+        clearInterval(renew);
+        await renewal;
+        await lease.releaseLease().catch(error => context.warn("Could not release club restore lease.", error));
     }
 }
 

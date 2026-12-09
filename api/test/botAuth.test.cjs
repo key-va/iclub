@@ -4,6 +4,8 @@ const assert=require('node:assert/strict');const crypto=require('node:crypto');
 const Module=require('node:module');const original=Module._load;
 const stores={guids:new Map(),auths:new Map()};let deletes=0,exportsCount=0,authReads=0;
 const transactions=[];
+const restoreFiles=new Map();
+let exportedClub;
 let activeTransactions=0,maxActiveTransactions=0,failDeletes=false;
 const key=(pk,rk)=>`${pk}|${rk}`;
 const seed=(table,pk,rk,props={})=>stores[table].set(key(pk,rk),{partitionKey:pk,rowKey:rk,...props});
@@ -24,12 +26,12 @@ class TableClient{
   maxActiveTransactions=Math.max(maxActiveTransactions,++activeTransactions);
   try {
    await new Promise(resolve=>setImmediate(resolve));
+   if(actions[0][0]==='delete' && failDeletes && deletes>0)throw Error('Delete transaction failed');
    for(const [action,row] of actions){
     if(action==='delete'){
-     if(failDeletes)throw Error('Delete transaction failed');
      await this.deleteEntity(row.partitionKey,row.rowKey);
     }else{
-     assert.equal(action,'create');
+     assert.ok(['create','upsert'].includes(action));
      await this.createEntity(row);
     }
    }
@@ -43,7 +45,23 @@ Module._load=function(id){
  if(id==='@azure/functions')return {app:{http(){}}};
  if(id==='@azure/identity')return {DefaultAzureCredential:class{}};
  if(id==='@azure/data-tables')return {TableClient,odata:(strings,...values)=>({text:strings.join(''),values})};
- if(id.endsWith('/doGuidsToPrivate'))return {doGuidsToPrivate:async()=>{exportsCount++;return stores.guids.size;}};
+ if(id==='@azure/storage-blob')return {BlobServiceClient:class {
+  getContainerClient(container){
+   assert.equal(container,'private');
+   return {getBlockBlobClient:name=>({
+    getBlobLeaseClient:()=>({
+     leaseId:'test-lease',
+     acquireLease:async()=>{if(!restoreFiles.has(name))throw {statusCode:404};},
+     releaseLease:async()=>{}
+    }),
+    downloadToBuffer:async()=>Buffer.from(JSON.stringify(restoreFiles.get(name)))
+   })};
+  }
+ }};
+ if(id.endsWith('/doGuidsToPrivate')){
+  const actual=original.apply(this,arguments);
+  return {...actual,doGuidsToPrivate:async clubId=>{exportsCount++;exportedClub=clubId;return stores.guids.size;}};
+ }
  if(id.endsWith('/doAssetFromPublic'))return {doAssetFromPublic:async()=>{}};
  return original.apply(this,arguments);
 };
@@ -54,7 +72,7 @@ const {systemManifest}=require('../dist/src/functions/systemManifest');
 const {ladderDelete}=require('../dist/src/functions/ladderDelete');
 const context={error(){},log(){},warn(){}};
 const botId='bot_0000-00-00_00-00-00_bootstrap00b';const botKey='test-only-bot-key-never-a-real-secret';
-beforeEach(()=>{Object.values(stores).forEach(s=>s.clear());deletes=exportsCount=authReads=0;transactions.length=0;activeTransactions=maxActiveTransactions=0;failDeletes=false;process.env.INTRA_CLUB_BOT_KEY=botKey;delete process.env.SYSTEM_BOT_SECRET;});
+beforeEach(()=>{Object.values(stores).forEach(s=>s.clear());deletes=exportsCount=authReads=0;transactions.length=0;restoreFiles.clear();exportedClub=undefined;activeTransactions=maxActiveTransactions=0;failDeletes=false;process.env.INTRA_CLUB_BOT_KEY=botKey;delete process.env.SYSTEM_BOT_SECRET;});
 after(()=>Module._load=original);
 const restore=body=>systemRestore({json:async()=>body},context);
 test('bot key replaces cryptographic signature without a registered device or auth lookup',async()=>{
@@ -88,43 +106,83 @@ test('restore rejects unauthenticated, wrong-key and normal-user callers without
  }
  assert.equal((await restore([])).status,401);
 });
-test('restore supports an empty bootstrap database and the authenticated data envelope',async()=>{
+const clubRestore = (clubId, rows) => {
+ if (rows) restoreFiles.set(`${clubId}.restore`, rows);
+ return restore({caller_id:botId,signature:botKey,data:{club_id:clubId}});
+};
+const relation = (pk,rk,props={}) => [{pk,rk,...props},{pk:rk,rk:pk,...props}];
+function seedGraph(rows){
+ for(const {pk,rk,...props} of rows)seed('guids',pk,rk,props);
+}
+test('restore can seed a missing club from its private backup and publishes only that club',async()=>{
  const rows=[{pk:'bot',rk:botId,name:'Bot'},{pk:'club',rk:'club_test',name:'Restored'}];
- const response=await restore({caller_id:botId,signature:botKey,data:rows});assert.equal(response.status,200);assert.equal(stores.guids.size,2);assert.equal(exportsCount,1);
- const invalid=await restore({caller_id:botId,signature:botKey,data:[{pk:'club'}]});assert.equal(invalid.status,400);assert.equal(deletes,0);
- const cleared=await restore({caller_id:botId,signature:botKey,data:[]});assert.equal(cleared.status,200);assert.equal(deletes,2);assert.equal(stores.guids.size,0);
-});
-test('restore batches by partition, completes deletes before creates, and publishes once',async()=>{
- const rows=Array.from({length:201},(_,i)=>{
-  seed('guids','match',`match_${i}`,{state:'pending'});
-  return {pk:'match',rk:`match_${i}`,state:'complete',ts:'exported',et:'exported'};
- });
- for(let i=0;i<10;i++){
-  seed('guids',`match_${i}`,'old_relation');
-  rows.push({pk:`match_${i}`,rk:'new_relation'});
- }
- const response=await restore({caller_id:botId,signature:botKey,data:rows});
+ assert.equal((await clubRestore('club_test')).status,404);
+ const response=await clubRestore('club_test',rows);
  assert.equal(response.status,200);
- assert.deepEqual(response.jsonBody.data,{deleted:211,restored:211,exported:211});
- assert.deepEqual(transactions.slice(0,3),[['delete',100],['delete',100],['delete',1]]);
- assert.deepEqual(transactions.slice(13,16),[['create',100],['create',100],['create',1]]);
- assert.equal(transactions.length,26);
- assert.equal(maxActiveTransactions,8);
+ assert.equal(stores.guids.size,2);
+ assert.equal(exportedClub,'club_test');
  assert.equal(exportsCount,1);
- assert.deepEqual(stores.guids.get(key('match','match_0')),{partitionKey:'match',rowKey:'match_0',state:'complete'});
- assert.equal(stores.guids.has(key('match_0','old_relation')),false);
 });
-test('restore rejects duplicate keys before writes and skips inserts and export if deletes fail',async()=>{
- seed('guids','club','club_existing');
- const auth={caller_id:botId,signature:botKey};
- const row={pk:'club',rk:'club_new'};
- assert.equal((await restore({...auth,data:[row,row]})).status,400);
+
+test('restore replaces the selected club and preserves other clubs, shared users and auths',async()=>{
+ seedGraph([
+  {pk:'club',rk:'club_test',name:'Current'}, {pk:'club',rk:'club_other'},
+  {pk:'user',rk:'user_shared',name:'Current name'}, {pk:'bot',rk:botId,name:'Current bot'},
+  {pk:'ladder',rk:'ladder_test',state:'active'}, {pk:'team',rk:'team_other'},
+  {pk:'match',rk:'match_new',state:'pending'},
+  ...relation('club_test','ladder_test'), ...relation('club_other','team_other'),
+  ...relation('club_test','user_shared',{is_admin:false}), ...relation('club_other','user_shared',{is_admin:true}),
+  ...relation('ladder_test','match_new'), ...relation('match_new','user_shared')
+ ]);
+ seed('auths','user','user_shared',{email:'shared@example.test'});
+ const rows=[
+  {pk:'club',rk:'club_test',name:'Backup'}, {pk:'user',rk:'user_shared',name:'Old name'},
+  {pk:'bot',rk:botId,name:'Old bot'}, {pk:'user',rk:'user_missing',name:'Recovered'},
+  {pk:'ladder',rk:'ladder_test',state:'pending',ts:'exported',et:'exported'},
+  ...relation('club_test','ladder_test'), ...relation('club_test','user_shared',{is_admin:true}),
+  ...relation('ladder_test','user_missing')
+ ];
+ assert.equal((await clubRestore('club_test',rows)).status,200);
+ assert.equal(stores.guids.get(key('club','club_test')).name,'Backup');
+ assert.equal(stores.guids.get(key('user','user_shared')).name,'Current name');
+ assert.equal(stores.guids.get(key('bot',botId)).name,'Current bot');
+ assert.equal(stores.guids.get(key('team','team_other')).rowKey,'team_other');
+ assert.equal(stores.guids.get(key('user_shared','club_other')).is_admin,true);
+ assert.equal(stores.guids.get(key('user_shared','club_test')).is_admin,true);
+ assert.equal(stores.guids.get(key('user','user_missing')).name,'Recovered');
+ assert.equal(stores.auths.size,1);
+ assert.deepEqual(stores.guids.get(key('ladder','ladder_test')),{partitionKey:'ladder',rowKey:'ladder_test',state:'pending'});
+ assert.equal([...stores.guids.values()].some(row=>row.partitionKey==='match_new'||row.rowKey==='match_new'),false);
+ assert.equal(exportedClub,'club_test');
+ assert.equal((await clubRestore('club_test')).status,200);
+});
+
+test('restore validates scope and mirrors before writing',async()=>{
+ seedGraph([{pk:'club',rk:'club_other'},{pk:'ladder',rk:'ladder_other'},...relation('club_other','ladder_other')]);
+ const club={pk:'club',rk:'club_test'};
+ for(const rows of [
+  [], [club,club], [{pk:'club',rk:'club_other'}], [club,{pk:'club',rk:'club_other'}],
+  [club,{pk:'user',rk:'user_test'},{pk:'club_test',rk:'user_test'}],
+  [club,{pk:'ladder',rk:'ladder_other'},...relation('club_test','ladder_other')]
+ ])assert.equal((await clubRestore('club_test',rows)).status,400);
  assert.deepEqual(transactions,[]);
- failDeletes=true;
- assert.equal((await restore({...auth,data:[row]})).status,500);
- assert.deepEqual(transactions,[['delete',1]]);
  assert.equal(exportsCount,0);
- assert.equal(stores.guids.has(key('club','club_existing')),true);
+});
+
+test('restore retries after failed deletion and keeps partition batches bounded',async()=>{
+ const matches=Array.from({length:201},(_,i)=>`match_${i}`);
+ seedGraph([{pk:'club',rk:'club_test'},{pk:'ladder',rk:'ladder_test'},...relation('club_test','ladder_test'),
+   ...matches.flatMap(rk=>[{pk:'match',rk},...relation('ladder_test',rk)])]);
+ const backup=[{pk:'club',rk:'club_test'}];
+ failDeletes=true;
+ assert.equal((await clubRestore('club_test',backup)).status,500);
+ assert.equal(exportsCount,0);
+ assert.ok(deletes>0);
+ failDeletes=false;
+ assert.equal((await clubRestore('club_test')).status,200);
+ assert.equal(stores.guids.size,1);
+ assert.ok(transactions.some(([action,count])=>action==='delete'&&count===100));
+ assert.equal(maxActiveTransactions,8);
 });
 test('about and manifest remain public and never expose the bot key',async()=>{
  seed('guids','club','club_next',{name:'Next Club',url:'next.intra.club',foreground:'#00BFFF',background:'#B67233',suburb:'Example',team_request_until:123});
