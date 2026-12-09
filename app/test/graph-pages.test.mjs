@@ -27,7 +27,7 @@ before(async () => {
     render = (await server.ssrLoadModule('svelte/server')).render;
     guids = (await server.ssrLoadModule('/src/lib/stores/guids.ts')).guids;
     local = await server.ssrLoadModule('/src/lib/stores/local.ts');
-    pages = Object.fromEntries(await Promise.all(['group', 'team', 'ladder', 'round', 'match', 'user', 'comp', 'pair', 'club'].map(async type =>
+    pages = Object.fromEntries(await Promise.all(['group', 'team', 'ladder', 'round', 'match', 'user', 'comp', 'pair', 'club', 'league'].map(async type =>
         [type, (await server.ssrLoadModule(`/src/routes/${type}/[${type}_id]/+page.svelte`)).default])));
 });
 after(async () => { await server?.close(); });
@@ -411,7 +411,7 @@ test('Club details are public and the signed-in directory lists browsable entiti
     const options = signedIn.match(/<section aria-label="More Options" data-inline="false">([\s\S]*?)<\/section>/);
     assert.ok(options);
     assert.ok(options.index > signedIn.indexOf('href="/user/user_bob"'));
-    for (const type of ['ladder', 'comp', 'group', 'team']) {
+    for (const type of ['ladder', 'comp', 'group', 'team', 'league']) {
         assert.ok(options[1].includes(`href="/${type}/create"`));
         assert.ok(!signedIn.slice(0, options.index).includes(`href="/${type}/create"`));
     }
@@ -659,4 +659,35 @@ test('Only the profile owner sees the profile link in More Options', async () =>
     const other = await output('user', 'user_bob');
     assert.doesNotMatch(own, /aria-label="logout"/);
     assert.doesNotMatch(other, /aria-label="(?:More Options|profile)"/);
+});
+
+test('league pages list released fixtures and show score entry only after release', async () => {
+    const now = Date.now();
+    const rows = [
+        ...fixture(),
+        { pk: 'league', rk: 'league_test', name: 'Club League', state: 'active', match_format: 'single_set', season_id: 'season_test' },
+        { pk: 'season', rk: 'season_test', name: 'Season 1', state: 'active', closes_at: now + 80_000 },
+        { pk: 'league_test', rk: 'season_test' },
+        { pk: 'league_test', rk: 'user_alice', is_participant: true },
+        { pk: 'user_alice', rk: 'league_test', is_participant: true },
+        { pk: 'match', rk: 'match_league', name: 'Alice vs Bob', state: 'waiting', release_at: now - 80_000,
+            season_id: 'season_test', first_id: 'user_alice', second_id: 'user_bob', match_format: 'single_set',
+            league_points: 1, division: 1, round: 1, first_pair: 'pair_one', second_pair: 'pair_two' },
+        { pk: 'match_league', rk: 'league_test' },
+        { pk: 'match_league', rk: 'user_alice', role: 'competitor', slot: 1 },
+        { pk: 'match_league', rk: 'user_bob', role: 'competitor', slot: 2 },
+        { pk: 'user_alice', rk: 'match_league', role: 'competitor', slot: 1 },
+        { pk: 'season_test', rk: 'match_league' },
+        { pk: 'season_test', rk: 'pair_one', division: 1 },
+        { pk: 'season_test', rk: 'pair_two', division: 1 }
+    ];
+    assert.match(await output('league', 'user_alice', 'league_test', rows), /Division 1[\s\S]*Round 1[\s\S]*Alice vs Bob/);
+    assert.match(await output('user', 'user_alice', 'user_alice', rows), /Leagues[\s\S]*Club League[\s\S]*Alice vs Bob/);
+    const released = await output('match', 'user_alice', 'match_league', rows);
+    assert.match(released, /aria-label="Alice single set"[\s\S]*aria-label="submit"/);
+    assert.equal(hasAction(await output('match', 'user_admin', 'match_league', rows), 'submit'), false);
+    rows.find(row => row.rk === 'match_league' && row.pk === 'match').release_at = now + 80_000;
+    const scheduled = await output('match', 'user_alice', 'match_league', rows);
+    assert.match(scheduled, /This league round has not opened/);
+    assert.equal(hasAction(scheduled, 'submit'), false);
 });

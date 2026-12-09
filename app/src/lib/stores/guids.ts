@@ -231,9 +231,15 @@ export const isEntity = (row: GuidRow) => !isRelation(row);
 export const typeOf = (id: string) => id.split('_')[0];
 // Every entity page lives at /<type>/<id>, and its image is published as <id>.jpg
 export const hrefOf = (id: string) => `/${typeOf(id)}/${id}`;
-export const imageOf = (id: string) => typeOf(id) === 'club'
-	? `${PUBLIC_URL}/${id}.jpg`
-	: privateBlobUrl(`${PRIVATE_URL}/${id}.jpg`);
+export function imageOf(id: string): string {
+	const type = typeOf(id);
+	if (type === 'club') return `${PUBLIC_URL}/${id}.jpg`;
+	if (type === 'league') {
+		const club = relationsOf(id).find(row => typeOf(row.rk) === 'club');
+		if (club) return `${PUBLIC_URL}/${club.rk}.jpg`;
+	}
+	return privateBlobUrl(`${PRIVATE_URL}/${id}.jpg`);
+}
 // Register graph reads with Svelte's current reactive context. Reading through get()
 // alone would return fresh data but would not invalidate $derived or templates.
 const trackGraph = createSubscriber((update) => {
@@ -265,7 +271,7 @@ export function relationsOf(id: string): GuidRow[] {
 }
 
 export function isBrowsableEntity(entity: GuidRow | undefined): entity is GuidRow {
-	return !!entity && ['ladder', 'team', 'group', 'comp'].includes(entity.pk) &&
+	return !!entity && ['ladder', 'team', 'group', 'comp', 'league'].includes(entity.pk) &&
 		(entity.state === 'active' || (entity.pk === 'comp' && entity.state === 'open'));
 }
 

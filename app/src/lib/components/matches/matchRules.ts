@@ -44,7 +44,7 @@ export function matchSummary(matchId: string): string {
 		['challenger', 'defender', 'competitor'].includes(String(player.role))
 	);
 	const winner = players.find((player) => player.result === 'winner');
-	if (!winner) return '';
+	if (!winner) return entityOf(matchId)?.played === false ? 'unplayed' : '';
 	const loser = players.find((player) => player !== winner);
 	const theirs = gamesOf(loser);
 	const sets = gamesOf(winner)

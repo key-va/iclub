@@ -1,6 +1,6 @@
 import { clubSnapshots, type GraphRow } from "./doGuidsToPrivate";
 
-const clubOwned = new Set(["ladder", "comp", "team", "group", "pair", "round", "match", "message"]);
+const clubOwned = new Set(["ladder", "comp", "team", "group", "pair", "round", "match", "message", "league", "season"]);
 const shared = new Set(["user", "bot"]);
 const typeOf = (id: string) => id.split("_", 1)[0];
 const validKey = (key: unknown): key is string =>

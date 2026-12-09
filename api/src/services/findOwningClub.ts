@@ -2,12 +2,14 @@ import { odata, type TableClient } from "@azure/data-tables";
 
 const parentTypes: Record<string, string[]> = {
     ladder: [],
+    league: [],
+    season: ["league"],
     comp: [],
     team: [],
     group: [],
     round: ["team", "comp"],
     message: ["match", "round", "group"],
-    match: ["ladder", "comp", "team", "round"],
+    match: ["league", "ladder", "comp", "team", "round"],
 };
 
 export async function findOwningClub(client: TableClient, entityId: string): Promise<string | undefined> {

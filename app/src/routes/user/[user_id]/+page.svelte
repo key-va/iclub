@@ -6,6 +6,7 @@
 	import UserCompetition from '#lib/components/competitions/UserCompetition.svelte';
 	import MatchHistory from '#lib/components/matches/MatchHistory.svelte';
 	import UserGroup from '#lib/components/groups/UserGroup.svelte';
+	import UserLeague from '#lib/components/leagues/UserLeague.svelte';
 	import UserTeam from '#lib/components/teams/UserTeam.svelte';
 
 	import EntityHeader from '#lib/components/EntityHeader.svelte';
@@ -35,7 +36,7 @@
 	const relatedRows = $derived(
 		relationsOf(user_id).filter((row) => row.state !== 'left')
 	);
-	const reviewTypes = ['ladder', 'comp', 'team', 'group'];
+	const reviewTypes = ['ladder', 'comp', 'team', 'group', 'league'];
 	const viewingOwnPage = $derived(user_id === caller_id);
 	const adminClubs = $derived(viewingOwnPage
 		? relatedRows.filter(row => typeOf(row.rk) === 'club' && row.is_admin === true)
@@ -63,11 +64,20 @@
 	const teams = $derived(activeMemberships.filter((row) => typeOf(row.rk) === 'team'));
 	const ladders = $derived(activeMemberships.filter((row) => typeOf(row.rk) === 'ladder'));
 
+	const leagues = $derived(activeMemberships.filter(row => {
+		if (typeOf(row.rk) !== 'league') return false;
+		if (row.is_participant === true || row.is_admin === true) return true;
+		const seasonId = entityOf(row.rk)?.season_id;
+		return typeof seasonId === 'string' && entityOf(seasonId)?.state === 'active' &&
+			relatedRows.some(link => typeOf(link.rk) === 'match' && entityOf(link.rk)?.season_id === seasonId);
+	}));
+
 	const sections = $derived([
 		{ type: 'ladder', title: 'Ladders', memberships: ladders },
 		{ type: 'comp', title: 'Competitions', memberships: competitions },
 		{ type: 'team', title: 'Teams', memberships: teams },
-		{ type: 'group', title: 'Groups', memberships: groups }
+		{ type: 'group', title: 'Groups', memberships: groups },
+		{ type: 'league', title: 'Leagues', memberships: leagues }
 	]);
 </script>
 
@@ -105,6 +115,8 @@
 					<UserCompetition user={user_entity} competition={membership} />
 				{:else if section.type === 'team'}
 					<UserTeam user={user_entity} team={membership} />
+				{:else if section.type === 'league'}
+					<UserLeague {membership} userId={user_id} />
 				{:else}
 					<UserGroup user={user_entity} group={membership} />
 				{/if}

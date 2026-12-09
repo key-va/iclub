@@ -275,3 +275,10 @@ export const rejectJoinRequest = (id: string, userId: string) =>
 
 export const rejectCreationRequest = (id: string) =>
 	mutateWithSubject(`${typeOf(id)}/${id}/reject-creation`);
+
+export const createLeague = (name: string, matchFormat: string) =>
+	mutateWithSubject('league/create', { name, match_format: matchFormat });
+export const leagueAction = (leagueId: string, action: 'activate' | 'join' | 'leave' | 'start' | 'end',
+	data: Record<string, unknown> = {}) => mutateWithSubject(`league/${leagueId}/${action}`, data);
+export const recordLeagueResult = (leagueId: string, matchId: string, action: 'score' | 'award' | 'unplayed',
+	data: Record<string, unknown> = {}) => mutateWithSubject(`league/${leagueId}/${action}`, { ...data, match_id: matchId });

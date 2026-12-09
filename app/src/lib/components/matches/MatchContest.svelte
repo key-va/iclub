@@ -9,7 +9,7 @@
 	import ActionConfirmation from '#lib/components/ActionConfirmation.svelte';
 
 	import EntityActions from '#lib/components/EntityActions.svelte';
-	import { completeMatch, recordElimResult } from '#lib/stores/remote.ts';
+	import { completeMatch, recordElimResult, recordLeagueResult } from '#lib/stores/remote.ts';
 
 	import { local } from '#lib/stores/local.ts';
 	import {
@@ -26,8 +26,10 @@
 
 	import RouteLink from '#lib/components/routeLink.svelte';
 
-	let { match, ladder, elim }: { match: GuidRow; ladder?: GuidRow; elim?: GuidRow } = $props();
-	const parent = $derived(elim ?? ladder);
+	let { match, ladder, elim, league, season, canSettle = false }: {
+		match: GuidRow; ladder?: GuidRow; elim?: GuidRow; league?: GuidRow; season?: GuidRow; canSettle?: boolean
+	} = $props();
+	const parent = $derived(league ?? elim ?? ladder);
 	const pairImageId = $derived(parent?.format === 'doubles' ? parent.rk : undefined);
 	const caller_id = $derived($local.caller_id);
 	const matchId = $derived(match.rk);
@@ -44,10 +46,10 @@
 	);
 	const slots = $derived(elim ? competitionSlots(match) : []);
 	const challenger = $derived(
-		elim ? slots[0] : players.find((player) => player.role === 'challenger')
+		league ? relationsOf(matchId).find(row => row.rk === match.first_id) : elim ? slots[0] : players.find((player) => player.role === 'challenger')
 	);
 	const defender = $derived(
-		elim ? slots[1] : players.find((player) => player.role === 'defender')
+		league ? relationsOf(matchId).find(row => row.rk === match.second_id) : elim ? slots[1] : players.find((player) => player.role === 'defender')
 	);
 
 	const isLadderAdmin = $derived(
@@ -58,19 +60,22 @@
 	);
 	const isElimAdmin = $derived(!!elim && relationsOf(elim.rk)
 		.some((row) => row.rk === caller_id && row.is_admin === true));
+	const isLeagueAdmin = $derived(!!league && relationsOf(league.rk)
+		.some(row => row.rk === caller_id && row.is_admin === true));
 	const roundRobin = $derived(elim?.comp_system === 'round_robin');
 	const correctionRelevant = $derived(!!elim && isElimAdmin && match.state === 'complete');
-	const canCorrect = $derived(!!elim && correctionRelevant &&
-		(roundRobin ? elim.state !== 'complete' : nextCompetitionMatch(elim.rk, match)?.state !== 'complete'));
+	const canCorrect = $derived((isLeagueAdmin && season?.state === 'active' && match.state === 'complete') || (!!elim && correctionRelevant &&
+		(roundRobin ? elim.state !== 'complete' : nextCompetitionMatch(elim.rk, match)?.state !== 'complete')));
 	let correcting = $state(false);
 	const isPlayer = $derived(
 		elim
 			? slots.some((slot) => entrantIncludesUser(slot?.rk, caller_id))
 			: matchUsers.some((user) => user.rk === caller_id &&
-				['challenger', 'defender', 'participant'].includes(String(user.role)))
+				['challenger', 'defender', 'participant', 'competitor'].includes(String(user.role)))
 	);
 	const showScores = $derived(
-		match.state === 'active' ||
+		(league ? season?.state === 'active' && match.state !== 'complete' &&
+			(isLeagueAdmin || (!canSettle && isPlayer)) : match.state === 'active') ||
 		(canCorrect && correcting)
 	);
 	// One row of inputs per set, labelled by match format
@@ -80,7 +85,7 @@
 		best_of_three: ['set 1', 'set 2', 'tie break'],
 		fast_four: ['set 1', 'set 2', 'set 3']
 	};
-	const matchFormat = $derived(String(parent?.match_format ?? matchFormatSetting.default));
+	const matchFormat = $derived(String((league ? match.match_format : parent?.match_format) ?? matchFormatSetting.default));
 	const labels = $derived(
 		setLabels[matchFormat] ??
 			setLabels.super_set
@@ -114,7 +119,7 @@
 			(player) => player?.result === 'winner'
 		);
 		const loser = winner === challenger ? defender : challenger;
-		if (!winner) return '';
+		if (!winner) return league && isComplete ? 'unplayed' : '';
 		const mine = winner === challenger ? recordedChallenger : recordedDefender;
 		const theirs =
 			winner === challenger ? recordedDefender : recordedChallenger;
@@ -201,7 +206,7 @@
 
 <SummaryHelp {help}>
 	{#snippet actions()}
-		{#if challenger && defender && !elim}
+		{#if challenger && defender && !elim && !league}
 			<MatchActions
 				inline
 				{match}
@@ -216,13 +221,13 @@
 			left={{
 				href: hrefOf(challenger.rk),
 				title: nameOf(challenger.rk),
-				description: roleText(challenger, elim ? 'competitor' : 'challenger'),
+				description: roleText(challenger, (elim || league) ? 'competitor' : 'challenger'),
 				image: imageOf(pairImageId ?? challenger.rk)
 			}}
 			right={{
 				href: hrefOf(defender.rk),
 				title: nameOf(defender.rk),
-				description: roleText(defender, elim ? 'competitor' : 'defender'),
+				description: roleText(defender, (elim || league) ? 'competitor' : 'defender'),
 				image: imageOf(pairImageId ?? defender.rk)
 			}}
 		/>
@@ -294,27 +299,40 @@
 			showLabel
 			name={correcting ? 'save correction' : 'submit'}
 			message={`${scoreSummary}?`}
-			action={() => elim
+			action={() => league
+				? recordLeagueResult(league.rk, matchId, 'score', { first_score: challengerSets, second_score: defenderSets })
+				: elim
 				? submitElimScore()
 				: completeMatch(matchId, {
 					challenger_score: challengerSets,
 					defender_score: defenderSets
 				})}
-			disabled={!scoreValid || !(isPlayer || isLadderAdmin || isElimAdmin)
-				|| (!!elim && challengerWon === defenderWon)}
+			disabled={!scoreValid || !(isPlayer || isLadderAdmin || isElimAdmin || isLeagueAdmin)
+				|| (!!(elim || league) && challengerWon === defenderWon)}
 			onsuccess={() => { correcting = false; }}
 		/>
 	{/if}
+{/if}
+
+{#if league && isLeagueAdmin && canSettle && !isComplete && challenger && defender}
+	<div class="row right action-row">
+		<ActionConfirmation inline name={`award ${nameOf(challenger.rk)}`}
+			action={() => recordLeagueResult(league!.rk, matchId, 'award', { slot: 1 })} />
+		<ActionConfirmation inline name={`award ${nameOf(defender.rk)}`}
+			action={() => recordLeagueResult(league!.rk, matchId, 'award', { slot: 2 })} />
+		<ActionConfirmation inline name="mark unplayed"
+			action={() => recordLeagueResult(league!.rk, matchId, 'unplayed')} />
+	</div>
 {/if}
 
 {#if !elim || challenger && defender}
 	<MessageThread parentId={matchId} showTime />
 {/if}
 <RouteLink
-	href={hrefOf((elim ?? ladder)?.rk ?? '')}
-	title={(elim ?? ladder)?.name ?? 'someone'}
-	description={elim ? 'competition' : 'ladder'}
-	image={imageOf((elim ?? ladder)?.rk ?? '')}
+	href={hrefOf((league ?? elim ?? ladder)?.rk ?? '')}
+	title={(league ?? elim ?? ladder)?.name ?? 'someone'}
+	description={league ? 'league' : elim ? 'competition' : 'ladder'}
+	image={imageOf((league ?? elim ?? ladder)?.rk ?? '')}
 ></RouteLink>
 
 {#if canCorrect}
@@ -330,7 +348,7 @@
 				}} />
 		{/snippet}
 	</EntityActions>
-{:else}
+{:else if !league}
 	<MatchActions
 		{match}
 		section="options"
