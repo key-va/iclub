@@ -202,25 +202,6 @@
 					: {}}
 			/>
 		{/if}
-
-		{#if showScores && (!elim || challenger && defender)}
-			<ActionConfirmation
-				inline
-				arrow
-				showLabel
-				name={correcting ? 'save correction' : 'submit'}
-				message={`${scoreSummary}?`}
-				action={() => elim
-					? submitElimScore()
-					: completeMatch(matchId, {
-						challenger_score: challengerSets,
-						defender_score: defenderSets
-					})}
-				disabled={!scoreValid || !(isPlayer || isLadderAdmin || isElimAdmin)
-					|| (!!elim && challengerWon === defenderWon)}
-				onsuccess={() => { correcting = false; }}
-			/>
-		{/if}
 	{/snippet}
 	{#if challenger && defender}
 		<VersusLink
@@ -296,6 +277,21 @@
 				</div>
 			{/if}
 		</div>
+		<ActionConfirmation
+			arrow
+			showLabel
+			name={correcting ? 'save correction' : 'submit'}
+			message={`${scoreSummary}?`}
+			action={() => elim
+				? submitElimScore()
+				: completeMatch(matchId, {
+					challenger_score: challengerSets,
+					defender_score: defenderSets
+				})}
+			disabled={!scoreValid || !(isPlayer || isLadderAdmin || isElimAdmin)
+				|| (!!elim && challengerWon === defenderWon)}
+			onsuccess={() => { correcting = false; }}
+		/>
 	{/if}
 {/if}
 

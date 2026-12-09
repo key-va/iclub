@@ -154,7 +154,6 @@
 </div>
 
 <style>
-	.summary-copy { padding-top: 0; }
 	.section-help { padding: 0.5em 2em; }
 
 	.page {

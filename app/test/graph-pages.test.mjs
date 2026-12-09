@@ -274,8 +274,7 @@ test('team rosters sort by name and upcoming rounds sort by rank regardless of s
     assert.match(upcoming, /data-colour="green"[^>]*><a [^>]*>Bob<\/a><p>playing • played 0 • rank 1[\s\S]*Alice<\/a><p>playing • played 1 • rank 2[\s\S]*Administrator<\/a><p>playing • played 0 • unranked/);
     rows.find(row => row.pk === 'round' && row.rk === 'round_test').state = 'complete';
     const finished = await output('round', 'user_admin', undefined, rows);
-    assert.match(finished, /Alice<\/a><p>playing[\s\S]*Bob<\/a><p>playing/);
-    assert.doesNotMatch(finished, /played \d+ • (?:rank|unranked)/);
+    assert.match(finished, /Bob<\/a><p>playing • played 1 • rank 1[\s\S]*Alice<\/a><p>playing • played 2 • rank 2[\s\S]*Administrator<\/a><p>playing • played 1 • unranked/);
 
     rows.find(row => row.pk === 'round' && row.rk === 'round_test').state = 'pending';
     for (const row of rows.filter(row => row.pk === 'round_test' && row.role === 'selected'))
@@ -567,7 +566,7 @@ test('Competition rounds and user profiles show active matches and elimination s
     const match = await output('match', 'user_alice', 'match_final', rows);
     assert.match(match, /competitor/);
     assert.doesNotMatch(match, />challenger<|>defender</);
-    assert.match(match, /aria-label="submit"[\s\S]*aria-label="help"/);
+    assert.match(match, /aria-label="help"[\s\S]*<input[^>]+inputmode="numeric"[\s\S]*<button[^>]+class="grey"[^>]+aria-label="submit"[^>]+disabled/);
     assert.match(match, /aria-label="More Options"[\s\S]*aria-label="forfeit"/);
     const adminRows = [...rows, { pk: 'comp_test', rk: 'user_bob', is_admin: true }];
     assert.equal(hasAction(await output('match', 'user_bob', 'match_final', adminRows), 'forfeit'), false);
