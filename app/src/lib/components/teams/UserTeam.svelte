@@ -34,7 +34,7 @@
 			? 'pending club approval'
 			: member
 				? teamDescription(entity)
-				: 'pending'
+				: 'join request pending'
 	);
 	const rounds = $derived(
 		member ? outstandingTeamRounds(user.rk, team.rk) : []
