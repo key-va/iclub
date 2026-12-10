@@ -4,6 +4,7 @@
 	import { entityOf, hrefOf, imageOf, nameOf, relationsOf, type GuidRow } from '#lib/stores/guids.ts';
 	import { leagueAction } from '#lib/stores/remote.ts';
 	import EntityAdmins from '#lib/components/EntityAdmins.svelte';
+	import { bracketOf, leagueSeasonMatches, leagueStandings } from '#lib/components/leagues/leagueStandings.ts';
 	import { playerLeagueMatches } from '#lib/components/leagues/leagueMatches.ts';
 	import EntityHeader from '#lib/components/EntityHeader.svelte';
 	import SummaryHelp from '#lib/components/SummaryHelp.svelte';
@@ -23,9 +24,7 @@
 	const links = $derived(relationsOf(id));
 	const member = $derived(links.find(row => row.rk === $local.caller_id));
 	const admin = $derived(member?.is_admin === true);
-	function bracketOf(row: GuidRow) {
-		return typeof row.division === 'number' && Number.isSafeInteger(row.division) && row.division > 0 ? row.division : 1;
-	}
+
 	const entrants = $derived(links.filter(row => row.rk.startsWith('user_') &&
 		(row.is_participant === true || row.state === 'pending'))
 		.sort((a, b) => Number(b.is_participant === true) - Number(a.is_participant === true) ||
@@ -53,15 +52,8 @@
 	const format = $derived(matchFormatSetting.values[league?.match_format as keyof typeof matchFormatSetting.values]?.label);
 	const closed = $derived(season?.scoring_closed === true);
 
-	function seasonMatches(item: GuidRow) {
-		return relationsOf(item.rk).filter(row => row.rk.startsWith('match_'))
-			.flatMap(row => entityOf(row.rk) ?? [])
-			.sort((a, b) => Number(a.division) - Number(b.division) ||
-				Number(a.round) - Number(b.round) || Number(b.league_points) - Number(a.league_points) ||
-				a.rk.localeCompare(b.rk));
-	}
 
-	const matches = $derived(season ? seasonMatches(season) : []);
+	const matches = $derived(season ? leagueSeasonMatches(season) : []);
 	const personalMatches = $derived(season?.state === 'active' && $local.caller_id
 		? playerLeagueMatches($local.caller_id, season) : []);
 	const ongoing = $derived(season?.state === 'active'
@@ -69,29 +61,11 @@
 	const incomplete = $derived(matches.filter(match => match.state === 'incomplete'));
 	const completed = $derived(matches.filter(match => match.state === 'complete'));
 
-	function standings(item: GuidRow, results: GuidRow[]) {
-		const pairs = relationsOf(item.rk).filter(row => row.rk.startsWith('pair_')).map(row => {
-			let points = Number(row.points ?? 0);
-			let played = Number(row.played ?? 0);
-			if (item.state !== 'complete') {
-				for (const match of results) {
-					if (match.winner_pair === row.rk) points += Number(match.league_points);
-					if (match.played === true && [match.first_pair, match.second_pair].includes(row.rk)) played++;
-				}
-			}
-			return { rk: row.rk, division: Number(row.division), points, played };
-		});
-		return [...new Set(pairs.map(pair => pair.division))].sort((a, b) => a - b)
-			.map(division => ({
-				division,
-				pairs: pairs.filter(pair => pair.division === division)
-					.sort((a, b) => b.points - a.points || b.played - a.played || a.rk.localeCompare(b.rk))
-			}));
-	}
+
 </script>
 
 {#snippet leaderboard(item: GuidRow | undefined, results: GuidRow[], showEntrants = false)}
-	{@const pairs = item ? standings(item, results).flatMap(division => division.pairs) : []}
+	{@const pairs = item ? leagueStandings(item, results).flatMap(division => division.pairs) : []}
 	<div class="group">
 		{#if showEntrants}
 			{#each entrants as player (player.rk)}
@@ -124,8 +98,8 @@
 								action={() => leagueAction(id, 'bracket', { user_id: player.rk, from: bracket, to: bracket + 1 })} />
 						{/if}
 					{:else}
-						<ActionQuick inline name="accept" action={() => leagueAction(id, 'accept', { user_id: player.rk })} />
 						<RejectJoinRequest entityId={id} userId={player.rk} />
+						<ActionQuick inline name="accept" action={() => leagueAction(id, 'accept', { user_id: player.rk })} />
 					{/if}
 				{/snippet}
 				{#key accepted}
@@ -164,9 +138,6 @@
 				{/if}
 			{/snippet}
 		</SummaryHelp>
-		{#if admin && league.state === 'active' && season?.state !== 'active' && season?.state !== 'drawing' && bracketCounts.size && !validBrackets}
-			<div class="group"><p class="info center">Each bracket needs six or eight accepted players.</p></div>
-		{/if}
 		{#if season?.state === 'active' && personalMatches.length}
 			<HiddenOptions title="Your Matches" badge={personalMatches.length} />
 			{@render matchRows(personalMatches)}
@@ -199,7 +170,7 @@
 		{#if seasons.length}
 			<HiddenOptions title="Past Seasons" badge={seasons.length}>
 				{#each seasons as previous (previous.rk)}
-					{@const results = seasonMatches(previous)}
+					{@const results = leagueSeasonMatches(previous)}
 					<HiddenOptions title={previous.name}>
 						{@render leaderboard(previous, results)}
 						{@render matchRows(results.filter(match => match.state === 'complete' || match.state === 'incomplete'))}

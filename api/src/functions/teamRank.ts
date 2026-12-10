@@ -1,5 +1,5 @@
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { withTeam, get, reply } from "../services/teamActions";
+import { client, withTeam, get, reply } from "../services/teamActions";
 import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { isTeamAdmin, isTeamMember, rankedTeamMembers, saveTeamRank, saveTeamRankOrder } from "../services/teamRelations";
 
@@ -11,7 +11,9 @@ export async function teamRank(request: HttpRequest, context: InvocationContext)
         const userId = data.user_id;
         if (typeof userId !== "string" || !userId.startsWith("user_"))
             return reply(400, "user_id is required");
-        if (typeof data.ranked !== "boolean") return reply(400, "ranked must be true or false");
+        const swap = data.swap;
+        if (swap === undefined && typeof data.ranked !== "boolean")
+            return reply(400, "Supply a rank action or an adjacent rank swap");
 
         const member = graph.relations.find((row) => row.rowKey === userId);
         if (!member || ["left", "pending", "rejecting"].includes(member.state) ||
@@ -19,6 +21,32 @@ export async function teamRank(request: HttpRequest, context: InvocationContext)
             return reply(409, "Only current team members can be ranked");
 
         const ranked = rankedTeamMembers(graph.relations);
+        if (swap !== undefined) {
+            if (!swap || typeof swap !== "object" || Array.isArray(swap))
+                return reply(400, "An adjacent rank swap is required");
+            const { user_id, from, to } = swap as Record<string, unknown>;
+            if (typeof user_id !== "string" || typeof from !== "number" || typeof to !== "number" ||
+                !Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 1 || to < 1 || from === to)
+                return reply(400, "An adjacent player and both ranks are required");
+            const index = ranked.findIndex(row => row.rowKey === userId);
+            const adjacentIndex = ranked.findIndex(row => row.rowKey === user_id);
+            if (index < 0 || adjacentIndex < 0 || Math.abs(index - adjacentIndex) !== 1)
+                return reply(409, "The players must occupy adjacent ranks");
+            const adjacent = ranked[adjacentIndex];
+            const alreadySwapped = Number(member.rank) === to && Number(adjacent.rank) === from;
+            if (!alreadySwapped && (Number(member.rank) !== from || Number(adjacent.rank) !== to))
+                return reply(409, "The ranks have changed. Refresh and try again");
+            if (!alreadySwapped) {
+                await client.submitTransaction([
+                    ["update", { partitionKey: teamId, rowKey: userId, rank: to }, "Merge", { etag: member.etag }],
+                    ["update", { partitionKey: teamId, rowKey: adjacent.rowKey, rank: from }, "Merge", { etag: adjacent.etag }]
+                ]);
+            }
+            await saveTeamRank(teamId, member, to);
+            await saveTeamRank(teamId, adjacent, from);
+            await doGuidsToPrivate();
+            return reply(200, "Ranks swapped", undefined, teamId);
+        }
         if (!data.ranked) {
             await saveTeamRank(teamId, member, 0);
             await saveTeamRankOrder(teamId, ranked.filter((row) => row.rowKey !== userId));

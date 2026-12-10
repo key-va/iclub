@@ -135,10 +135,15 @@
 				</div>
 			{/if}
 
-			<HiddenOptions title="Users" badge={users.length} />
-			{#each users as user (user.rk)}
-				{@render entityRow(user)}
-			{/each}
+			{#if users.length}
+				<HiddenOptions title="Users" badge={users.length}>
+					{#each users as user (user.rk)}
+						{@render entityRow(user)}
+					{/each}
+				</HiddenOptions>
+			{:else}
+				<HiddenOptions title="Users" badge={0} />
+			{/if}
 			<HiddenOptions title="More Options" inline={false}>
 				{#each sections as section (section.type)}
 					<RouteLink

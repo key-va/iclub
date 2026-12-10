@@ -113,6 +113,8 @@ export const createMatch = (
 
 export const setTeamMemberRank = (teamId: string, userId: string, ranked: boolean) =>
 	mutate(`team/${teamId}/rank`, { user_id: userId, ranked });
+export const swapTeamMemberRank = (teamId: string, userId: string, adjacentId: string, from: number, to: number) =>
+	mutate(`team/${teamId}/rank`, { user_id: userId, swap: { user_id: adjacentId, from, to } });
 export const acceptTeamMember = (teamId: string, userId: string) =>
 	mutate(`team/${teamId}/accept`, { user_id: userId });
 export const acceptGroupMember = (groupId: string, userId: string) =>

@@ -15,7 +15,7 @@
 		nameOf
 	} from '#lib/stores/guids.ts';
 	import {
-		isTeamMember,
+		isTeamMember, teamRankOrder,
 		isTeamAdmin,
 		jsonArray,
 		roundView,
@@ -58,7 +58,7 @@
 			.sort((a, b) => a.date.localeCompare(b.date))
 	);
 	const members = $derived(users.filter((u) => isTeamMember(u) && u.state !== 'pending' && u.state !== 'rejecting')
-		.sort((a, b) => nameOf(a.rk).localeCompare(nameOf(b.rk))));
+		.sort((a, b) => teamRankOrder(a) - teamRankOrder(b) || nameOf(a.rk).localeCompare(nameOf(b.rk))));
 	const pending = $derived(users.filter((u) => u.state === 'pending'));
 	const standings = $derived(jsonArray(teamView(team).standings));
 	const nextRound = $derived(futureRounds.find((round) =>
@@ -125,8 +125,8 @@
 	</HiddenOptions>
 
 	<HiddenOptions title="Team Members">
-		{#each members as user (user.rk)}
-			<TeamUser {team} {user} />
+		{#each members as user, index (user.rk)}
+			<TeamUser {team} {user} above={members[index - 1]} below={members[index + 1]} />
 		{/each}
 	</HiddenOptions>
 {/if}

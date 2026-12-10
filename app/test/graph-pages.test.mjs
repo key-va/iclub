@@ -263,9 +263,13 @@ test('team rosters sort by name and upcoming rounds sort by rank regardless of s
     );
 
     const team = await output('team', 'user_admin', undefined, rows);
-    assert.match(team, /Team Members[\s\S]*data-colour="orange"[^>]*><a [^>]*>Administrator<\/a><p>unranked<\/p>[\s\S]*data-colour="green"[^>]*><a [^>]*>Alice<\/a><p>rank 2<\/p>[\s\S]*data-colour="green"[^>]*><a [^>]*>Bob<\/a><p>rank 1<\/p>/);
+    assert.match(team, /Team Members[\s\S]*data-colour="green"[^>]*><a [^>]*>Bob<\/a><p>rank 1<\/p>[\s\S]*data-colour="green"[^>]*><a [^>]*>Alice<\/a><p>rank 2<\/p>[\s\S]*data-colour="orange"[^>]*><a [^>]*>Administrator<\/a><p>unranked<\/p>/);
     assert.equal(hasAction(team, 'Unrank Bob'), true);
+    assert.equal(hasAction(team, 'Move Bob up a rank'), true);
+    assert.equal(hasAction(team, 'Move Bob down a rank'), true);
+    assert.equal(hasAction(team, 'Rank Bob'), false);
     assert.equal(hasAction(team, 'Rank Administrator'), true);
+    assert.equal(hasAction(team, 'Unrank Administrator'), false);
     const visitor = await output('team', 'user_visitor', undefined, rows);
     assert.equal(hasAction(visitor, 'Unrank Bob'), false);
     assert.match(visitor, /data-colour="green"[^>]*><a [^>]*>Bob<\/a><p>rank 1<\/p>/);
@@ -407,7 +411,7 @@ test('Club details are public and the signed-in directory lists browsable entiti
     assert.doesNotMatch(signedIn, /Pending team|Pending group|Pending comp|Finished draw/);
     assert.doesNotMatch(signedIn, /aria-label="(?:Ladders|Comps|Groups|Teams)"/);
     assert.match(signedIn.replaceAll(/<!--.*?-->/g, ''), /<div class="group">\s*<article><a [^>]*>Open ladder[\s\S]*?Open entries<\/a><p>comp<\/p><\/article>\s*<\/div>\s*<section aria-label="Users"/);
-    assert.match(signedIn, /aria-label="Users" data-count="2"[\s\S]*href="\/user\/user_alice">Alice[\s\S]*href="\/user\/user_bob">Bob/);
+    assert.match(signedIn, /<section aria-label="Users" data-count="2">[\s\S]*href="\/user\/user_alice">Alice[\s\S]*href="\/user\/user_bob">Bob[\s\S]*?<\/section>/);
     const options = signedIn.match(/<section aria-label="More Options" data-inline="false">([\s\S]*?)<\/section>/);
     assert.ok(options);
     assert.ok(options.index > signedIn.indexOf('href="/user/user_bob"'));
@@ -677,11 +681,13 @@ test('league pages list released fixtures and show score entry only after releas
         { pk: 'match_league', rk: 'user_bob', role: 'competitor', slot: 2 },
         { pk: 'user_alice', rk: 'match_league', role: 'competitor', slot: 1 },
         { pk: 'season_test', rk: 'match_league' },
-        { pk: 'season_test', rk: 'pair_one', division: 1 },
-        { pk: 'season_test', rk: 'pair_two', division: 1 }
+        { pk: 'season_test', rk: 'pair_one', division: 2 },
+        { pk: 'season_test', rk: 'pair_two', division: 2 },
+        { pk: 'season_test', rk: 'pair_three', division: 2 },
+        { pk: 'user_alice', rk: 'pair_two', role: 'member' }
     ];
-    assert.match(await output('league', 'user_alice', 'league_test', rows), /Your Matches[\s\S]*Alice vs Bob[\s\S]*Standings[\s\S]*bracket 1 • 0 points[\s\S]*Ongoing Matches[\s\S]*Alice vs Bob[\s\S]*Completed Matches/);
-    assert.match(await output('user', 'user_alice', 'user_alice', rows), /Leagues[\s\S]*Club League[\s\S]*Alice vs Bob/);
+    assert.match(await output('league', 'user_alice', 'league_test', rows), /Your Matches[\s\S]*Alice vs Bob[\s\S]*Standings[\s\S]*bracket 2 • 0 points[\s\S]*Ongoing Matches[\s\S]*Alice vs Bob[\s\S]*Completed Matches/);
+    assert.match(await output('user', 'user_alice', 'user_alice', rows), /Leagues[\s\S]*Club League<\/a><p>bracket 2 • rank 3<\/p>[\s\S]*Alice vs Bob/);
     const released = await output('match', 'user_alice', 'match_league', rows);
     assert.match(released, /aria-label="Alice single set"[\s\S]*aria-label="submit"/);
     assert.equal(hasAction(await output('match', 'user_admin', 'match_league', rows), 'submit'), false);
@@ -709,7 +715,7 @@ test('league requests follow the ladder layout and pending league creations appe
         { pk: 'user_alice', rk: 'league_test', state: 'pending', is_participant: false }
     ];
     const admin = await output('league', 'user_admin', 'league_test', rows);
-    assert.match(admin, /data-colour="green"[^>]*><a [^>]*>Bob[\s\S]*bracket 2[\s\S]*aria-label="pending"[\s\S]*aria-label="move up a bracket"[\s\S]*aria-label="move down a bracket"[\s\S]*data-colour="orange"[^>]*><a [^>]*>Alice[\s\S]*waiting to join[\s\S]*aria-label="accept"[\s\S]*aria-label="Standings" data-count="0"/);
+    assert.match(admin, /data-colour="green"[^>]*><a [^>]*>Bob[\s\S]*bracket 2[\s\S]*aria-label="pending"[\s\S]*aria-label="move up a bracket"[\s\S]*aria-label="move down a bracket"[\s\S]*data-colour="orange"[^>]*><a [^>]*>Alice[\s\S]*waiting to join[\s\S]*aria-label="reject"[\s\S]*aria-label="accept"[\s\S]*aria-label="Standings" data-count="0"/);
     assert.doesNotMatch(admin, /Join Requests/);
     assert.match(admin, /League Admin[\s\S]*More Options[\s\S]*aria-label="start season"/);
     const applicant = (await output('league', 'user_alice', 'league_test', rows)).replaceAll(/<!--.*?-->/g, '');

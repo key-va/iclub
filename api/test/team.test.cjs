@@ -50,6 +50,14 @@ class TableClient {
             etag: String(Math.random()),
         });
     }
+    async submitTransaction(actions) {
+        for (const [kind, row, mode, options] of actions) {
+            assert.equal(kind, "update");
+            assert.equal(mode, "Merge");
+            if (get(row.partitionKey, row.rowKey)?.etag !== options.etag) throw { statusCode: 412 };
+        }
+        for (const [, row, mode, options] of actions) await this.updateEntity(row, mode, options);
+    }
     async deleteEntity(pk, rk) {
         if (!rows.delete(key(pk, rk))) throw { statusCode: 404 };
     }
@@ -353,6 +361,19 @@ test("team admins can rank and unrank members throughout the season", async () =
     assert.equal((await rank(A, B, true)).status, 200);
     assert.equal((await rank(A, U, true)).status, 200);
     assert.deepEqual([get(T, U).rank, get(T, B).rank, get(T, A).rank], [1, 2, undefined]);
+
+    const swap = (caller, user, adjacent, from, to) =>
+        routes.get("team/{team_id}/rank").handler(
+            request(caller, { user_id: user, swap: { user_id: adjacent, from, to } }, { team_id: T }), context,
+        );
+    assert.equal((await swap(U, U, B, 1, 2)).status, 403);
+    assert.equal((await swap(A, U, A, 1, 3)).status, 409);
+    assert.equal((await swap(A, U, B, 1, 2)).status, 200);
+    assert.equal((await swap(A, U, B, 1, 2)).status, 200);
+    assert.deepEqual([get(T, U).rank, get(T, B).rank], [2, 1]);
+    mirrored();
+    assert.equal((await swap(A, U, B, 2, 1)).status, 200);
+    assert.deepEqual([get(T, U).rank, get(T, B).rank], [1, 2]);
 
     assert.equal((await rank(A, U, false)).status, 200);
     assert.deepEqual([get(T, U).rank, get(T, B).rank], [0, 1]);

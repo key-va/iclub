@@ -4,6 +4,7 @@
 	import { leagueAction } from '#lib/stores/remote.ts';
 	import ProfileJoinActions from '#lib/components/ProfileJoinActions.svelte';
 	import RouteLink from '#lib/components/routeLink.svelte';
+	import { bracketOf, leagueStandings } from './leagueStandings.ts';
 	import { playerLeagueMatches } from './leagueMatches.ts';
 	import HiddenOptions from '#lib/components/hiddenOptions.svelte';
 
@@ -15,11 +16,25 @@
 		season?.state !== 'drawing' && relationsOf(membership.rk)
 			.some(row => row.rk === $local.caller_id && row.is_admin === true));
 	const matches = $derived(season?.state === 'active' ? playerLeagueMatches(userId, season) : []);
+	const description = $derived.by(() => {
+		if (pending) return 'join request pending';
+		if (season?.state === 'active' || season?.state === 'complete') {
+			const pairIds = new Set(relationsOf(userId).filter(row => row.rk.startsWith('pair_') && row.role === 'member')
+				.map(row => row.rk));
+			if (pairIds.size) {
+				for (const bracket of leagueStandings(season)) {
+					const index = bracket.pairs.findIndex(pair => pairIds.has(pair.rk));
+					if (index >= 0) return `bracket ${bracket.division} • rank ${index + 1}`;
+				}
+			}
+		}
+		return membership.is_participant === true ? `bracket ${bracketOf(membership)}` : 'league';
+	});
 </script>
 
 <div class="group">
 	<RouteLink href={hrefOf(membership.rk)} title={nameOf(membership.rk)} image={imageOf(membership.rk)}
-		description={membership.state === 'pending' ? 'join request pending' : season?.state === 'active' ? String(season.name) : 'league'} />
+		{description} />
 	{#if canReview}
 		<ProfileJoinActions entityId={membership.rk} {userId}
 			accept={() => leagueAction(membership.rk, 'accept', { user_id: userId })} />
