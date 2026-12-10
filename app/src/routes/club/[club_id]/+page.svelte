@@ -135,6 +135,13 @@
 						{/each}
 					</div>
 				{/if}
+				{#each section.types.flatMap(type => sections.filter(option => option.type === type)) as option (option.type)}
+					<RouteLink
+						href={`/${option.type}/create${option.type === 'team' ? '' : nameQuery}`}
+						title={option.createTitle}
+						description={option.createDescription}
+					/>
+				{/each}
 			{/each}
 
 			<HiddenOptions title="Users">
@@ -142,15 +149,6 @@
 					{@render entityRow(user)}
 				{:else}
 					<p class="info center">No users found</p>
-				{/each}
-			</HiddenOptions>
-			<HiddenOptions title="More Options" inline={false}>
-				{#each sections as section (section.type)}
-					<RouteLink
-						href={`/${section.type}/create${section.type === 'team' ? '' : nameQuery}`}
-						title={section.createTitle}
-						description={section.createDescription}
-					/>
 				{/each}
 			</HiddenOptions>
 		{/if}
