@@ -66,7 +66,7 @@
 
 	const leagues = $derived(activeMemberships.filter(row => {
 		if (typeOf(row.rk) !== 'league') return false;
-		if (row.is_participant === true || row.is_admin === true) return true;
+		if (row.is_participant === true || row.is_admin === true || row.state === 'pending') return true;
 		const seasonId = entityOf(row.rk)?.season_id;
 		return typeof seasonId === 'string' && entityOf(seasonId)?.state === 'active' &&
 			relatedRows.some(link => typeOf(link.rk) === 'match' && entityOf(link.rk)?.season_id === seasonId);

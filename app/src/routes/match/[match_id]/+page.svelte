@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import NotFound from '#lib/components/NotFound.svelte';
 	import { page } from '$app/state';
 	import {
@@ -22,13 +21,9 @@
 	const leagueLink = $derived(relationsOf(id).find((row) => typeOf(row.rk) === 'league'));
 	const league = $derived(leagueLink ? entityOf(leagueLink.rk) : undefined);
 	const season = $derived(typeof match?.season_id === 'string' ? entityOf(match.season_id) : undefined);
-	let now = $state(Date.now());
-	onMount(() => {
-		const timer = setInterval(() => { now = Date.now(); }, 1000);
-		return () => clearInterval(timer);
-	});
-	const released = $derived(!league || ((season?.state === 'active' || season?.state === 'complete') && now >= Number(match?.release_at)));
-	const canSettle = $derived(season?.state === 'active' && now >= Number(season.closes_at));
+	const released = $derived(!league || ((season?.state === 'active' || season?.state === 'complete') &&
+		(match?.state === 'active' || match?.state === 'complete' || match?.state === 'incomplete')));
+	const scoreClosed = $derived(!!league && match?.state === 'incomplete');
 </script>
 
 <div class="page">
@@ -41,7 +36,7 @@
 			<div class="group"><p class="info center">This league round has not opened.</p></div>
 		{:else if !elim || elim.state === 'active' || elim.state === 'complete'}
 			{#key elim ? `${match.rk}:${competitionSlots(match).map((player) => player?.rk ?? '').join(':')}` : match.rk}
-				<MatchContest {match} {ladder} {elim} {league} {season} {canSettle} />
+				<MatchContest {match} {ladder} {elim} {league} {season} {scoreClosed} />
 			{/key}
 		{:else}
 			<p>The draw is being prepared.</p>

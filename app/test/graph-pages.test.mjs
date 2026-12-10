@@ -662,15 +662,14 @@ test('Only the profile owner sees the profile link in More Options', async () =>
 });
 
 test('league pages list released fixtures and show score entry only after release', async () => {
-    const now = Date.now();
     const rows = [
         ...fixture(),
         { pk: 'league', rk: 'league_test', name: 'Club League', state: 'active', match_format: 'single_set', season_id: 'season_test' },
-        { pk: 'season', rk: 'season_test', name: 'Season 1', state: 'active', closes_at: now + 80_000 },
+        { pk: 'season', rk: 'season_test', name: 'Season 1', state: 'active' },
         { pk: 'league_test', rk: 'season_test' },
         { pk: 'league_test', rk: 'user_alice', is_participant: true },
         { pk: 'user_alice', rk: 'league_test', is_participant: true },
-        { pk: 'match', rk: 'match_league', name: 'Alice vs Bob', state: 'waiting', release_at: now - 80_000,
+        { pk: 'match', rk: 'match_league', name: 'Alice vs Bob', state: 'active',
             season_id: 'season_test', first_id: 'user_alice', second_id: 'user_bob', match_format: 'single_set',
             league_points: 1, division: 1, round: 1, first_pair: 'pair_one', second_pair: 'pair_two' },
         { pk: 'match_league', rk: 'league_test' },
@@ -681,13 +680,17 @@ test('league pages list released fixtures and show score entry only after releas
         { pk: 'season_test', rk: 'pair_one', division: 1 },
         { pk: 'season_test', rk: 'pair_two', division: 1 }
     ];
-    assert.match(await output('league', 'user_alice', 'league_test', rows), /Division 1[\s\S]*Round 1[\s\S]*Alice vs Bob/);
+    assert.match(await output('league', 'user_alice', 'league_test', rows), /Your Matches[\s\S]*Alice vs Bob[\s\S]*Division 1[\s\S]*Ongoing Matches[\s\S]*Alice vs Bob[\s\S]*Completed Matches/);
     assert.match(await output('user', 'user_alice', 'user_alice', rows), /Leagues[\s\S]*Club League[\s\S]*Alice vs Bob/);
     const released = await output('match', 'user_alice', 'match_league', rows);
     assert.match(released, /aria-label="Alice single set"[\s\S]*aria-label="submit"/);
     assert.equal(hasAction(await output('match', 'user_admin', 'match_league', rows), 'submit'), false);
-    rows.find(row => row.rk === 'match_league' && row.pk === 'match').release_at = now + 80_000;
+    rows.find(row => row.rk === 'match_league' && row.pk === 'match').state = 'pending';
     const scheduled = await output('match', 'user_alice', 'match_league', rows);
     assert.match(scheduled, /This league round has not opened/);
     assert.equal(hasAction(scheduled, 'submit'), false);
+    rows.find(row => row.rk === 'match_league' && row.pk === 'match').state = 'incomplete';
+    const expired = await output('match', 'user_alice', 'match_league', rows);
+    assert.match(expired, /Incomplete • scoring window closed/);
+    assert.equal(hasAction(expired, 'submit'), false);
 });

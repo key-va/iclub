@@ -26,8 +26,8 @@
 
 	import RouteLink from '#lib/components/routeLink.svelte';
 
-	let { match, ladder, elim, league, season, canSettle = false }: {
-		match: GuidRow; ladder?: GuidRow; elim?: GuidRow; league?: GuidRow; season?: GuidRow; canSettle?: boolean
+	let { match, ladder, elim, league, season, scoreClosed = false }: {
+		match: GuidRow; ladder?: GuidRow; elim?: GuidRow; league?: GuidRow; season?: GuidRow; scoreClosed?: boolean
 	} = $props();
 	const parent = $derived(league ?? elim ?? ladder);
 	const pairImageId = $derived(parent?.format === 'doubles' ? parent.rk : undefined);
@@ -75,7 +75,7 @@
 	);
 	const showScores = $derived(
 		(league ? season?.state === 'active' && match.state !== 'complete' &&
-			(isLeagueAdmin || (!canSettle && isPlayer)) : match.state === 'active') ||
+			!scoreClosed && (isLeagueAdmin || isPlayer) : match.state === 'active') ||
 		(canCorrect && correcting)
 	);
 	// One row of inputs per set, labelled by match format
@@ -231,6 +231,9 @@
 				image: imageOf(pairImageId ?? defender.rk)
 			}}
 		/>
+		{#if league && scoreClosed && !isComplete}
+			<div class="row center"><p class="info description">Incomplete • scoring window closed</p></div>
+		{/if}
 		{#if isComplete && completeSummary}
 			<div class="row center">
 				<p class="info description">{completeSummary}</p>
@@ -312,17 +315,6 @@
 			onsuccess={() => { correcting = false; }}
 		/>
 	{/if}
-{/if}
-
-{#if league && isLeagueAdmin && canSettle && !isComplete && challenger && defender}
-	<div class="row right action-row">
-		<ActionConfirmation inline name={`award ${nameOf(challenger.rk)}`}
-			action={() => recordLeagueResult(league!.rk, matchId, 'award', { slot: 1 })} />
-		<ActionConfirmation inline name={`award ${nameOf(defender.rk)}`}
-			action={() => recordLeagueResult(league!.rk, matchId, 'award', { slot: 2 })} />
-		<ActionConfirmation inline name="mark unplayed"
-			action={() => recordLeagueResult(league!.rk, matchId, 'unplayed')} />
-	</div>
 {/if}
 
 {#if !elim || challenger && defender}

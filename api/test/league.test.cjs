@@ -1,12 +1,12 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
-const { drawDivisions, leagueRounds, leagueRoundMs } = require('../dist/src/services/leagueSchedule');
+const { drawDivisions, leagueRounds, leagueBoundaryReached } = require('../dist/src/services/leagueSchedule');
 
 const roster = count => Array.from({ length: count }, (_, index) => ({ id: `user_${index}`, division: 1 }));
 
-test('the draw splits at eight pairs and gives each pair every opponent once', () => {
-    for (const [count, sizes] of [[8, [4]], [14, [7]], [16, [4, 4]], [18, [5, 4]]]) {
+test('the draw splits at six pairs and gives each pair every opponent once', () => {
+    for (const [count, sizes] of [[6, [3]], [8, [4]], [12, [3, 3]], [14, [4, 3]], [16, [4, 4]], [18, [3, 3, 3]], [20, [4, 3, 3]], [22, [4, 4, 3]]]) {
         const players = roster(count);
         for (let i = 0; i < players.length; i++) players[i].previous = players[i ^ 1].id;
         const groups = drawDivisions(players, 'season');
@@ -23,6 +23,20 @@ test('the draw splits at eight pairs and gives each pair every opponent once', (
     }
 });
 
+test('release follows the admin start day at 7 am Melbourne time in winter and summer', () => {
+    const summer = Date.parse('2026-12-11T19:00:00Z');
+    const winter = Date.parse('2026-07-03T20:00:00Z');
+    assert.equal(leagueBoundaryReached(summer, 0, Date.parse('2026-12-11T19:59:59Z')), false);
+    assert.equal(leagueBoundaryReached(summer, 0, Date.parse('2026-12-11T20:00:00Z')), true);
+    assert.equal(leagueBoundaryReached(winter, 0, Date.parse('2026-07-03T20:59:59Z')), false);
+    assert.equal(leagueBoundaryReached(winter, 0, Date.parse('2026-07-03T21:00:00Z')), true);
+    const afterSeven = Date.parse('2026-12-11T22:30:00Z');
+    assert.equal(leagueBoundaryReached(afterSeven, 0, Date.parse('2026-12-11T22:00:00Z')), false);
+    assert.equal(leagueBoundaryReached(afterSeven, 0, Date.parse('2026-12-11T23:00:00Z')), true);
+    const beforeDst = Date.parse('2026-09-18T21:00:00Z');
+    assert.equal(leagueBoundaryReached(beforeDst, 1, Date.parse('2026-10-09T20:00:00Z')), true);
+});
+
 const rows = new Map();
 const key = (pk, rk) => `${pk}|${rk}`;
 const get = async (pk, rk) => rows.get(key(pk, rk));
@@ -34,13 +48,21 @@ const reply = (status, message, subject) => ({ status, jsonBody: { message, subj
 const original = Module._load;
 let published = 0;
 
+const client = {
+    async updateEntity(row) {
+        const { partitionKey, rowKey } = row;
+        await save(partitionKey, rowKey, { ...await get(partitionKey, rowKey), ...row });
+    },
+    async *listEntities({ queryOptions }) {
+        const [, partition, state] = /PartitionKey eq '([^']+)' and state eq '([^']+)'/.exec(queryOptions.filter);
+        for (const row of await relations(partition)) if (row.state === state) yield row;
+    }
+};
+
 Module._load = function (id, ...args) {
     if (id === '@azure/functions') return { app: { http() {} } };
     if (id.endsWith('/clubEntityRequests')) return {
-        client: { async updateEntity(row) {
-            const { partitionKey, rowKey } = row;
-            await save(partitionKey, rowKey, { ...await get(partitionKey, rowKey), ...row });
-        } },
+        client,
         get, relations, reply,
         signedEntityRequest: async request => ({ caller_id: request.caller, data: request.data, notify: async () => {} })
     };
@@ -51,14 +73,17 @@ Module._load = function (id, ...args) {
     if (id.endsWith('/doUpsertRelation')) return { doUpsertRelation: link };
     return original.call(this, id, ...args);
 };
+const { advanceLeagueSchedule } = require('../dist/src/services/advanceLeagueSchedule');
 const { leagueAction } = require('../dist/src/functions/league');
 Module._load = original;
 const context = { warn() {} };
 const run = (action, caller, leagueId, data = {}) =>
     leagueAction({ params: { action, league_id: leagueId }, caller, data, headers: new Headers() }, context);
 
-test('league season handles releases, results, settlement and fresh pairs on rollover', async () => {
-    const players = roster(8);
+test('league season handles releases, results, expiry and fresh pairs on rollover', async t => {
+    let now = Date.parse('2026-12-11T19:00:00Z');
+    t.mock.method(Date, 'now', () => now);
+    const players = roster(6);
     for (const player of players) await save('user', player.id, { name: player.id });
     const creator = players[0].id;
     const admin = players[1].id;
@@ -70,14 +95,32 @@ test('league season handles releases, results, settlement and fresh pairs on rol
     assert.equal((await run('activate', creator, league)).status, 403);
     assert.equal((await run('activate', admin, league)).status, 200);
     for (const player of players) assert.equal((await run('join', player.id, league)).status, 200);
+    assert.equal((await run('start', creator, league)).status, 400);
+    assert.equal((await run('accept', admin, league, { user_id: creator })).status, 403);
+    for (const player of players)
+        assert.equal((await run('accept', creator, league, { user_id: player.id })).status, 200);
+    for (const player of roster(10).slice(6)) {
+        await save('user', player.id, { name: player.id });
+        await run('join', player.id, league);
+        await run('accept', creator, league, { user_id: player.id });
+    }
+    assert.equal((await run('start', creator, league)).status, 400);
+    for (const player of roster(10).slice(6)) await run('leave', player.id, league);
     assert.equal((await run('start', admin, league)).status, 403);
     assert.equal((await run('start', creator, league)).status, 200);
     const seasonId = (await get('league', league)).season_id;
     const season = await get('season', seasonId);
-    assert.equal(season.closes_at - season.start_at, 3 * leagueRoundMs);
+    assert.equal(season.round_count, 3);
+    assert.equal(season.start_at, now);
+    assert.equal(season.start_date, undefined);
+    assert.equal(season.closes_at, undefined);
     const matches = (await relations('match')).filter(row => row.season_id === seasonId);
-    assert.equal(matches.length, 30);
-    assert.equal(matches.filter(match => match.league_points === 2).length, 6);
+    assert.equal(matches.length, 15);
+    assert.ok(matches.every(match => match.state === 'pending' && match.release_at === undefined));
+    assert.equal(await advanceLeagueSchedule(client), false);
+    now = Date.parse('2026-12-11T20:00:00Z');
+    assert.equal(await advanceLeagueSchedule(client), true);
+    assert.equal(matches.filter(match => match.league_points === 2).length, 3);
     const doubles = matches.find(match => match.round === 1 && match.league_points === 2);
     const singles = matches.find(match => match.round === 1 && match.league_points === 1 && match.first_pair === doubles.first_pair);
     const future = matches.find(match => match.round === 2);
@@ -89,24 +132,30 @@ test('league season handles releases, results, settlement and fresh pairs on rol
     assert.equal((await get(doubles.rowKey, participant)).score, 7);
     assert.equal((await run('score', singles.first_id, league, { match_id: singles.rowKey, ...score })).status, 200);
     assert.equal((await run('end', creator, league)).status, 409);
-    season.closes_at = Date.now() - 1;
-    for (const match of matches) match.release_at = Date.now() - 1;
-    assert.equal((await run('score', participant, league, { match_id: future.rowKey, ...score })).status, 409);
-    assert.equal((await run('end', creator, league)).status, 409);
-    assert.equal((await run('award', creator, league, { match_id: future.rowKey, slot: 1 })).status, 200);
-    for (const match of await relations('match')) {
-        if (match.state !== 'complete') assert.equal((await run('unplayed', creator, league, { match_id: match.rowKey })).status, 200);
-    }
+    const expired = matches.find(match => match.round === 1 && match.rowKey !== doubles.rowKey && match.rowKey !== singles.rowKey);
+    now = Date.parse('2027-01-01T20:00:00Z');
+    assert.equal(await advanceLeagueSchedule(client), true);
+    const expiredPlayer = (await relations(expired.rowKey)).find(row => row.rowKey.startsWith('user_')).rowKey;
+    assert.equal((await run('score', expiredPlayer, league, { match_id: expired.rowKey, ...score })).status, 409);
+    assert.equal((await get('match', expired.rowKey)).state, 'incomplete');
+    assert.equal((await run('score', creator, league, { match_id: expired.rowKey, ...score })).status, 409);
+    assert.equal((await get('match', future.rowKey)).state, 'active');
+
+    now = Date.parse('2027-02-12T20:00:00Z');
+    assert.equal(await advanceLeagueSchedule(client), true);
+    assert.equal((await get('season', seasonId)).scoring_closed, true);
+    assert.equal(await advanceLeagueSchedule(client), false);
     assert.equal((await run('end', creator, league)).status, 200);
+    assert.equal((await get('match', future.rowKey)).state, 'incomplete');
     const standing = await get(seasonId, doubles.first_pair);
-    assert.equal(standing.points, 3 + (future.first_pair === doubles.first_pair ? future.league_points : 0));
+    assert.equal(standing.points, 3);
     assert.equal(standing.played, 2);
     assert.equal((await run('start', creator, league)).status, 200);
     const next = (await get('league', league)).season_id;
     assert.notEqual(next, seasonId);
     assert.equal((await get(seasonId, doubles.first_pair)).points, standing.points);
     const freshPairs = (await relations(next)).filter(row => row.rowKey.startsWith('pair_'));
-    assert.equal(freshPairs.length, 4);
+    assert.equal(freshPairs.length, 3);
     assert.ok(freshPairs.every(row => row.points === 0 && row.rowKey !== doubles.first_pair));
     assert.ok(published > 0);
 });

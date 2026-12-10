@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
-export const leagueRoundMs = 21 * 24 * 60 * 60 * 1000;
+const calendarDayMs = 24 * 60 * 60 * 1000;
+export const leagueRoundMs = 21 * calendarDayMs;
 export type LeaguePlayer = { id: string; division: number; previous?: string };
 export type Partners = [LeaguePlayer, LeaguePlayer];
 
@@ -9,7 +10,7 @@ export function leagueIdFor(type: string, season: string, key: string) {
     return `${type}_${season.split("_").slice(1, 3).join("_")}_${suffix}`;
 }
 
-export function drawDivisions(players: LeaguePlayer[], seed: string): Partners[][] {
+export function drawDivisions(players: LeaguePlayer[], seed: string, small = true): Partners[][] {
     const shuffledKey = (id: string) => createHash("sha256").update(`${seed}:${id}`).digest("hex");
     const sorted = players.map(player => ({ player, key: shuffledKey(player.id) }))
         .sort((a, b) => a.player.division - b.player.division || a.key.localeCompare(b.key))
@@ -17,7 +18,9 @@ export function drawDivisions(players: LeaguePlayer[], seed: string): Partners[]
     const divisions: Partners[][] = [];
     for (let offset = 0; offset < sorted.length;) {
         const remaining = (sorted.length - offset) / 2;
-        const count = remaining <= 7 ? remaining : remaining < 12 ? remaining - 4 : 4;
+        const divisionCount = Math.ceil(remaining / 4);
+        const count = small ? Math.ceil(remaining / divisionCount)
+            : remaining <= 7 ? remaining : remaining < 12 ? remaining - 4 : 4;
         const group = sorted.slice(offset, offset + count * 2);
         offset += group.length;
         const pairs: Partners[] = [];
@@ -49,4 +52,40 @@ export function leagueRounds<T>(teams: T[]): [T, T][][] {
         rotation.splice(1, 0, rotation.pop());
         return fixtures;
     });
+}
+
+const localClock = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Australia/Melbourne", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", hourCycle: "h23"
+});
+const releaseHour = 7;
+
+function localDay(now: number) {
+    const parts = Object.fromEntries(localClock.formatToParts(now).map(part => [part.type, Number(part.value)]));
+    return { day: Date.UTC(parts.year, parts.month - 1, parts.day), hour: parts.hour };
+}
+
+export function leagueBoundaryReached(startedAt: number, rounds: number, now: number) {
+    if (now < startedAt) return false;
+    const { day, hour } = localDay(now);
+    const boundary = localDay(startedAt).day + rounds * leagueRoundMs;
+    return day > boundary || (day === boundary && hour >= releaseHour);
+}
+
+export function leagueMatchWindow(season: Record<string, unknown>, match: Record<string, unknown>, now: number) {
+    if (typeof season.start_at === "number" && season.closes_at === undefined) {
+        const round = Number(match.round);
+        return {
+            opened: leagueBoundaryReached(season.start_at, round - 1, now),
+            closed: leagueBoundaryReached(season.start_at, round, now)
+        };
+    }
+    const release = Number(match.release_at);
+    return { opened: now >= release, closed: now >= release + leagueRoundMs };
+}
+
+export function leagueSeasonClosed(season: Record<string, unknown>, now: number) {
+    return typeof season.start_at === "number" && season.closes_at === undefined
+        ? leagueBoundaryReached(season.start_at, Number(season.round_count), now)
+        : now >= Number(season.closes_at);
 }

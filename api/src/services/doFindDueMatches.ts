@@ -42,6 +42,7 @@ export async function doFindDueMatches(
     for await (const match of guidsClient.listEntities({
         queryOptions: { filter: odata`PartitionKey eq ${"match"} and state eq ${state}` }
     })) {
+        if (match.league_points === 1 || match.league_points === 2) continue;
         const matchId = match.rowKey as string;
 
         let ladderId = "";

@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { local } from '#lib/stores/local.ts';
 	import { entityOf, hrefOf, imageOf, nameOf, relationsOf, type GuidRow } from '#lib/stores/guids.ts';
 	import { leagueAction } from '#lib/stores/remote.ts';
+	import EntityAdmins from '#lib/components/EntityAdmins.svelte';
+	import { playerLeagueMatches } from '#lib/components/leagues/leagueMatches.ts';
 	import EntityHeader from '#lib/components/EntityHeader.svelte';
 	import SummaryHelp from '#lib/components/SummaryHelp.svelte';
 	import HelpText from '#lib/components/HelpText.svelte';
@@ -21,6 +22,8 @@
 	const admin = $derived(member?.is_admin === true);
 	const members = $derived(links.filter(row => row.rk.startsWith('user_') && row.is_participant === true)
 		.sort((a, b) => nameOf(a.rk).localeCompare(nameOf(b.rk))));
+	const pending = $derived(links.filter(row => row.rk.startsWith('user_') && row.state === 'pending'));
+	const fivePairs = $derived(members.length === 10 || members.length === 11);
 	const season = $derived(typeof league?.season_id === 'string' ? entityOf(league.season_id) : undefined);
 	const seasons = $derived(links.filter(row => row.rk.startsWith('season_')).flatMap(row => {
 		const item = entityOf(row.rk);
@@ -31,103 +34,92 @@
 		relationsOf(club.rk).some(row => row.rk === $local.caller_id && row.is_admin === true));
 	const format = $derived(matchFormatSetting.values[league?.match_format as keyof typeof matchFormatSetting.values]?.label);
 	let reserve = $state('');
-	let now = $state(Date.now());
-	onMount(() => {
-		const timer = setInterval(() => { now = Date.now(); }, 15_000);
-		return () => clearInterval(timer);
-	});
-	const closed = $derived(now >= Number(season?.closes_at));
-	const deadline = $derived(season?.closes_at ? new Date(Number(season.closes_at)).toLocaleDateString() : '');
+	const closed = $derived(season?.scoring_closed === true);
 
-	function seasonView(item: GuidRow) {
-		const rows = relationsOf(item.rk);
-		const matches = rows.filter(row => row.rk.startsWith('match_'))
-			.flatMap(row => entityOf(row.rk) ?? []);
-		const pairs = rows.filter(row => row.rk.startsWith('pair_')).map(row => {
+	function seasonMatches(item: GuidRow) {
+		return relationsOf(item.rk).filter(row => row.rk.startsWith('match_'))
+			.flatMap(row => entityOf(row.rk) ?? [])
+			.sort((a, b) => Number(a.division) - Number(b.division) ||
+				Number(a.round) - Number(b.round) || Number(b.league_points) - Number(a.league_points) ||
+				a.rk.localeCompare(b.rk));
+	}
+
+	const matches = $derived(season ? seasonMatches(season) : []);
+	const personalMatches = $derived(season?.state === 'active' && $local.caller_id
+		? playerLeagueMatches($local.caller_id, season) : []);
+	const ongoing = $derived(season?.state === 'active'
+		? matches.filter(match => match.state === 'active') : []);
+	const incomplete = $derived(matches.filter(match => match.state === 'incomplete'));
+	const completed = $derived(matches.filter(match => match.state === 'complete'));
+
+	function standings(item: GuidRow, results: GuidRow[]) {
+		const pairs = relationsOf(item.rk).filter(row => row.rk.startsWith('pair_')).map(row => {
 			let points = Number(row.points ?? 0);
 			let played = Number(row.played ?? 0);
 			if (item.state !== 'complete') {
-				for (const match of matches) {
+				for (const match of results) {
 					if (match.winner_pair === row.rk) points += Number(match.league_points);
 					if (match.played === true && [match.first_pair, match.second_pair].includes(row.rk)) played++;
 				}
 			}
 			return { rk: row.rk, division: Number(row.division), points, played };
 		});
-		return [...new Set(pairs.map(pair => Number(pair.division)))].sort((a, b) => a - b).map(division => {
-			const standings = pairs.filter(pair => Number(pair.division) === division)
-				.sort((a, b) => b.points - a.points || b.played - a.played || a.rk.localeCompare(b.rk));
-			const rounds = new Map<number, Map<string, GuidRow[]>>();
-			for (const match of matches.filter(match => Number(match.division) === division)) {
-				const round = Number(match.round);
-				const fixtures = rounds.get(round) ?? new Map<string, GuidRow[]>();
-				const fixture = `${match.first_pair}:${match.second_pair}`;
-				const matchesInFixture = fixtures.get(fixture) ?? [];
-				matchesInFixture.push(match);
-				fixtures.set(fixture, matchesInFixture);
-				rounds.set(round, fixtures);
-			}
-			return { division, standings, rounds: [...rounds].sort(([a], [b]) => a - b)
-				.map(([round, fixtures]) => ({ round, fixtures: [...fixtures.values()] })) };
-		});
+		return [...new Set(pairs.map(pair => pair.division))].sort((a, b) => a - b)
+			.map(division => ({
+				division,
+				pairs: pairs.filter(pair => pair.division === division)
+					.sort((a, b) => b.points - a.points || b.played - a.played || a.rk.localeCompare(b.rk))
+			}));
 	}
 </script>
 
-{#snippet seasonDetails(item: GuidRow)}
-	{#each seasonView(item) as division (division.division)}
-		<HiddenOptions title={`Division ${division.division}`} badge={division.standings.length} />
+{#snippet leaderboard(item: GuidRow, results: GuidRow[])}
+	{#each standings(item, results) as division (division.division)}
+		<HiddenOptions title={`Division ${division.division}`} badge={division.pairs.length} />
 		<div class="group">
-			{#each division.standings as pair, index (pair.rk)}
+			{#each division.pairs as pair, index (pair.rk)}
 				<RouteLink href={hrefOf(pair.rk)} title={nameOf(pair.rk)}
 					description={`rank ${index + 1} • ${pair.points} points • ${pair.played} played`} />
 			{/each}
 		</div>
-		{#each division.rounds as { round, fixtures } (round)}
-			{@const opens = Number(fixtures[0][0].release_at)}
-			{#if now < opens}
-				<HiddenOptions title={`Round ${round}`} description={`opens ${new Date(opens).toLocaleDateString()}`} />
-			{:else}
-				<HiddenOptions title={`Round ${round}`}>
-					{#each fixtures as fixture (fixture[0].rk)}
-						<div class="group">
-							<HiddenOptions title={`${nameOf(String(fixture[0].first_pair))} vs ${nameOf(String(fixture[0].second_pair))}`} />
-							{#each [...fixture].sort((a, b) => Number(b.league_points) - Number(a.league_points)) as match (match.rk)}
-								<RouteLink href={hrefOf(match.rk)} title={match.name}
-									description={match.state === 'complete' ? matchSummary(match.rk) || 'unplayed'
-										: `${match.league_points === 2 ? 'doubles' : 'singles'} • ${item.state === 'active' && closed ? 'awaiting settlement' : 'to play'}`} />
-							{/each}
-						</div>
-					{/each}
-				</HiddenOptions>
-			{/if}
-		{/each}
 	{/each}
+{/snippet}
+
+{#snippet matchRows(items: GuidRow[])}
+	<div class="group">
+		{#each items as match (match.rk)}
+			<RouteLink href={hrefOf(match.rk)} title={match.name}
+				description={`division ${match.division} • round ${match.round} • ${match.state === 'complete'
+					? matchSummary(match.rk) || 'unplayed'
+					: match.state === 'incomplete' ? 'incomplete' : match.league_points === 2 ? 'doubles' : 'singles'}`} />
+		{/each}
+	</div>
 {/snippet}
 
 {#if league}
 	<div class="page">
 		<EntityHeader entity={league} image={club ? imageOf(club.rk) : null} />
 		<SummaryHelp>
-			<p class="info center">{league.state === 'pending' ? 'pending club approval' : season?.name ?? 'entries open'} • {format}{#if season?.state === 'active'} • scoring closes {deadline}{/if}</p>
+			<p class="info center">{league.state === 'pending' ? 'pending club approval' : season?.name ?? 'entries open'} • {format}{#if season?.state === 'active'} • {#if closed}scoring closed{:else}season in progress{/if}{/if}</p>
 			{#snippet help()}<HelpText topic="feature.league" />{/snippet}
 			{#snippet actions()}
 				{#if canActivate}
 					<ActionConfirmation inline name="approve" action={() => leagueAction(id, 'activate')} />
 				{/if}
 				{#if league.state === 'active' && season?.state !== 'drawing'}
-					<ActionConfirmation inline name={`${member?.is_participant ? 'leave' : 'join'}${season?.state === 'active' ? ' next season' : ''}`}
-						action={() => leagueAction(id, member?.is_participant ? 'leave' : 'join')} />
+					<ActionConfirmation inline name={`${member?.state === 'pending' ? 'withdraw request' : member?.is_participant ? 'leave' : 'join'}${season?.state === 'active' ? ' next season' : ''}`}
+						action={() => leagueAction(id, member?.is_participant || member?.state === 'pending' ? 'leave' : 'join')} />
 				{/if}
 				{#if admin && season?.state === 'active'}
 					<ActionConfirmation inline name="end season" disabled={!closed} action={() => leagueAction(id, 'end')} />
 				{:else if admin && league.state === 'active'}
 					<ActionConfirmation inline name={season?.state === 'drawing' ? 'resume draw' : 'start season'}
-						disabled={season?.state !== 'drawing' && (members.length < 8 || (members.length % 2 === 1 && !reserve))}
+						disabled={season?.state !== 'drawing' && (members.length < 6 || fivePairs || (members.length % 2 === 1 && !reserve))}
 						action={() => leagueAction(id, 'start', { reserve_id: reserve })} />
 				{/if}
 			{/snippet}
 		</SummaryHelp>
-		{#if admin && league.state === 'active' && season?.state !== 'active' && season?.state !== 'drawing' && members.length % 2 === 1}
+		{#if admin && league.state === 'active' && season?.state !== 'active' && season?.state !== 'drawing' && !fivePairs && members.length % 2 === 1}
 			<div class="group">
 				<div class="row right">
 					<select aria-label="Reserve player" bind:value={reserve}>
@@ -139,7 +131,48 @@
 				</div>
 			</div>
 		{/if}
-		{#if season && season.state !== 'drawing'}{@render seasonDetails(season)}{/if}
+		{#if admin && league.state === 'active' && season?.state !== 'active' && season?.state !== 'drawing' && fivePairs}
+			<div class="group"><p class="info center">Five pairs cannot form divisions of three or four. Adjust the accepted roster.</p></div>
+		{/if}
+		{#if admin && pending.length && season?.state !== 'drawing'}
+			<HiddenOptions title="Join Requests" badge={pending.length}>
+				<div class="group">
+					{#each pending as player (player.rk)}
+						<RouteLink href={hrefOf(player.rk)} title={nameOf(player.rk)} description="join request pending" image={imageOf(player.rk)} />
+						<div class="row right action-row">
+							<ActionConfirmation inline name="reject" action={() => leagueAction(id, 'reject', { user_id: player.rk })} />
+							<ActionConfirmation inline name="accept" action={() => leagueAction(id, 'accept', { user_id: player.rk })} />
+						</div>
+					{/each}
+				</div>
+			</HiddenOptions>
+		{/if}
+		{#if season && season.state !== 'drawing'}
+			{#if personalMatches.length}
+				<HiddenOptions title="Your Matches" badge={personalMatches.length} />
+				{@render matchRows(personalMatches)}
+			{/if}
+			{@render leaderboard(season, matches)}
+			{#if ongoing.length}
+				<HiddenOptions title="Ongoing Matches" badge={ongoing.length}>
+					{@render matchRows(ongoing)}
+				</HiddenOptions>
+			{:else}
+				<HiddenOptions title="Ongoing Matches" badge={0} />
+			{/if}
+			{#if completed.length}
+				<HiddenOptions title="Completed Matches" badge={completed.length}>
+					{@render matchRows(completed)}
+				</HiddenOptions>
+			{:else}
+				<HiddenOptions title="Completed Matches" badge={0} />
+			{/if}
+			{#if incomplete.length}
+				<HiddenOptions title="Incomplete Matches" badge={incomplete.length}>
+					{@render matchRows(incomplete)}
+				</HiddenOptions>
+			{/if}
+		{/if}
 		<HiddenOptions title="League Players" badge={members.length}>
 			<div class="group">
 				{#each members as player (player.rk)}
@@ -147,11 +180,18 @@
 				{/each}
 			</div>
 		</HiddenOptions>
-		{#each seasons as previous (previous.rk)}
-			<HiddenOptions title={previous.name}>
-				{@render seasonDetails(previous)}
+		{#if seasons.length}
+			<HiddenOptions title="Past Seasons" badge={seasons.length}>
+				{#each seasons as previous (previous.rk)}
+					{@const results = seasonMatches(previous)}
+					<HiddenOptions title={previous.name}>
+						{@render leaderboard(previous, results)}
+						{@render matchRows(results.filter(match => match.state === 'complete' || match.state === 'incomplete'))}
+					</HiddenOptions>
+				{/each}
 			</HiddenOptions>
-		{/each}
+		{/if}
+		<EntityAdmins entityId={id} title="League Admin" />
 	</div>
 {:else}
 	<NotFound waitForGraph />

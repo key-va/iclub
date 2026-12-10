@@ -1,3 +1,4 @@
+import { advanceLeagueSchedule } from "../services/advanceLeagueSchedule";
 import { doCompetitorUsers } from "../services/doCompetitorUsers";
 import { app, InvocationContext, Timer } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
@@ -140,7 +141,8 @@ export async function batchHourly(_timer: Timer, context: InvocationContext): Pr
         await forfeitOverdueMatches(context, "active"),
         await releaseCoolingPlayers(context),
         await warnDueMatches(context, "pending"),
-        await warnDueMatches(context, "active")
+        await warnDueMatches(context, "active"),
+        await advanceLeagueSchedule(guidsClient)
     ];
 
     if (changed.some(Boolean)) await doGuidsToPrivate();

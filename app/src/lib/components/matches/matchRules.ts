@@ -62,5 +62,6 @@ export const pastMatches = (matches: GuidRow[]) =>
 			entityOf(match.rk)?.state !== 'pending' &&
 			entityOf(match.rk)?.state !== 'active' &&
 			entityOf(match.rk)?.state !== 'waiting' &&
+			entityOf(match.rk)?.state !== 'incomplete' &&
 			entityOf(match.rk)?.state !== 'bye'
 	);
