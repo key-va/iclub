@@ -23,11 +23,25 @@
 	const links = $derived(relationsOf(id));
 	const member = $derived(links.find(row => row.rk === $local.caller_id));
 	const admin = $derived(member?.is_admin === true);
+	function bracketOf(row: GuidRow) {
+		return typeof row.division === 'number' && Number.isSafeInteger(row.division) && row.division > 0 ? row.division : 1;
+	}
 	const entrants = $derived(links.filter(row => row.rk.startsWith('user_') &&
 		(row.is_participant === true || row.state === 'pending'))
-		.sort((a, b) => nameOf(a.rk).localeCompare(nameOf(b.rk))));
-	const acceptedCount = $derived(entrants.filter(row => row.is_participant === true).length);
-	const fivePairs = $derived(acceptedCount === 10);
+		.sort((a, b) => Number(b.is_participant === true) - Number(a.is_participant === true) ||
+			(a.is_participant && b.is_participant ? bracketOf(a) - bracketOf(b) : 0) ||
+			nameOf(a.rk).localeCompare(nameOf(b.rk))));
+	const bracketCounts = $derived.by(() => {
+		const counts = new Map<number, number>();
+		for (const entrant of entrants) {
+			if (entrant.is_participant !== true) continue;
+			const bracket = bracketOf(entrant);
+			counts.set(bracket, (counts.get(bracket) ?? 0) + 1);
+		}
+		return counts;
+	});
+	const validBrackets = $derived(bracketCounts.size > 0 &&
+		[...bracketCounts.values()].every(count => count === 6 || count === 8));
 	const season = $derived(typeof league?.season_id === 'string' ? entityOf(league.season_id) : undefined);
 	const seasons = $derived(links.filter(row => row.rk.startsWith('season_')).flatMap(row => {
 		const item = entityOf(row.rk);
@@ -82,7 +96,7 @@
 		{#if showEntrants}
 			{#each entrants as player (player.rk)}
 				<RouteLink href={hrefOf(player.rk)} title={nameOf(player.rk)}
-					description={player.is_participant ? 'join request accepted' : 'join request pending'}
+					description={player.is_participant ? `bracket ${bracketOf(player)}` : 'join request pending'}
 					image={imageOf(player.rk)} />
 			{/each}
 		{/if}
@@ -99,9 +113,16 @@
 		<div class="group">
 			{#each entrants as player (player.rk)}
 				{@const accepted = player.is_participant === true}
+				{@const bracket = bracketOf(player)}
 				{#snippet actions()}
 					{#if accepted}
-						<ActionQuick inline name="revert to pending" action={() => leagueAction(id, 'revert', { user_id: player.rk })} />
+						<ActionQuick inline name="pending" action={() => leagueAction(id, 'revert', { user_id: player.rk })} />
+						{#if season?.state !== 'active'}
+							<ActionQuick inline name="+" label="move up a bracket" disabled={bracket <= 1}
+								action={() => leagueAction(id, 'bracket', { user_id: player.rk, from: bracket, to: bracket - 1 })} />
+							<ActionQuick inline name="−" label="move down a bracket"
+								action={() => leagueAction(id, 'bracket', { user_id: player.rk, from: bracket, to: bracket + 1 })} />
+						{/if}
 					{:else}
 						<ActionQuick inline name="accept" action={() => leagueAction(id, 'accept', { user_id: player.rk })} />
 						<RejectJoinRequest entityId={id} userId={player.rk} />
@@ -109,7 +130,7 @@
 				{/snippet}
 				{#key accepted}
 					<RouteLinkHiddenAction href={hrefOf(player.rk)} title={nameOf(player.rk)}
-						description={accepted ? 'join request accepted' : 'waiting to join'} image={imageOf(player.rk)}
+						description={accepted ? `bracket ${bracket}` : 'waiting to join'} image={imageOf(player.rk)}
 						colour={accepted ? 'green' : 'orange'} children={season?.state !== 'drawing' ? actions : undefined} />
 				{/key}
 			{/each}
@@ -143,8 +164,8 @@
 				{/if}
 			{/snippet}
 		</SummaryHelp>
-		{#if admin && league.state === 'active' && season?.state !== 'active' && season?.state !== 'drawing' && fivePairs}
-			<div class="group"><p class="info center">Five pairs cannot form divisions of three or four. Adjust the accepted roster.</p></div>
+		{#if admin && league.state === 'active' && season?.state !== 'active' && season?.state !== 'drawing' && bracketCounts.size && !validBrackets}
+			<div class="group"><p class="info center">Each bracket needs six or eight accepted players.</p></div>
 		{/if}
 		{#if season?.state === 'active' && personalMatches.length}
 			<HiddenOptions title="Your Matches" badge={personalMatches.length} />
@@ -197,7 +218,7 @@
 						<ActionConfirmation inline name="end season" disabled={!closed} action={() => leagueAction(id, 'end')} />
 					{:else}
 						<ActionConfirmation inline name={season?.state === 'drawing' ? 'resume draw' : 'start season'}
-							disabled={season?.state !== 'drawing' && (acceptedCount < 6 || fivePairs || acceptedCount % 2 !== 0)}
+							disabled={season?.state !== 'drawing' && !validBrackets}
 							action={() => leagueAction(id, 'start')} />
 					{/if}
 				{/if}

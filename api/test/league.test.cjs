@@ -170,3 +170,35 @@ test('league season handles releases, results, expiry and fresh pairs on rollove
     assert.ok(freshPairs.every(row => row.points === 0 && row.rowKey !== doubles.first_pair));
     assert.ok(published > 0);
 });
+
+test('accepted players fill brackets, and the draw pairs players only within their assigned bracket', async () => {
+    const creator = 'user_bracket_admin';
+    await save('user', creator, { name: 'Administrator' });
+    await link(clubId, creator, { is_admin: true });
+    const created = await run('create', creator, undefined, { name: 'Seeded league', match_format: 'single_set' });
+    const league = created.jsonBody.subject;
+    await run('activate', creator, league);
+    const players = Array.from({ length: 12 }, (_, i) => `user_seeded${i}`);
+    for (const [index, user_id] of players.entries()) {
+        await save('user', user_id, { name: user_id });
+        await run('join', user_id, league);
+        assert.equal((await run('accept', creator, league, { user_id })).status, 200);
+        assert.equal((await get(league, user_id)).division, index < 8 ? 1 : 2);
+    }
+    assert.equal((await run('start', creator, league)).status, 400);
+    for (const user_id of players.slice(6, 8)) {
+        assert.equal((await run('bracket', user_id, league, { user_id, from: 1, to: 2 })).status, 403);
+        assert.equal((await run('bracket', creator, league, { user_id, from: 1, to: 2 })).status, 200);
+        assert.equal((await run('bracket', creator, league, { user_id, from: 1, to: 2 })).status, 200);
+        assert.equal((await get(user_id, league)).division, 2);
+    }
+    assert.equal((await run('start', creator, league)).status, 200);
+    const seasonId = (await get('league', league)).season_id;
+    const pairs = (await relations(seasonId)).filter(row => row.rowKey.startsWith('pair_'));
+    assert.deepEqual(pairs.map(pair => pair.division), [1, 1, 1, 2, 2, 2]);
+    for (const pair of pairs) {
+        const members = (await relations(pair.rowKey)).filter(row => row.role === 'member');
+        assert.equal(members.length, 2);
+        for (const member of members) assert.equal((await get(league, member.rowKey)).division, pair.division);
+    }
+});

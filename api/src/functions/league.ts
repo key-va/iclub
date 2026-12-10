@@ -6,7 +6,7 @@ import { doSendPush } from "../services/doSendPush";
 import { doNewGuid } from "../services/doNewGuid";
 import { doUpsertEntity } from "../services/doUpsertEntity";
 import { doUpsertRelation } from "../services/doUpsertRelation";
-import { drawDivisions, leagueIdFor, leagueMatchWindow, leagueRoundMs, leagueRounds, leagueSeasonClosed, type LeaguePlayer } from "../services/leagueSchedule";
+import { assignedBrackets, drawAssignedBrackets, drawDivisions, entrantBracket, leagueIdFor, leagueMatchWindow, leagueRoundMs, leagueRounds, leagueSeasonClosed, type LeaguePlayer } from "../services/leagueSchedule";
 import { advanceLeagueMatch } from "../services/advanceLeagueSchedule";
 import { isMatchFormat, isSingleSetResult, matchFormatRules, setsWon } from "../services/matchFormats";
 
@@ -34,20 +34,21 @@ async function saveMatchResult(match: NonNullable<Awaited<ReturnType<typeof get>
     }, "Merge");
 }
 
-async function drawSeason(leagueId: string, seasonId: string, roster: LeaguePlayer[], legacyStart: number | undefined, format: string, small: boolean, renew: () => Promise<void>) {
-    const divisions = drawDivisions(roster, seasonId, small);
+async function drawSeason(leagueId: string, seasonId: string, roster: LeaguePlayer[], legacyStart: number | undefined, format: string, small: boolean, assigned: boolean, renew: () => Promise<void>) {
+    const divisions = assigned ? drawAssignedBrackets(roster, seasonId)
+        : drawDivisions(roster, seasonId, small).map((pairs, index) => ({ division: index + 1, pairs }));
     const names = new Map(await Promise.all(roster.map(async ({ id }) => [id, String((await get("user", id))?.name ?? "Player")] as const)));
-    const schedule = divisions.map((division, index) => {
-        const pairs = division.map((users, position) => {
-            const id = leagueIdFor("pair", seasonId, `${index}:${position}`);
+    const schedule = divisions.map(({ division, pairs: entries }) => {
+        const pairs = entries.map((users, position) => {
+            const id = leagueIdFor("pair", seasonId, `${division - 1}:${position}`);
             return { id, users, name: users.map(user => names.get(user.id)?.split(" ")[0]).join(" and ") };
         });
-        return { pairs, rounds: leagueRounds(pairs) };
+        return { division, pairs, rounds: leagueRounds(pairs) };
     });
-    for (const [index, { pairs, rounds }] of schedule.entries()) {
+    for (const { division, pairs, rounds } of schedule) {
         for (const pair of pairs) {
             await doUpsertEntity("pair", pair.id, { name: pair.name, league_id: leagueId, season_id: seasonId });
-            await doUpsertRelation(seasonId, pair.id, { division: index + 1, points: 0, played: 0 });
+            await doUpsertRelation(seasonId, pair.id, { division, points: 0, played: 0 });
             for (const player of pair.users) await doUpsertRelation(pair.id, player.id, { role: "member" });
         }
         for (const [round, fixtures] of rounds.entries()) {
@@ -72,7 +73,7 @@ async function drawSeason(leagueId: string, seasonId: string, roster: LeaguePlay
                     await doUpsertEntity("match", id, {
                         name: match.labels.join(" vs "), state: legacyStart === undefined ? "pending" : "waiting", match_format: format,
                         first_id: match.sides[0], second_id: match.sides[1], first_pair: first.id, second_pair: second.id,
-                        division: index + 1, round: round + 1,
+                        division, round: round + 1,
                         ...(legacyStart !== undefined ? { release_at: legacyStart + round * leagueRoundMs } : {}),
                         season_id: seasonId, league_points: match.points
                     });
@@ -139,23 +140,51 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
     };
     try {
         const season = typeof league.season_id === "string" ? await get("season", league.season_id) : undefined;
-        if (["join", "leave", "accept", "reject", "revert"].includes(action)) {
+        if (["join", "leave", "accept", "reject", "revert", "bracket"].includes(action)) {
             if (season?.state === "drawing") return reply(409, "The season draw is in progress");
-            const review = action === "accept" || action === "reject" || action === "revert";
+            const review = action === "accept" || action === "reject" || action === "revert" || action === "bracket";
             const entrant = review ? data.user_id : caller_id;
             if (typeof entrant !== "string" || !entrant.startsWith("user_"))
                 return reply(400, "Choose a league entrant");
             const existing = review ? await get(id, entrant) : membership;
+            if (action === "bracket") {
+                if (season?.state === "active" || existing?.is_participant !== true)
+                    return reply(409, "Brackets can be edited for accepted players between seasons");
+                const from = data.from;
+                const to = data.to;
+                if (typeof from !== "number" || typeof to !== "number" ||
+                    !Number.isSafeInteger(from) || !Number.isSafeInteger(to) || to < 1 || Math.abs(to - from) !== 1)
+                    return reply(400, "Choose an adjacent bracket");
+                const current = entrantBracket(existing.division);
+                if (current !== from && current !== to) return reply(409, "This entrant’s bracket changed. Refresh and try again");
+                await doUpsertRelation(id, entrant, {
+                    is_admin: existing.is_admin === true, state: "accepted", is_participant: true,
+                    division: to, previous_partner: String(existing.previous_partner ?? "")
+                });
+                await doGuidsToPrivate(club.clubId);
+                return reply(200, "League bracket updated", id);
+            }
             const state = action === "join" || action === "revert" ? "pending" : action === "accept" ? "accepted" : "left";
             if (action === "revert" && existing?.is_participant !== true && existing?.state !== "pending")
                 return reply(409, "This entrant has not been accepted");
             if ((action === "accept" || action === "reject") && existing?.state !== "pending" && existing?.state !== state)
                 return reply(409, "This entrant has no pending join request");
             if (action !== "join" || existing?.is_participant !== true) {
+                let division = Number(existing?.division ?? 0);
+                if (action === "accept" && existing?.is_participant !== true) {
+                    const counts = new Map<number, number>();
+                    for (const row of await relations(id)) {
+                        if (!row.rowKey.startsWith("user_") || row.is_participant !== true) continue;
+                        const bracket = entrantBracket(row.division);
+                        counts.set(bracket, (counts.get(bracket) ?? 0) + 1);
+                    }
+                    division = 1;
+                    while ((counts.get(division) ?? 0) >= 8) division++;
+                }
                 await doUpsertRelation(id, entrant, {
                     ...(existing?.is_admin === true ? { is_admin: true } : {}),
                     state, is_participant: state === "accepted",
-                    division: Number(existing?.division ?? 0), previous_partner: String(existing?.previous_partner ?? "")
+                    division, previous_partner: String(existing?.previous_partner ?? "")
                 });
             }
         } else if (action === "start") {
@@ -170,22 +199,21 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
                 roster = JSON.parse(String(season.roster));
             } else {
                 const members = (await relations(id)).filter(row => row.rowKey.startsWith("user_") && row.is_participant === true);
-                if (members.length < 6 || members.length % 2)
-                    return reply(400, "Accept an even number of players, with at least six");
-                if (members.length === 10)
-                    return reply(400, "Five pairs cannot form divisions of three or four. Adjust the accepted roster.");
-                roster = members.map(row => ({ id: row.rowKey, division: Number(row.division) || Number.MAX_SAFE_INTEGER,
+                roster = members.map(row => ({ id: row.rowKey, division: entrantBracket(row.division),
                     previous: String(row.previous_partner ?? "") }));
+                if (!roster.length || assignedBrackets(roster).some(([, players]) => players.length !== 6 && players.length !== 8))
+                    return reply(400, "Each occupied bracket must have six or eight accepted players");
                 const number = Number(season?.number ?? 0) + 1;
                 await doUpsertEntity("season", seasonId, {
-                    name: `Season ${number}`, number, league_id: id, state: "drawing", small_divisions: true,
+                    name: `Season ${number}`, number, league_id: id, state: "drawing", small_divisions: true, assigned_brackets: true,
                     start_at: Date.now(), roster: JSON.stringify(roster)
                 });
                 await doUpsertRelation(id, seasonId);
                 await client.updateEntity({ partitionKey: "league", rowKey: id, season_id: seasonId }, "Merge");
             }
             const roundCount = await drawSeason(id, seasonId, roster, legacyStart, String(league.match_format),
-                season?.state !== "drawing" || season.small_divisions === true, renew);
+                season?.state !== "drawing" || season.small_divisions === true,
+                season?.state !== "drawing" || season.assigned_brackets === true, renew);
             await client.updateEntity({ partitionKey: "season", rowKey: seasonId, state: "active", round_count: roundCount,
                 ...(legacyStart !== undefined ? { closes_at: legacyStart + roundCount * leagueRoundMs } : {}), roster: "" }, "Merge");
         } else if (action === "score") {
@@ -273,20 +301,21 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
                 points: matches.reduce((sum, match) => sum + (match?.winner_pair === row.rowKey ? Number(match.league_points) : 0), 0),
                 played: matches.filter(match => match?.played === true && [match.first_pair, match.second_pair].includes(row.rowKey)).length
             }));
-            const divisions = Math.max(...pairs.map(pair => pair.division));
-            for (let division = 1; division <= divisions; division++) {
+            const divisions = [...new Set(pairs.map(pair => pair.division))].sort((a, b) => a - b);
+            for (const [index, division] of divisions.entries()) {
                 const table = pairs.filter(pair => pair.division === division)
                     .sort((a, b) => b.points - a.points || b.played - a.played || a.id.localeCompare(b.id));
                 for (const [position, pair] of table.entries()) {
                     await renew();
                     await doUpsertRelation(season.rowKey, pair.id, { division, rank: position + 1, points: pair.points, played: pair.played });
                     const members = (await relations(pair.id)).filter(row => row.role === "member");
-                    const next = position === 0 && division > 1 ? division - 1
-                        : position === table.length - 1 && division < divisions ? division + 1 : division;
+                    const next = position === 0 && index > 0 ? divisions[index - 1]
+                        : position === table.length - 1 && index < divisions.length - 1 ? divisions[index + 1] : division;
                     for (const member of members) {
                         const entry = await get(id, member.rowKey);
                         await doUpsertRelation(id, member.rowKey, {
                             is_admin: entry?.is_admin === true, is_participant: entry?.is_participant === true,
+                            ...(entry?.state ? { state: entry.state } : {}),
                             division: next, previous_partner: members.find(row => row.rowKey !== member.rowKey)?.rowKey ?? ""
                         });
                     }

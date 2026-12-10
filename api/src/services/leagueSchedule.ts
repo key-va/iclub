@@ -10,11 +10,51 @@ export function leagueIdFor(type: string, season: string, key: string) {
     return `${type}_${season.split("_").slice(1, 3).join("_")}_${suffix}`;
 }
 
-export function drawDivisions(players: LeaguePlayer[], seed: string, small = true): Partners[][] {
+export function entrantBracket(division: unknown) {
+    return typeof division === "number" && Number.isSafeInteger(division) && division > 0 ? division : 1;
+}
+
+function shuffledPlayers(players: LeaguePlayer[], seed: string) {
     const shuffledKey = (id: string) => createHash("sha256").update(`${seed}:${id}`).digest("hex");
-    const sorted = players.map(player => ({ player, key: shuffledKey(player.id) }))
+    return players.map(player => ({ player, key: shuffledKey(player.id) }))
         .sort((a, b) => a.player.division - b.player.division || a.key.localeCompare(b.key))
         .map(({ player }) => player);
+}
+
+function pairPlayers(group: LeaguePlayer[]): Partners[] {
+    const pairs: Partners[] = [];
+    while (group.length) {
+        const first = group.shift()!;
+        const partner = group.findIndex(player => player.id !== first.previous);
+        pairs.push([first, group.splice(Math.max(0, partner), 1)[0]]);
+    }
+    const last = pairs.at(-1)!;
+    if (last[0].previous === last[1].id) {
+        const swap = pairs.find(pair => pair !== last &&
+            pair[0].previous !== last[1].id && last[0].previous !== pair[1].id);
+        if (swap) [swap[1], last[1]] = [last[1], swap[1]];
+    }
+    return pairs;
+}
+
+export function assignedBrackets(players: LeaguePlayer[]) {
+    const brackets = new Map<number, LeaguePlayer[]>();
+    for (const player of players) {
+        const group = brackets.get(player.division) ?? [];
+        group.push(player);
+        brackets.set(player.division, group);
+    }
+    return [...brackets].sort(([first], [second]) => first - second);
+}
+
+export function drawAssignedBrackets(players: LeaguePlayer[], seed: string) {
+    return assignedBrackets(shuffledPlayers(players, seed))
+        .map(([division, group]) => ({ division, pairs: pairPlayers(group) }));
+}
+
+// Preserve the original pairing for draws that were already in progress.
+export function drawDivisions(players: LeaguePlayer[], seed: string, small = true): Partners[][] {
+    const sorted = shuffledPlayers(players, seed);
     const divisions: Partners[][] = [];
     for (let offset = 0; offset < sorted.length;) {
         const remaining = (sorted.length - offset) / 2;
@@ -23,20 +63,7 @@ export function drawDivisions(players: LeaguePlayer[], seed: string, small = tru
             : remaining <= 7 ? remaining : remaining < 12 ? remaining - 4 : 4;
         const group = sorted.slice(offset, offset + count * 2);
         offset += group.length;
-        const pairs: Partners[] = [];
-        while (group.length) {
-            const first = group.shift()!;
-            const partner = group.findIndex(player => player.id !== first.previous);
-            pairs.push([first, group.splice(Math.max(0, partner), 1)[0]]);
-        }
-        // An otherwise unavoidable final repeat can often be resolved by swapping partners.
-        const last = pairs.at(-1)!;
-        if (last[0].previous === last[1].id) {
-            const swap = pairs.find(pair => pair !== last &&
-                pair[0].previous !== last[1].id && last[0].previous !== pair[1].id);
-            if (swap) [swap[1], last[1]] = [last[1], swap[1]];
-        }
-        divisions.push(pairs);
+        divisions.push(pairPlayers(group));
     }
     return divisions;
 }
