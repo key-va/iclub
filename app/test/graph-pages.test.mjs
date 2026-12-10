@@ -695,18 +695,33 @@ test('league pages list released fixtures and show score entry only after releas
     assert.equal(hasAction(expired, 'submit'), false);
 });
 
-test('league requests appear above empty standings and season controls stay in More Options', async () => {
+test('league requests follow the ladder layout and pending league creations appear on the club admin home', async () => {
     const rows = [
         ...fixture(),
         { pk: 'league', rk: 'league_test', name: 'Club League', state: 'active', match_format: 'single_set' },
+        { pk: 'league', rk: 'league_pending', name: 'Proposed League', state: 'pending', match_format: 'single_set' },
+        { pk: 'club_test', rk: 'league_pending' },
+        { pk: 'club_test', rk: 'user_admin', is_admin: true },
+        { pk: 'user_admin', rk: 'club_test', is_admin: true },
         { pk: 'league_test', rk: 'user_admin', is_admin: true },
-        { pk: 'league_test', rk: 'user_alice', state: 'pending', is_participant: false }
+        { pk: 'league_test', rk: 'user_alice', state: 'pending', is_participant: false },
+        { pk: 'user_alice', rk: 'league_test', state: 'pending', is_participant: false }
     ];
     const admin = await output('league', 'user_admin', 'league_test', rows);
-    assert.match(admin, /Join Requests[\s\S]*Alice[\s\S]*join request pending[\s\S]*aria-label="accept"[\s\S]*aria-label="Standings" data-count="0"/);
+    assert.match(admin, /Alice[\s\S]*waiting to join[\s\S]*aria-label="accept"[\s\S]*aria-label="Standings" data-count="0"/);
+    assert.doesNotMatch(admin, /Join Requests/);
     assert.match(admin, /League Admin[\s\S]*More Options[\s\S]*aria-label="start season"/);
-    const applicant = await output('league', 'user_alice', 'league_test', rows);
+    const applicant = (await output('league', 'user_alice', 'league_test', rows)).replaceAll(/<!--.*?-->/g, '');
+    assert.match(applicant, /<div class="group">\s*<article[^>]*><a [^>]*>Alice<\/a><p>join request pending<\/p><\/article>\s*<section aria-label="Standings"/);
     assert.match(applicant, /More Options[\s\S]*aria-label="leave league"/);
     assert.doesNotMatch(applicant, /aria-label="(?:withdraw request|start season|accept|request to join)"/);
-    assert.match(await output('league', 'user_bob', 'league_test', rows), /aria-label="request to join"/);
+    const visitor = await output('league', 'user_bob', 'league_test', rows);
+    assert.match(visitor, /aria-label="request to join"/);
+    assert.doesNotMatch(visitor, /waiting to join|join request pending/);
+    const playerHome = await output('user', 'user_alice', 'user_alice', rows);
+    assert.match(playerHome, /Club League<\/a><p>join request pending<\/p>/);
+    assert.doesNotMatch(playerHome, /No pending matches/);
+    const adminView = await output('user', 'user_admin', 'user_alice', rows);
+    assert.match(adminView, /Club League[\s\S]*aria-label="reject"[\s\S]*aria-label="accept"/);
+    assert.match(await output('user', 'user_admin', 'user_admin', rows), /Pending Approval[\s\S]*Proposed League/);
 });

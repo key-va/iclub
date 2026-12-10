@@ -8,6 +8,9 @@
 	import EntityHeader from '#lib/components/EntityHeader.svelte';
 	import SummaryHelp from '#lib/components/SummaryHelp.svelte';
 	import HelpText from '#lib/components/HelpText.svelte';
+	import ActionQuick from '#lib/components/ActionQuick.svelte';
+	import RejectJoinRequest from '#lib/components/RejectJoinRequest.svelte';
+	import RouteLinkHiddenAction from '#lib/components/RouteLinkHiddenAction.svelte';
 	import ActionConfirmation from '#lib/components/ActionConfirmation.svelte';
 	import HiddenOptions from '#lib/components/hiddenOptions.svelte';
 	import NotFound from '#lib/components/NotFound.svelte';
@@ -73,9 +76,13 @@
 	}
 </script>
 
-{#snippet leaderboard(item: GuidRow | undefined, results: GuidRow[])}
+{#snippet leaderboard(item: GuidRow | undefined, results: GuidRow[], showOwnRequest = false)}
 	{@const pairs = item ? standings(item, results).flatMap(division => division.pairs) : []}
 	<div class="group">
+		{#if showOwnRequest && $local.caller_id}
+			<RouteLink href={hrefOf($local.caller_id)} title={nameOf($local.caller_id)}
+				description="join request pending" image={imageOf($local.caller_id)} />
+		{/if}
 		<HiddenOptions title="Standings" badge={pairs.length} />
 		{#each pairs as pair (pair.rk)}
 			<RouteLink href={hrefOf(pair.rk)} title={nameOf(pair.rk)} image={club ? imageOf(club.rk) : undefined}
@@ -129,21 +136,20 @@
 			<HiddenOptions title="Your Matches" badge={personalMatches.length} />
 			{@render matchRows(personalMatches)}
 		{/if}
-		{#if pending.length}
+		{#if admin && pending.length}
 			<div class="group">
-				<HiddenOptions title="Join Requests" badge={pending.length} />
 				{#each pending as player (player.rk)}
-					<RouteLink href={hrefOf(player.rk)} title={nameOf(player.rk)} description="join request pending" image={imageOf(player.rk)} />
-					{#if admin && season?.state !== 'drawing'}
-						<div class="row right action-row">
-							<ActionConfirmation inline name="reject" action={() => leagueAction(id, 'reject', { user_id: player.rk })} />
-							<ActionConfirmation inline name="accept" action={() => leagueAction(id, 'accept', { user_id: player.rk })} />
-						</div>
-					{/if}
+					{#snippet actions()}
+						<ActionQuick inline name="accept" action={() => leagueAction(id, 'accept', { user_id: player.rk })} />
+						<RejectJoinRequest entityId={id} userId={player.rk} />
+					{/snippet}
+					<RouteLinkHiddenAction href={hrefOf(player.rk)} title={nameOf(player.rk)}
+						description="waiting to join" image={imageOf(player.rk)} colour="orange"
+						children={season?.state !== 'drawing' ? actions : undefined} />
 				{/each}
 			</div>
 		{/if}
-		{@render leaderboard(season?.state !== 'drawing' ? season : undefined, matches)}
+		{@render leaderboard(season?.state !== 'drawing' ? season : undefined, matches, member?.state === 'pending')}
 		{#if season && season.state !== 'drawing'}
 			{#if ongoing.length}
 				<HiddenOptions title="Ongoing Matches" badge={ongoing.length}>
