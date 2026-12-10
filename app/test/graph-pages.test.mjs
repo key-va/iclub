@@ -704,20 +704,26 @@ test('league requests follow the ladder layout and pending league creations appe
         { pk: 'club_test', rk: 'user_admin', is_admin: true },
         { pk: 'user_admin', rk: 'club_test', is_admin: true },
         { pk: 'league_test', rk: 'user_admin', is_admin: true },
+        { pk: 'league_test', rk: 'user_bob', state: 'accepted', is_participant: true },
         { pk: 'league_test', rk: 'user_alice', state: 'pending', is_participant: false },
         { pk: 'user_alice', rk: 'league_test', state: 'pending', is_participant: false }
     ];
     const admin = await output('league', 'user_admin', 'league_test', rows);
-    assert.match(admin, /Alice[\s\S]*waiting to join[\s\S]*aria-label="accept"[\s\S]*aria-label="Standings" data-count="0"/);
+    assert.match(admin, /data-colour="orange"[^>]*><a [^>]*>Alice[\s\S]*waiting to join[\s\S]*aria-label="accept"[\s\S]*data-colour="green"[^>]*><a [^>]*>Bob[\s\S]*aria-label="revert to pending"[\s\S]*aria-label="Standings" data-count="0"/);
     assert.doesNotMatch(admin, /Join Requests/);
     assert.match(admin, /League Admin[\s\S]*More Options[\s\S]*aria-label="start season"/);
     const applicant = (await output('league', 'user_alice', 'league_test', rows)).replaceAll(/<!--.*?-->/g, '');
-    assert.match(applicant, /<div class="group">\s*<article[^>]*><a [^>]*>Alice<\/a><p>join request pending<\/p><\/article>\s*<section aria-label="Standings"/);
+    assert.match(applicant, /<div class="group">\s*<article[^>]*><a [^>]*>Alice<\/a><p>join request pending<\/p><\/article>[\s\S]*Bob<\/a><p>join request accepted<\/p><\/article>\s*<section aria-label="Standings"/);
     assert.match(applicant, /More Options[\s\S]*aria-label="leave league"/);
     assert.doesNotMatch(applicant, /aria-label="(?:withdraw request|start season|accept|request to join)"/);
-    const visitor = await output('league', 'user_bob', 'league_test', rows);
+    const visitor = await output('league', 'user_visitor', 'league_test', rows);
     assert.match(visitor, /aria-label="request to join"/);
-    assert.doesNotMatch(visitor, /waiting to join|join request pending/);
+    assert.match(visitor, /join request pending[\s\S]*join request accepted[\s\S]*Standings/);
+    assert.doesNotMatch(visitor, /aria-label="revert to pending"/);
+    rows.find(row => row.pk === 'league_test' && row.rk === 'user_alice').is_participant = true;
+    const accepted = await output('league', 'user_admin', 'league_test', rows);
+    assert.match(accepted, /data-colour="green"[^>]*><a [^>]*>Alice[\s\S]*aria-label="revert to pending"[\s\S]*data-colour="green"[^>]*><a [^>]*>Bob/);
+    assert.doesNotMatch(accepted, /choose reserve player/);
     const playerHome = await output('user', 'user_alice', 'user_alice', rows);
     assert.match(playerHome, /Club League<\/a><p>join request pending<\/p>/);
     assert.doesNotMatch(playerHome, /No pending matches/);

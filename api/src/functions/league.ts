@@ -139,21 +139,22 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
     };
     try {
         const season = typeof league.season_id === "string" ? await get("season", league.season_id) : undefined;
-        if (["join", "leave", "accept", "reject"].includes(action)) {
+        if (["join", "leave", "accept", "reject", "revert"].includes(action)) {
             if (season?.state === "drawing") return reply(409, "The season draw is in progress");
-            const review = action === "accept" || action === "reject";
+            const review = action === "accept" || action === "reject" || action === "revert";
             const entrant = review ? data.user_id : caller_id;
             if (typeof entrant !== "string" || !entrant.startsWith("user_"))
                 return reply(400, "Choose a league entrant");
             const existing = review ? await get(id, entrant) : membership;
-            if (review && existing?.state !== "pending") {
-                if (existing?.state !== (action === "accept" ? "accepted" : "left"))
-                    return reply(409, "This entrant has no pending join request");
-            } else if (action !== "join" || existing?.is_participant !== true) {
+            const state = action === "join" || action === "revert" ? "pending" : action === "accept" ? "accepted" : "left";
+            if (action === "revert" && existing?.is_participant !== true && existing?.state !== "pending")
+                return reply(409, "This entrant has not been accepted");
+            if ((action === "accept" || action === "reject") && existing?.state !== "pending" && existing?.state !== state)
+                return reply(409, "This entrant has no pending join request");
+            if (action !== "join" || existing?.is_participant !== true) {
                 await doUpsertRelation(id, entrant, {
                     ...(existing?.is_admin === true ? { is_admin: true } : {}),
-                    state: action === "join" ? "pending" : action === "accept" ? "accepted" : "left",
-                    is_participant: action === "accept",
+                    state, is_participant: state === "accepted",
                     division: Number(existing?.division ?? 0), previous_partner: String(existing?.previous_partner ?? "")
                 });
             }
@@ -169,15 +170,12 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
                 roster = JSON.parse(String(season.roster));
             } else {
                 const members = (await relations(id)).filter(row => row.rowKey.startsWith("user_") && row.is_participant === true);
-                const reserve = data.reserve_id;
-                if (members.length === 10 || members.length === 11)
+                if (members.length < 6 || members.length % 2)
+                    return reply(400, "Accept an even number of players, with at least six");
+                if (members.length === 10)
                     return reply(400, "Five pairs cannot form divisions of three or four. Adjust the accepted roster.");
-                if (members.length % 2 && !members.some(row => row.rowKey === reserve))
-                    return reply(400, "Choose a reserve player for the odd roster");
-                roster = members.filter(row => members.length % 2 === 0 || row.rowKey !== reserve)
-                    .map(row => ({ id: row.rowKey, division: Number(row.division) || Number.MAX_SAFE_INTEGER,
-                        previous: String(row.previous_partner ?? "") }));
-                if (roster.length < 6) return reply(400, "At least six players are needed");
+                roster = members.map(row => ({ id: row.rowKey, division: Number(row.division) || Number.MAX_SAFE_INTEGER,
+                    previous: String(row.previous_partner ?? "") }));
                 const number = Number(season?.number ?? 0) + 1;
                 await doUpsertEntity("season", seasonId, {
                     name: `Season ${number}`, number, league_id: id, state: "drawing", small_divisions: true,

@@ -101,6 +101,15 @@ test('league season handles releases, results, expiry and fresh pairs on rollove
     assert.equal((await run('accept', admin, league, { user_id: creator })).status, 403);
     for (const player of players)
         assert.equal((await run('accept', creator, league, { user_id: player.id })).status, 200);
+    const entrant = players[2].id;
+    assert.equal((await run('revert', admin, league, { user_id: entrant })).status, 403);
+    assert.equal((await run('revert', creator, league, { user_id: entrant })).status, 200);
+    assert.equal((await get(entrant, league)).state, 'pending');
+    assert.equal((await run('start', creator, league, { reserve_id: players[0].id })).status, 400);
+    assert.equal((await run('reject', creator, league, { user_id: entrant })).status, 200);
+    assert.equal((await get(entrant, league)).state, 'left');
+    await run('join', entrant, league);
+    await run('accept', creator, league, { user_id: entrant });
     for (const player of roster(10).slice(6)) {
         await save('user', player.id, { name: player.id });
         await run('join', player.id, league);
