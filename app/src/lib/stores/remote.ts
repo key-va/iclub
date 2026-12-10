@@ -153,6 +153,11 @@ export const competitionEntry = (
 ) => mutateWithSubject(`comp/${id}/${action}`,
 	entrantId?.startsWith('pair_') ? { pair_id: entrantId } :
 	entrantId ? { user_id: entrantId } : {});
+export const swapCompetitionSeed = (id: string, entrantId: string, adjacentId: string, from: number, to: number) =>
+	mutateWithSubject(`comp/${id}/seed`, {
+		...(entrantId.startsWith('pair_') ? { pair_id: entrantId } : { user_id: entrantId }),
+		swap: { entrant_id: adjacentId, from, to }
+	});
 export const acceptCompetitionPair = (id: string, userIds: string[]) =>
 	mutateWithSubject(`comp/${id}/accept`, { user_ids: userIds });
 export const recordElimResult = (

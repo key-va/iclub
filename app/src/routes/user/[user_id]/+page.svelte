@@ -13,6 +13,7 @@
 	import { page } from '$app/state';
 	import { local } from '#lib/stores/local.ts';
 	import {
+		activitySections,
 		entityOf,
 		hrefOf,
 		imageOf,
@@ -72,13 +73,12 @@
 			relatedRows.some(link => typeOf(link.rk) === 'match' && entityOf(link.rk)?.season_id === seasonId);
 	}));
 
-	const sections = $derived([
-		{ type: 'ladder', title: 'Ladders', memberships: ladders },
-		{ type: 'comp', title: 'Competitions', memberships: competitions },
-		{ type: 'team', title: 'Teams', memberships: teams },
-		{ type: 'group', title: 'Groups', memberships: groups },
-		{ type: 'league', title: 'Leagues', memberships: leagues }
-	]);
+	const memberships = $derived({ ladder: ladders, league: leagues, comp: competitions, team: teams, group: groups });
+	const sections = $derived(activitySections.map(section => ({
+		title: section.title,
+		memberships: section.types.flatMap(type => memberships[type]),
+		requests: section.types.flatMap(type => pendingCreations.filter(entity => entity.pk === type))
+	})));
 </script>
 
 <div class="page">
@@ -98,24 +98,24 @@
 			</div>
 		{/if}
 
-		{#each sections as section (section.type)}
-			{@const requests = pendingCreations.filter((entity) => entity.pk === section.type)}
-			{@const count = section.memberships.length + requests.length}
+		{#each sections as section (section.title)}
+			{@const count = section.memberships.length + section.requests.length}
 			{#if count}
 				<HiddenOptions title={section.title} badge={count} />
 			{/if}
-			{#each requests as entity (entity.rk)}
+			{#each section.requests as entity (entity.rk)}
 				<RouteLink href={hrefOf(entity.rk)} title={entity.name} description="pending club approval"
 					image={imageOf(entity.rk)} isWhite />
 			{/each}
 			{#each section.memberships as membership (membership.rk)}
-				{#if section.type === 'ladder'}
+				{@const type = typeOf(membership.rk)}
+				{#if type === 'ladder'}
 					<UserLadder user={user_entity} ladder={entityOf(membership.rk)!} />
-				{:else if section.type === 'comp'}
+				{:else if type === 'comp'}
 					<UserCompetition user={user_entity} competition={membership} />
-				{:else if section.type === 'team'}
+				{:else if type === 'team'}
 					<UserTeam user={user_entity} team={membership} />
-				{:else if section.type === 'league'}
+				{:else if type === 'league'}
 					<UserLeague {membership} userId={user_id} />
 				{:else}
 					<UserGroup user={user_entity} group={membership} />

@@ -270,6 +270,12 @@ export function relationsOf(id: string): GuidRow[] {
 	return graphItems().filter(row => row.pk === id);
 }
 
+export const activitySections = [
+	{ title: 'Ladders and Leagues', types: ['ladder', 'league'] },
+	{ title: 'Competitions', types: ['comp'] },
+	{ title: 'Teams and Groups', types: ['team', 'group'] }
+] as const;
+
 export function isBrowsableEntity(entity: GuidRow | undefined): entity is GuidRow {
 	return !!entity && ['ladder', 'team', 'group', 'comp', 'league'].includes(entity.pk) &&
 		(entity.state === 'active' || (entity.pk === 'comp' && entity.state === 'open'));

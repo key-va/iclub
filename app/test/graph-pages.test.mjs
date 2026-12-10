@@ -328,7 +328,7 @@ test('pending memberships show profile confirmation actions in reject then accep
     ];
     rows.find(row => row.pk === 'match' && row.rk === 'match_test').state = 'complete';
     const html = (await output('user', 'user_admin', 'user_bob', rows)).replaceAll(/<!--.*?-->/g, '');
-    for (const title of ['Ladders', 'Competitions', 'Teams', 'Groups']) {
+    for (const title of ['Ladders and Leagues', 'Competitions', 'Teams and Groups']) {
         const section = html.split(`aria-label="${title}"`)[1].split('<section')[0];
         assert.match(section, /<button class="pink" aria-label="reject"[^>]*><p>reject<\/p>\s*<\/button>\s*<button class="pink" aria-label="accept"[^>]*><p>accept<\/p>\s*<svg class="action-arrow"/);
     }
@@ -354,6 +354,8 @@ test('Competition page mirrors ladder controls and scopes requests and ranking b
     assert.match(admin, /data-colour="orange"[^>]*><a [^>]*>Bob/);
     assert.equal(hasAction(admin, 'Accept Bob'), true);
     assert.equal(hasAction(admin, 'Unrank Alice'), true);
+    assert.equal(hasAction(admin, 'Rank Alice'), false);
+    assert.match(admin, /aria-label="Unrank Alice"[\s\S]*aria-label="Move Alice up a rank"[\s\S]*aria-label="Move Alice down a rank"/);
     assert.equal(hasAction(admin, 'Rank Administrator'), true);
     assert.match(admin, /entries open[\s\S]*unranked • pending[\s\S]*Players[\s\S]*More Options/);
     assert.equal(hasAction(admin, 'start draw'), true);
@@ -387,7 +389,7 @@ test('Competition page mirrors ladder controls and scopes requests and ranking b
     rows.find(row => row.rk === 'comp_test').state = 'active';
     const drawn = await output('comp', 'user_admin', undefined, rows);
     assert.match(drawn, /rank 1 • active/);
-    for (const label of ['Rank Alice', 'Unrank Alice'])
+    for (const label of ['Unrank Alice', 'Move Alice up a rank', 'Move Alice down a rank'])
         assert.match(drawn, new RegExp(`aria-label="${label}"[^>]*disabled`));
 });
 test('Club details are public and the signed-in directory lists browsable entities', async () => {
@@ -395,6 +397,7 @@ test('Club details are public and the signed-in directory lists browsable entiti
         { pk: 'user', rk: 'user_bob', name: 'Bob' },
         { pk: 'user', rk: 'user_alice', name: 'Alice' },
         { pk: 'ladder', rk: 'ladder_active', name: 'Open ladder', state: 'active' },
+        { pk: 'league', rk: 'league_active', name: 'Open league', state: 'active' },
         { pk: 'team', rk: 'team_pending', name: 'Pending team', state: 'pending' },
         { pk: 'group', rk: 'group_pending', name: 'Pending group', state: 'pending' },
         { pk: 'comp', rk: 'comp_pending', name: 'Pending comp', state: 'pending' },
@@ -409,9 +412,9 @@ test('Club details are public and the signed-in directory lists browsable entiti
     assert.match(signedIn, /placeholder="filter"[\s\S]*Open ladder[\s\S]*Open entries/);
     assert.match(signedIn, /Active draw/);
     assert.doesNotMatch(signedIn, /Pending team|Pending group|Pending comp|Finished draw/);
-    assert.doesNotMatch(signedIn, /aria-label="(?:Ladders|Comps|Groups|Teams)"/);
-    assert.match(signedIn.replaceAll(/<!--.*?-->/g, ''), /<div class="group">\s*<article><a [^>]*>Open ladder[\s\S]*?Open entries<\/a><p>comp<\/p><\/article>\s*<\/div>\s*<section aria-label="Users"/);
-    assert.match(signedIn, /<section aria-label="Users" data-count="2">[\s\S]*href="\/user\/user_alice">Alice[\s\S]*href="\/user\/user_bob">Bob[\s\S]*?<\/section>/);
+    const directory = signedIn.replaceAll(/<!--.*?-->/g, '');
+    assert.match(directory, /<section aria-label="Ladders and Leagues" data-count="2"><\/section>\s*<div class="group">[\s\S]*?Open ladder[\s\S]*?Open league[\s\S]*?<\/div>\s*<section aria-label="Competitions" data-count="2"><\/section>\s*<div class="group">[\s\S]*?Open entries[\s\S]*?<\/div>\s*<section aria-label="Teams and Groups" data-count="0"/);
+    assert.match(signedIn, /<section aria-label="Users">[\s\S]*href="\/user\/user_alice">Alice[\s\S]*href="\/user\/user_bob">Bob[\s\S]*?<\/section>/);
     const options = signedIn.match(/<section aria-label="More Options" data-inline="false">([\s\S]*?)<\/section>/);
     assert.ok(options);
     assert.ok(options.index > signedIn.indexOf('href="/user/user_bob"'));
@@ -421,7 +424,7 @@ test('Club details are public and the signed-in directory lists browsable entiti
     }
     assert.doesNotMatch(html, /More Options|href="\/(?:ladder|comp|group|team)\/create"/);
     const sparseProfile = await output('user', 'user_admin', 'user_admin', fixture());
-    assert.match(sparseProfile, /aria-label="Ladders" data-count="1"/);
+    assert.match(sparseProfile, /aria-label="Ladders and Leagues" data-count="1"/);
     assert.doesNotMatch(sparseProfile, /aria-label="(?:Pending Approval|Competitions|Groups)"/);
     const profile = await output('user', 'user_admin', 'user_admin', [
         ...fixture().map(row => row.pk === 'user_admin' && row.rk === 'group_test'
@@ -437,8 +440,8 @@ test('Club details are public and the signed-in directory lists browsable entiti
     assert.match(profile, /Open entries/);
     assert.match(profile, /Active draw/);
     assert.match(profile, /Pending Approval[\s\S]*Pending comp[\s\S]*Pending group[\s\S]*Pending team/);
-    assert.match(profile.replaceAll(/<!--.*?-->/g, ''), /aria-label="Pending Approval" data-count="3"><\/section>\s*<div class="group">[\s\S]*?Pending comp[\s\S]*?Pending group[\s\S]*?Pending team[\s\S]*?<\/div>\s*<section aria-label="Ladders"/);
-    assert.match(profile, /aria-label="Ladders" data-count="2"[\s\S]*Open ladder[\s\S]*aria-label="Competitions" data-count="2"[\s\S]*Open entries[\s\S]*aria-label="Teams" data-count="1"[\s\S]*Team A[\s\S]*aria-label="Groups" data-count="1"[\s\S]*Social group/);
+    assert.match(profile.replaceAll(/<!--.*?-->/g, ''), /aria-label="Pending Approval" data-count="3"><\/section>\s*<div class="group">[\s\S]*?Pending comp[\s\S]*?Pending group[\s\S]*?Pending team[\s\S]*?<\/div>\s*<section aria-label="Ladders and Leagues"/);
+    assert.match(profile, /aria-label="Ladders and Leagues" data-count="3"[\s\S]*Open ladder[\s\S]*Open league[\s\S]*aria-label="Competitions" data-count="2"[\s\S]*Open entries[\s\S]*aria-label="Teams and Groups" data-count="2"[\s\S]*Team A[\s\S]*Social group/);
     assert.doesNotMatch(profile, /Finished draw/);
 });
 

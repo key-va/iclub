@@ -10,6 +10,26 @@ export async function compSeed(request: HttpRequest, context: InvocationContext)
             return reply(409, "This player is not an accepted entrant");
         const seeds = entrants.filter(row => Number(row.seed) > 0);
         const rank = Number(member.seed ?? 0);
+        if (data.swap !== undefined) {
+            const swap = data.swap;
+            if (!swap || typeof swap !== "object" || Array.isArray(swap))
+                return reply(400, "An adjacent seed swap is required");
+            const { entrant_id, from, to } = swap as Record<string, unknown>;
+            if (typeof entrant_id !== "string" || typeof from !== "number" || typeof to !== "number" ||
+                !Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 1 || to < 1 || Math.abs(from - to) !== 1)
+                return reply(400, "Supply the adjacent entrant and both seeds");
+            const adjacent = seeds.find(row => row.rowKey === entrant_id);
+            if (!adjacent || adjacent.rowKey === member.rowKey)
+                return reply(409, "This entrant cannot swap seeds with that player");
+            const adjacentRank = Number(adjacent.seed);
+            if (!(rank === from && adjacentRank === to) && !(rank === to && adjacentRank === from))
+                return reply(409, "The seeds have changed. Refresh and try again");
+            await saveMembership(id, new Map([
+                [member.rowKey, { ...props(member), seed: to }],
+                [adjacent.rowKey, { ...props(adjacent), seed: from }]
+            ]));
+            return reply(200, "Seeds swapped", id);
+        }
         if (!rank && seeds.length >= 8) return reply(409, "All eight seeds are assigned");
         await saveMembership(id, new Map([[member.rowKey, { ...props(member), seed: rank || seeds.length + 1 }]]));
         return reply(200, "Seed assigned", id);

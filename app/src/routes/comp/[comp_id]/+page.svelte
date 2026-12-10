@@ -8,7 +8,7 @@
 	import { page } from '$app/state';
 	import { local } from '#lib/stores/local.ts';
 	import { entityOf, hrefOf, imageOf, nameOf, relationsOf, typeOf } from '#lib/stores/guids.ts';
-	import { acceptCompetitionPair, competitionEntry } from '#lib/stores/remote.ts';
+	import { acceptCompetitionPair, competitionEntry, swapCompetitionSeed } from '#lib/stores/remote.ts';
 	import ActionConfirmation from '#lib/components/ActionConfirmation.svelte';
 	import ActionLink from '#lib/components/ActionLink.svelte';
 	import ActionQuick from '#lib/components/ActionQuick.svelte';
@@ -131,13 +131,21 @@
 					{@const playerStatus = competitionPlayerStatus(row, competitionPlayerMatches(id, row.rk), row.rk === champion)}
 					{@const status = playerStatus === 'champion' || playerStatus === 'eliminated' ? playerStatus : drawReady ? 'active' : 'pending'}
 					{@const description = `${ranked ? `rank ${row.seed}` : 'unranked'} • ${status}`}
+					{@const rank = Number(row.seed)}
+					{@const above = seeds.find(seed => Number(seed.seed) === rank - 1)}
+					{@const below = seeds.find(seed => Number(seed.seed) === rank + 1)}
 					{#snippet rankActions()}
-						<ActionQuick inline name="rank" label={`Rank ${nameOf(row.rk)}`}
-							disabled={!open || ranked || seeds.length >= 8}
-							action={() => competitionEntry(id, 'seed', row.rk)} />
-						<ActionQuick inline name="unrank" label={`Unrank ${nameOf(row.rk)}`}
-							disabled={!open || !ranked}
-							action={() => competitionEntry(id, 'unseed', row.rk)} />
+						{#if ranked}
+							<ActionQuick inline name="unrank" label={`Unrank ${nameOf(row.rk)}`}
+								disabled={!open} action={() => competitionEntry(id, 'unseed', row.rk)} />
+							<ActionQuick inline name="+" label={`Move ${nameOf(row.rk)} up a rank`}
+								disabled={!open || !above} action={() => swapCompetitionSeed(id, row.rk, above!.rk, rank, rank - 1)} />
+							<ActionQuick inline name="−" label={`Move ${nameOf(row.rk)} down a rank`}
+								disabled={!open || !below} action={() => swapCompetitionSeed(id, row.rk, below!.rk, rank, rank + 1)} />
+						{:else}
+							<ActionQuick inline name="rank" label={`Rank ${nameOf(row.rk)}`}
+								disabled={!open || seeds.length >= 8} action={() => competitionEntry(id, 'seed', row.rk)} />
+						{/if}
 					{/snippet}
 					<RouteLinkHiddenAction href={hrefOf(row.rk)} title={nameOf(row.rk)}
 						image={doubles ? pairIcon : imageOf(row.rk)} {description}

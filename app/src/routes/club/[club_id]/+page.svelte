@@ -9,7 +9,7 @@
 	import SummaryHelp from '#lib/components/SummaryHelp.svelte';
 	import EntityHeader from '#lib/components/EntityHeader.svelte';
 	import { local } from '#lib/stores/local.ts';
-	import { entities, guids, hrefOf, imageOf, isBrowsableEntity } from '#lib/stores/guids.ts';
+	import { activitySections, entities, guids, hrefOf, imageOf, isBrowsableEntity } from '#lib/stores/guids.ts';
 
 	import HiddenOptions from '#lib/components/hiddenOptions.svelte';
 	import RouteLink from '#lib/components/routeLink.svelte';
@@ -125,25 +125,25 @@
 				</div>
 			</div>
 
-			{#if filtered.some(isBrowsableEntity)}
-				<div class="group">
-					{#each sections as section (section.type)}
-						{#each filtered.filter((entity) => entity.pk === section.type) as entity (entity.rk)}
+			{#each activitySections as section (section.title)}
+				{@const items = section.types.flatMap(type => filtered.filter(entity => entity.pk === type))}
+				<HiddenOptions title={section.title} badge={items.length} />
+				{#if items.length}
+					<div class="group">
+						{#each items as entity (entity.rk)}
 							{@render entityRow(entity)}
 						{/each}
-					{/each}
-				</div>
-			{/if}
+					</div>
+				{/if}
+			{/each}
 
-			{#if users.length}
-				<HiddenOptions title="Users" badge={users.length}>
-					{#each users as user (user.rk)}
-						{@render entityRow(user)}
-					{/each}
-				</HiddenOptions>
-			{:else}
-				<HiddenOptions title="Users" badge={0} />
-			{/if}
+			<HiddenOptions title="Users">
+				{#each users as user (user.rk)}
+					{@render entityRow(user)}
+				{:else}
+					<p class="info center">No users found</p>
+				{/each}
+			</HiddenOptions>
 			<HiddenOptions title="More Options" inline={false}>
 				{#each sections as section (section.type)}
 					<RouteLink

@@ -525,6 +525,14 @@ test("Elim seeds follow tap order and a failed draw reuses match IDs and ranked 
     await elimCall(id, "unseed", elimAdmin, { user_id: entrants[0] });
     await elimCall(id, "seed", elimAdmin, { user_id: entrants[0] });
     assert.deepEqual(entrants.slice(0, 3).map(userId => get(id, userId).seed), [3, 1, 2]);
+    const swap = { user_id: entrants[1], swap: { entrant_id: entrants[2], from: 1, to: 2 } };
+    assert.equal((await elimCall(id, "seed", entrants[1], swap)).status, 403);
+    assert.equal((await elimCall(id, "seed", elimAdmin, swap)).status, 200);
+    assert.equal((await elimCall(id, "seed", elimAdmin, swap)).status, 200);
+    assert.deepEqual(entrants.slice(0, 3).map(userId => get(id, userId).seed), [3, 2, 1]);
+    assert.equal((await elimCall(id, "seed", elimAdmin, {
+        ...swap, swap: { ...swap.swap, from: 2, to: 1 }
+    })).status, 200);
     for (const userId of entrants) mirrors(id, userId);
     assert.equal((await elimCall(id, "join", elimAdmin)).status, 200);
 
