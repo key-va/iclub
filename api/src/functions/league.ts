@@ -95,17 +95,14 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
         const name = typeof data.name === "string" ? data.name.trim() : "";
         if (!name || name.length > 80 || !isMatchFormat(data.match_format))
             return reply(400, "Enter a league name and choose a match format");
-        const canApprove = (await get(club.clubId, caller_id))?.is_admin === true;
         const id = doNewGuid("league");
         await doUpsertRelation(club.clubId, id);
         await doUpsertRelation(id, caller_id, { is_admin: true });
-        await doUpsertEntity("league", id, { name, state: canApprove ? "active" : "pending", match_format: data.match_format });
+        await doUpsertEntity("league", id, { name, state: "pending", match_format: data.match_format });
         await doGuidsToPrivate(club.clubId);
-        if (!canApprove) {
-            const admins = (await relations(club.clubId)).filter(row => row.is_admin === true).map(row => row.rowKey);
-            await notify(admins, name, "A league is awaiting club approval", id);
-        }
-        return reply(200, canApprove ? "League created" : "League requested", id);
+        const admins = (await relations(club.clubId)).filter(row => row.is_admin === true).map(row => row.rowKey);
+        await notify(admins, name, "A league is awaiting club approval", id);
+        return reply(200, "League requested", id);
     }
     const id = request.params.league_id;
     const league = id && await get("league", id);

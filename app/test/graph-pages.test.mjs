@@ -680,7 +680,7 @@ test('league pages list released fixtures and show score entry only after releas
         { pk: 'season_test', rk: 'pair_one', division: 1 },
         { pk: 'season_test', rk: 'pair_two', division: 1 }
     ];
-    assert.match(await output('league', 'user_alice', 'league_test', rows), /Your Matches[\s\S]*Alice vs Bob[\s\S]*Division 1[\s\S]*Ongoing Matches[\s\S]*Alice vs Bob[\s\S]*Completed Matches/);
+    assert.match(await output('league', 'user_alice', 'league_test', rows), /Your Matches[\s\S]*Alice vs Bob[\s\S]*Standings[\s\S]*bracket 1 • 0 points[\s\S]*Ongoing Matches[\s\S]*Alice vs Bob[\s\S]*Completed Matches/);
     assert.match(await output('user', 'user_alice', 'user_alice', rows), /Leagues[\s\S]*Club League[\s\S]*Alice vs Bob/);
     const released = await output('match', 'user_alice', 'match_league', rows);
     assert.match(released, /aria-label="Alice single set"[\s\S]*aria-label="submit"/);
@@ -693,4 +693,20 @@ test('league pages list released fixtures and show score entry only after releas
     const expired = await output('match', 'user_alice', 'match_league', rows);
     assert.match(expired, /Incomplete • scoring window closed/);
     assert.equal(hasAction(expired, 'submit'), false);
+});
+
+test('league requests appear above empty standings and season controls stay in More Options', async () => {
+    const rows = [
+        ...fixture(),
+        { pk: 'league', rk: 'league_test', name: 'Club League', state: 'active', match_format: 'single_set' },
+        { pk: 'league_test', rk: 'user_admin', is_admin: true },
+        { pk: 'league_test', rk: 'user_alice', state: 'pending', is_participant: false }
+    ];
+    const admin = await output('league', 'user_admin', 'league_test', rows);
+    assert.match(admin, /Join Requests[\s\S]*Alice[\s\S]*join request pending[\s\S]*aria-label="accept"[\s\S]*aria-label="Standings" data-count="0"/);
+    assert.match(admin, /League Admin[\s\S]*More Options[\s\S]*aria-label="start season"/);
+    const applicant = await output('league', 'user_alice', 'league_test', rows);
+    assert.match(applicant, /More Options[\s\S]*aria-label="leave league"/);
+    assert.doesNotMatch(applicant, /aria-label="(?:withdraw request|start season|accept|request to join)"/);
+    assert.match(await output('league', 'user_bob', 'league_test', rows), /aria-label="request to join"/);
 });

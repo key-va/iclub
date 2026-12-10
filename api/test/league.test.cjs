@@ -88,6 +88,8 @@ test('league season handles releases, results, expiry and fresh pairs on rollove
     const creator = players[0].id;
     const admin = players[1].id;
     await link(clubId, admin, { is_admin: true });
+    const createdByClubAdmin = await run('create', admin, undefined, { name: 'Club admin league', match_format: 'single_set' });
+    assert.equal((await get('league', createdByClubAdmin.jsonBody.subject)).state, 'pending');
     const created = await run('create', creator, undefined, { name: 'Test league', match_format: 'single_set' });
     assert.equal(created.status, 200);
     const league = created.jsonBody.subject;

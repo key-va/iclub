@@ -73,16 +73,15 @@
 	}
 </script>
 
-{#snippet leaderboard(item: GuidRow, results: GuidRow[])}
-	{#each standings(item, results) as division (division.division)}
-		<HiddenOptions title={`Division ${division.division}`} badge={division.pairs.length} />
-		<div class="group">
-			{#each division.pairs as pair, index (pair.rk)}
-				<RouteLink href={hrefOf(pair.rk)} title={nameOf(pair.rk)}
-					description={`rank ${index + 1} • ${pair.points} points • ${pair.played} played`} />
-			{/each}
-		</div>
-	{/each}
+{#snippet leaderboard(item: GuidRow | undefined, results: GuidRow[])}
+	{@const pairs = item ? standings(item, results).flatMap(division => division.pairs) : []}
+	<div class="group">
+		<HiddenOptions title="Standings" badge={pairs.length} />
+		{#each pairs as pair (pair.rk)}
+			<RouteLink href={hrefOf(pair.rk)} title={nameOf(pair.rk)} image={club ? imageOf(club.rk) : undefined}
+				description={`bracket ${pair.division} • ${pair.points} points`} />
+		{/each}
+	</div>
 {/snippet}
 
 {#snippet matchRows(items: GuidRow[])}
@@ -104,18 +103,10 @@
 			{#snippet help()}<HelpText topic="feature.league" />{/snippet}
 			{#snippet actions()}
 				{#if canActivate}
-					<ActionConfirmation inline name="approve" action={() => leagueAction(id, 'activate')} />
+					<ActionConfirmation inline name="accept" action={() => leagueAction(id, 'activate')} />
 				{/if}
-				{#if league.state === 'active' && season?.state !== 'drawing'}
-					<ActionConfirmation inline name={`${member?.state === 'pending' ? 'withdraw request' : member?.is_participant ? 'leave' : 'join'}${season?.state === 'active' ? ' next season' : ''}`}
-						action={() => leagueAction(id, member?.is_participant || member?.state === 'pending' ? 'leave' : 'join')} />
-				{/if}
-				{#if admin && season?.state === 'active'}
-					<ActionConfirmation inline name="end season" disabled={!closed} action={() => leagueAction(id, 'end')} />
-				{:else if admin && league.state === 'active'}
-					<ActionConfirmation inline name={season?.state === 'drawing' ? 'resume draw' : 'start season'}
-						disabled={season?.state !== 'drawing' && (members.length < 6 || fivePairs || (members.length % 2 === 1 && !reserve))}
-						action={() => leagueAction(id, 'start', { reserve_id: reserve })} />
+				{#if league.state === 'active' && season?.state !== 'drawing' && !member?.is_participant && member?.state !== 'pending'}
+					<ActionConfirmation inline name="request to join" action={() => leagueAction(id, 'join')} />
 				{/if}
 			{/snippet}
 		</SummaryHelp>
@@ -134,25 +125,26 @@
 		{#if admin && league.state === 'active' && season?.state !== 'active' && season?.state !== 'drawing' && fivePairs}
 			<div class="group"><p class="info center">Five pairs cannot form divisions of three or four. Adjust the accepted roster.</p></div>
 		{/if}
-		{#if admin && pending.length && season?.state !== 'drawing'}
-			<HiddenOptions title="Join Requests" badge={pending.length}>
-				<div class="group">
-					{#each pending as player (player.rk)}
-						<RouteLink href={hrefOf(player.rk)} title={nameOf(player.rk)} description="join request pending" image={imageOf(player.rk)} />
+		{#if season?.state === 'active' && personalMatches.length}
+			<HiddenOptions title="Your Matches" badge={personalMatches.length} />
+			{@render matchRows(personalMatches)}
+		{/if}
+		{#if pending.length}
+			<div class="group">
+				<HiddenOptions title="Join Requests" badge={pending.length} />
+				{#each pending as player (player.rk)}
+					<RouteLink href={hrefOf(player.rk)} title={nameOf(player.rk)} description="join request pending" image={imageOf(player.rk)} />
+					{#if admin && season?.state !== 'drawing'}
 						<div class="row right action-row">
 							<ActionConfirmation inline name="reject" action={() => leagueAction(id, 'reject', { user_id: player.rk })} />
 							<ActionConfirmation inline name="accept" action={() => leagueAction(id, 'accept', { user_id: player.rk })} />
 						</div>
-					{/each}
-				</div>
-			</HiddenOptions>
+					{/if}
+				{/each}
+			</div>
 		{/if}
+		{@render leaderboard(season?.state !== 'drawing' ? season : undefined, matches)}
 		{#if season && season.state !== 'drawing'}
-			{#if personalMatches.length}
-				<HiddenOptions title="Your Matches" badge={personalMatches.length} />
-				{@render matchRows(personalMatches)}
-			{/if}
-			{@render leaderboard(season, matches)}
 			{#if ongoing.length}
 				<HiddenOptions title="Ongoing Matches" badge={ongoing.length}>
 					{@render matchRows(ongoing)}
@@ -173,13 +165,6 @@
 				</HiddenOptions>
 			{/if}
 		{/if}
-		<HiddenOptions title="League Players" badge={members.length}>
-			<div class="group">
-				{#each members as player (player.rk)}
-					<RouteLink href={hrefOf(player.rk)} title={nameOf(player.rk)} image={imageOf(player.rk)} />
-				{/each}
-			</div>
-		</HiddenOptions>
 		{#if seasons.length}
 			<HiddenOptions title="Past Seasons" badge={seasons.length}>
 				{#each seasons as previous (previous.rk)}
@@ -192,6 +177,22 @@
 			</HiddenOptions>
 		{/if}
 		<EntityAdmins entityId={id} title="League Admin" />
+		{#if league.state === 'active' && (admin || ((member?.is_participant || member?.state === 'pending') && season?.state !== 'drawing'))}
+			<HiddenOptions inline title="More Options">
+				{#if (member?.is_participant || member?.state === 'pending') && season?.state !== 'drawing'}
+					<ActionConfirmation inline name="leave league" action={() => leagueAction(id, 'leave')} />
+				{/if}
+				{#if admin}
+					{#if season?.state === 'active'}
+						<ActionConfirmation inline name="end season" disabled={!closed} action={() => leagueAction(id, 'end')} />
+					{:else}
+						<ActionConfirmation inline name={season?.state === 'drawing' ? 'resume draw' : 'start season'}
+							disabled={season?.state !== 'drawing' && (members.length < 6 || fivePairs || (members.length % 2 === 1 && !reserve))}
+							action={() => leagueAction(id, 'start', { reserve_id: reserve })} />
+					{/if}
+				{/if}
+			</HiddenOptions>
+		{/if}
 	</div>
 {:else}
 	<NotFound waitForGraph />
