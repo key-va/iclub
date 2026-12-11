@@ -33,7 +33,7 @@
 	{#if match}
 		<EntityHeader
 			entity={match}
-			image={league ? null : elim ? imageOf(elim.rk) : ladder ? imageOf(ladder.rk) : null}
+			image={league ? imageOf(league.rk) : elim ? imageOf(elim.rk) : ladder ? imageOf(ladder.rk) : null}
 		/>
 		{#if !released}
 			<div class="group"><p class="info center">This league round has not opened.</p></div>

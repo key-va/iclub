@@ -5,7 +5,7 @@
 	import { leagueAction } from '#lib/stores/remote.ts';
 	import EntityAdmins from '#lib/components/EntityAdmins.svelte';
 	import { bracketOf, currentLeagueSeason, leagueRoundGroups, leagueSeasonMatches, leagueStandings } from '#lib/components/leagues/leagueStandings.ts';
-	import { playerLeagueMatches } from '#lib/components/leagues/leagueMatches.ts';
+	import { isLeagueMatchPlayer, playerLeagueMatches } from '#lib/components/leagues/leagueMatches.ts';
 	import EntityHeader from '#lib/components/EntityHeader.svelte';
 	import SummaryHelp from '#lib/components/SummaryHelp.svelte';
 	import HelpText from '#lib/components/HelpText.svelte';
@@ -61,7 +61,7 @@
 		? playerLeagueMatches($local.caller_id, season) : []);
 </script>
 
-{#snippet leaderboard(item: GuidRow | undefined, results: GuidRow[], showEntrants = false)}
+{#snippet leaderboard(item: GuidRow | undefined, results: GuidRow[], showEntrants = false, showPersonalMatches = false)}
 	{@const pairs = item ? leagueStandings(item, results).flatMap(division => division.pairs) : []}
 	<div class="group">
 		{#if showEntrants}
@@ -69,6 +69,12 @@
 				<RouteLink href={hrefOf(player.rk)} title={nameOf(player.rk)}
 					description={player.is_participant ? `bracket ${bracketOf(player)}` : 'join request pending'}
 					image={imageOf(player.rk)} />
+			{/each}
+		{/if}
+		{#if showPersonalMatches && personalMatches.length}
+			<HiddenOptions title="Your Matches" badge={personalMatches.length} />
+			{#each personalMatches as { match, round } (match.rk)}
+				{@render matchRow(match, round.name)}
 			{/each}
 		{/if}
 		<HiddenOptions title="Standings" badge={pairs.length} />
@@ -110,12 +116,18 @@
 {/snippet}
 
 {#snippet matchRow(match: GuidRow, roundName = '', highlight = false)}
-	<RouteLink href={hrefOf(match.rk)} title={match.name} isWhite={highlight && match.state === 'active'}
-		description={[`bracket ${match.division}`, roundName,
-			match.state === 'complete' ? matchSummary(match.rk) || 'unplayed'
-				: match.state === 'incomplete' ? 'incomplete'
-				: match.state === 'active' ? match.league_points === 2 ? 'doubles' : 'singles' : 'scheduled'
-		].filter(Boolean).join(' • ')} />
+	{@const description = [`bracket ${match.division}`, roundName,
+		match.state === 'complete' ? matchSummary(match.rk) || 'unplayed'
+			: match.state === 'incomplete' ? 'incomplete'
+			: match.state === 'active' ? match.league_points === 2 ? 'doubles' : 'singles' : 'scheduled'
+	].filter(Boolean).join(' • ')}
+	{@const isWhite = highlight && match.state === 'active'}
+	{#if isLeagueMatchPlayer(match.rk, $local.caller_id)}
+		<RouteLinkHiddenAction href={hrefOf(match.rk)} title={match.name} {description} {isWhite}
+			colour="green" currentSelection="no actions" />
+	{:else}
+		<RouteLink href={hrefOf(match.rk)} title={match.name} {description} {isWhite} />
+	{/if}
 {/snippet}
 
 {#snippet roundGroups(items: ReturnType<typeof leagueRoundGroups>)}
@@ -144,18 +156,11 @@
 			{/snippet}
 		</SummaryHelp>
 		{#if season?.state === 'active'}
-			{#if personalMatches.length}
-				<HiddenOptions title="Your Matches" badge={personalMatches.length} />
-				<div class="group">
-					{#each personalMatches as { match, round } (match.rk)}
-						{@render matchRow(match, round.name)}
-					{/each}
-				</div>
-			{/if}
-			{@render leaderboard(season, matches)}
+			{@render leaderboard(season, matches, false, true)}
 			{@render roundGroups(rounds)}
-			<HiddenOptions title="Participants" badge={entrants.length} />
-			{@render entrantGroup()}
+			<HiddenOptions title="Participants">
+				{@render entrantGroup()}
+			</HiddenOptions>
 		{:else}
 			{#if admin}
 				{@render entrantGroup()}

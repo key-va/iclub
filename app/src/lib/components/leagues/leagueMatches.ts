@@ -1,6 +1,11 @@
 import { relationsOf, type GuidRow } from '#lib/stores/guids.ts';
 import { leagueRoundGroups } from './leagueStandings.ts';
 
+export function isLeagueMatchPlayer(matchId: string, userId: string | null) {
+	return !!userId && relationsOf(matchId).some(row => row.rk === userId &&
+		(row.role === 'competitor' || row.role === 'participant'));
+}
+
 export function playerLeagueMatches(userId: string, season: GuidRow) {
 	const linkedMatches = new Set(relationsOf(userId).filter(row =>
 		row.role === 'competitor' || row.role === 'participant').map(row => row.rk));

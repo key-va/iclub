@@ -666,6 +666,10 @@ test('league pages list released fixtures and show score entry only after releas
     const rows = [
         ...fixture(),
         { pk: 'league', rk: 'league_test', name: 'Club League', state: 'active', match_format: 'single_set' },
+        { pk: 'league_test', rk: 'club_test' },
+        { pk: 'club_test', rk: 'league_test' },
+        { pk: 'pair', rk: 'pair_two', name: 'Alice and Bob' },
+        { pk: 'pair_two', rk: 'season_test', division: 2 },
         { pk: 'season', rk: 'season_test', name: 'Season 1', state: 'active' },
         { pk: 'league_test', rk: 'season_test', number: 1 },
         { pk: 'season_test', rk: 'league_test', number: 1 },
@@ -702,14 +706,20 @@ test('league pages list released fixtures and show score entry only after releas
     ];
     const leaguePage = await output('league', 'user_alice', 'league_test', rows);
     assert.match(leaguePage, /Your Matches[\s\S]*Alice vs Bob[\s\S]*Standings[\s\S]*bracket 2 • 0 points[\s\S]*Round 1[\s\S]*Round 2[\s\S]*Participants[\s\S]*Alice[\s\S]*League Admins[\s\S]*Administrator/);
-    assert.match(leaguePage, /aria-label="Round 1"[^>]*>[\s\S]*?<article data-white="true"><a href="\/match\/match_league">Alice vs Bob<\/a>[\s\S]*?<article data-white="false"><a href="\/match\/match_league_past">Earlier fixture<\/a><p>bracket 1 • incomplete<\/p>/);
+    assert.match(leaguePage, /aria-label="Round 1"[^>]*>[\s\S]*?<article data-colour="green" data-white="true"><a href="\/match\/match_league">Alice vs Bob<\/a>[\s\S]*?<article data-white="false"><a href="\/match\/match_league_past">Earlier fixture<\/a><p>bracket 1 • incomplete<\/p>/);
     assert.match(leaguePage, /aria-label="Round 2"[^>]*>[\s\S]*?<article data-white="false"><a href="\/match\/match_league_future">Later fixture<\/a><p>bracket 1 • scheduled<\/p>/);
+    assert.match(leaguePage.replaceAll(/<!--.*?-->/g, ''),
+        /<div class="group">\s*<section aria-label="Your Matches"[^>]*><\/section>\s*<article data-colour="green"[^>]*>[\s\S]*?no actions[\s\S]*?<section aria-label="Standings"/);
+    assert.doesNotMatch(leaguePage, /aria-label="Participants" data-count=/);
     assert.doesNotMatch(leaguePage, /Ongoing Matches|Completed Matches|Incomplete Matches/);
     assert.match(await output('user', 'user_alice', 'user_alice', rows), /Leagues[\s\S]*Club League<\/a><p>bracket 2 • rank 3<\/p>[\s\S]*Alice vs Bob/);
     const leagueAdmin = await output('league', 'user_admin', 'league_test', rows);
     assert.equal(hasAction(leagueAdmin, 'next round'), true);
     assert.equal(hasAction(leaguePage, 'next round'), false);
     const released = await output('match', 'user_alice', 'match_league', rows);
+    assert.match(released, /entity-header[\s\S]*?club_test\.jpg/);
+    assert.match(await output('pair', 'user_alice', 'pair_two', rows),
+        /aria-label="Match History"[\s\S]*href="\/league\/league_test">Club League/);
     assert.match(released, /aria-label="Alice single set"[\s\S]*aria-label="submit"/);
     assert.equal(hasAction(await output('match', 'user_visitor', 'match_league', rows), 'submit'), false);
     rows.find(row => row.rk === 'match_league' && row.pk === 'match').state = 'pending';

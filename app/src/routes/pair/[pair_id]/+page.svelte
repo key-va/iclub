@@ -50,11 +50,7 @@
 		<MatchRecord parentId={id}>
 			{#snippet help()}<HelpText topic="feature.pair" />{/snippet}
 		</MatchRecord>
-		{#if league}
-			<div class="group">
-				<RouteLink href={hrefOf(league.rk)} title={league.name} description="league" image={imageOf(league.rk)} />
-			</div>
-		{:else if comp}
+		{#if comp}
 			<UserCompetition user={pair} competition={comp} />
 		{:else if ladderRow}
 			<PairLadder {pair} {ladderRow} />
@@ -63,6 +59,11 @@
 			<PairMembers pairId={id} />
 		</div>
 		<MatchHistory parentId={id} />
+		{#if league}
+			<div class="group">
+				<RouteLink href={hrefOf(league.rk)} title={league.name} description="league" image={imageOf(league.rk)} />
+			</div>
+		{/if}
 		{#if canRetire}
 			<HiddenOptions inline title="More Options">
 				<ActionConfirmation
