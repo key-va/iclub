@@ -27,7 +27,7 @@ before(async () => {
     render = (await server.ssrLoadModule('svelte/server')).render;
     guids = (await server.ssrLoadModule('/src/lib/stores/guids.ts')).guids;
     local = await server.ssrLoadModule('/src/lib/stores/local.ts');
-    pages = Object.fromEntries(await Promise.all(['group', 'team', 'ladder', 'round', 'match', 'user', 'comp', 'pair', 'club', 'league'].map(async type =>
+    pages = Object.fromEntries(await Promise.all(['group', 'team', 'ladder', 'round', 'match', 'user', 'comp', 'pair', 'club', 'league', 'season'].map(async type =>
         [type, (await server.ssrLoadModule(`/src/routes/${type}/[${type}_id]/+page.svelte`)).default])));
 });
 after(async () => { await server?.close(); });
@@ -724,7 +724,7 @@ test('league pages list released fixtures and show score entry only after releas
         { pk: 'pair_two', rk: 'user_bob', role: 'member' }
     ];
     const leaguePage = await output('league', 'user_alice', 'league_test', rows);
-    assert.match(leaguePage, /<p class="info center description">season 1 • single set<\/p>/);
+    assert.match(leaguePage, /<p class="info center description">singles and doubles • single set<\/p>/);
     assert.match(leaguePage, /Alice vs Bob[\s\S]*Standings[\s\S]*bracket 2 • 0 points[\s\S]*Round 1[\s\S]*Round 2[\s\S]*Participants[\s\S]*Alice[\s\S]*League Admins[\s\S]*Administrator/);
     assert.match(leaguePage, /aria-label="Round 1"[^>]*>[\s\S]*?<article data-colour="green" data-white="true"><a href="\/match\/match_league">Alice vs Bob<\/a>[\s\S]*?<article data-white="false"><a href="\/match\/match_league_past">Earlier fixture<\/a><p>bracket 1 • incomplete<\/p>/);
     assert.match(leaguePage, /aria-label="Round 2"[^>]*>[\s\S]*?<article data-white="false"><a href="\/match\/match_league_future">Later fixture<\/a><p>bracket 1 • scheduled<\/p>/);
@@ -735,8 +735,8 @@ test('league pages list released fixtures and show score entry only after releas
     assert.doesNotMatch(leaguePage, /Ongoing Matches|Completed Matches|Incomplete Matches/);
     assert.match(await output('user', 'user_alice', 'user_alice', rows), /Leagues[\s\S]*Club League<\/a><p>bracket 2 • rank 3<\/p>[\s\S]*Alice vs Bob/);
     const leagueAdmin = await output('league', 'user_admin', 'league_test', rows);
-    assert.equal(hasAction(leagueAdmin, 'next round'), true);
-    assert.equal(hasAction(leaguePage, 'next round'), false);
+    assert.equal(hasAction(leagueAdmin, 'end round'), true);
+    assert.equal(hasAction(leaguePage, 'end round'), false);
     const released = await output('match', 'user_alice', 'match_league', rows);
     assert.match(released, /entity-header[\s\S]*?club_test\.jpg/);
     const pairPage = await output('pair', 'user_alice', 'pair_two', rows);
@@ -762,6 +762,18 @@ test('league pages list released fixtures and show score entry only after releas
     const expired = await output('match', 'user_alice', 'match_league', rows);
     assert.match(expired, /Incomplete • scoring window closed/);
     assert.equal(hasAction(expired, 'submit'), false);
+    rows.find(row => row.pk === 'round' && row.rk === 'round_league_second').state = 'complete';
+    assert.equal(hasAction(await output('league', 'user_admin', 'league_test', rows), 'end round'), true);
+
+    rows.find(row => row.pk === 'season' && row.rk === 'season_test').state = 'complete';
+    rows.find(row => row.pk === 'round' && row.rk === 'round_league_first').state = 'complete';
+    rows.push({ pk: 'season_test', rk: 'user_alice', role: 'entrant', division: 2 });
+    const archivedLeague = await output('league', 'user_admin', 'league_test', rows);
+    assert.match(archivedLeague, /<section aria-label="Past Seasons">[\s\S]*href="\/season\/season_test">Season 1/);
+    const archivedSeason = await output('season', 'user_admin', 'season_test', rows);
+    assert.match(archivedSeason, /Season 1<\/strong>[\s\S]*class="description">season<\/span>[\s\S]*club_test\.jpg/);
+    assert.match(archivedSeason, /past season<\/p>[\s\S]*aria-label="help"[\s\S]*Standings[\s\S]*Round 1[\s\S]*Alice vs Bob[\s\S]*Participants[\s\S]*Alice<\/a><p>bracket 2[\s\S]*href="\/league\/league_test">Club League/);
+    assert.doesNotMatch(archivedSeason, /Past Seasons|League Admins|More Options/);
 });
 
 test('league requests follow the ladder layout and pending league creations appear on the club admin home', async () => {
