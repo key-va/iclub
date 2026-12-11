@@ -7,6 +7,7 @@
 	import MatchActions from './MatchActions.svelte';
 	import MessageThread from '#lib/components/messages/MessageThread.svelte';
 	import ActionConfirmation from '#lib/components/ActionConfirmation.svelte';
+	import { trackActions } from '#lib/components/actionActivity.ts';
 
 	import EntityActions from '#lib/components/EntityActions.svelte';
 	import { completeMatch, recordElimResult, recordLeagueResult } from '#lib/stores/remote.ts';
@@ -67,6 +68,7 @@
 	const canCorrect = $derived((isLeagueAdmin && season?.state === 'active' && match.state === 'complete') || (!!elim && correctionRelevant &&
 		(roundRobin ? elim.state !== 'complete' : nextCompetitionMatch(elim.rk, match)?.state !== 'complete')));
 	let correcting = $state(false);
+	let correctionPending = $state(0);
 	const isPlayer = $derived(
 		elim
 			? slots.some((slot) => entrantIncludesUser(slot?.rk, caller_id))
@@ -297,23 +299,37 @@
 				</div>
 			{/if}
 		</div>
-		<ActionConfirmation
-			arrow
-			showLabel
-			name={correcting ? 'save correction' : 'submit'}
-			message={`${scoreSummary}?`}
-			action={() => league
-				? recordLeagueResult(league.rk, matchId, 'score', { first_score: challengerSets, second_score: defenderSets })
-				: elim
-				? submitElimScore()
-				: completeMatch(matchId, {
-					challenger_score: challengerSets,
-					defender_score: defenderSets
-				})}
-			disabled={!scoreValid || !(isPlayer || isLadderAdmin || isElimAdmin || isLeagueAdmin)
-				|| (!!(elim || league) && challengerWon === defenderWon)}
-			onsuccess={() => { correcting = false; }}
-		/>
+		{#if correcting}
+			<div use:trackActions={count => { correctionPending = count; }}>
+				<ActionConfirmation arrow showLabel name="submit" navigate={false}
+					message={`${scoreSummary}?`}
+					action={() => league
+						? recordLeagueResult(league.rk, matchId, 'score', { first_score: challengerSets, second_score: defenderSets })
+						: submitElimScore()}
+					disabled={!canCorrect || !scoreValid || challengerWon === defenderWon}
+					onsuccess={() => { correcting = false; correctionPending = 0; }}>
+					<button type="button" class="blue" disabled={correctionPending > 0}
+						onclick={() => { correcting = false; }}><p>cancel</p></button>
+				</ActionConfirmation>
+			</div>
+		{:else}
+			<ActionConfirmation
+				arrow
+				showLabel
+				name="submit"
+				message={`${scoreSummary}?`}
+				action={() => league
+					? recordLeagueResult(league.rk, matchId, 'score', { first_score: challengerSets, second_score: defenderSets })
+					: elim
+					? submitElimScore()
+					: completeMatch(matchId, {
+						challenger_score: challengerSets,
+						defender_score: defenderSets
+					})}
+				disabled={!scoreValid || !(isPlayer || isLadderAdmin || isElimAdmin || isLeagueAdmin)
+					|| (!!(elim || league) && challengerWon === defenderWon)}
+			/>
+		{/if}
 	{/if}
 {/if}
 
@@ -327,20 +343,13 @@
 	image={imageOf((league ?? elim ?? ladder)?.rk ?? '')}
 ></RouteLink>
 
-{#if canCorrect}
+{#if canCorrect && !correcting}
 	<EntityActions section="options">
 		{#snippet options()}
-			<ActionConfirmation inline navigate={false}
-				name={correcting ? 'cancel correction' : 'correct score'}
-				message={correcting ? 'Discard the changes to this score?' : 'Edit the recorded score?'}
-				action={async () => {
-					if (correcting) correcting = false;
-					else editResult();
-					return { success: true, message: '' };
-				}} />
+			<button type="button" class="blue" onclick={editResult}><p>edit</p></button>
 		{/snippet}
 	</EntityActions>
-{:else if !league}
+{:else if !league && !correcting}
 	<MatchActions
 		{match}
 		section="options"

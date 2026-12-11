@@ -76,7 +76,6 @@
 			{/each}
 		{/if}
 		{#if showPersonalMatches && personalMatches.length}
-			<HiddenOptions title="Your Matches" badge={personalMatches.length} />
 			{#each personalMatches as { match, round } (match.rk)}
 				{@render matchRow(match, round.name)}
 			{/each}

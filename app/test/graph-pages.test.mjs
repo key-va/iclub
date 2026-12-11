@@ -587,6 +587,9 @@ test('Competition rounds and user profiles show active matches and elimination s
     const final = await output('match', 'user_alice', 'match_final', rows);
     assert.match(final, /champion/);
     assert.match(final, /eliminated/);
+    assert.doesNotMatch(final, /<p>edit<\/p>/);
+    const finalAdmin = await output('match', 'user_bob', 'match_final', [...rows, { pk: 'comp_test', rk: 'user_bob', is_admin: true }]);
+    assert.match(finalAdmin, /aria-label="More Options"[\s\S]*?<button type="button" class="blue"><p>edit<\/p>/);
 
 });
 
@@ -649,8 +652,11 @@ test('Round Robin shows standings, scheduled fixtures and joint champions withou
     assert.match(running, /1 points • rank 2/);
     assert.match(running, /Fixture 0<\/a><p>scheduled/);
     assert.doesNotMatch(running, /aria-label="(?:Rank|Unrank) /);
+    const result = await output('match', 'user_admin', 'match_robin_1', rows);
+    assert.match(result, /aria-label="More Options"[\s\S]*?<button type="button" class="blue"><p>edit<\/p>/);
     rows.find(row => row.pk === 'comp' && row.rk === 'comp_test').state = 'complete';
     rows.find(row => row.pk === 'match' && row.rk === 'match_robin_0').state = 'complete';
+    assert.doesNotMatch(await output('match', 'user_admin', 'match_robin_1', rows), /<p>edit<\/p>/);
     const complete = await output('comp', 'user_admin', undefined, rows);
     assert.equal((complete.match(/1 points • rank 1 • champion/g) ?? []).length, 3);
     assert.doesNotMatch(await output('user', 'user_alice', 'user_alice', rows), /Club round robin/);
@@ -716,11 +722,12 @@ test('league pages list released fixtures and show score entry only after releas
     ];
     const leaguePage = await output('league', 'user_alice', 'league_test', rows);
     assert.match(leaguePage, /<p class="info center description">season 1 • single set<\/p>/);
-    assert.match(leaguePage, /Your Matches[\s\S]*Alice vs Bob[\s\S]*Standings[\s\S]*bracket 2 • 0 points[\s\S]*Round 1[\s\S]*Round 2[\s\S]*Participants[\s\S]*Alice[\s\S]*League Admins[\s\S]*Administrator/);
+    assert.match(leaguePage, /Alice vs Bob[\s\S]*Standings[\s\S]*bracket 2 • 0 points[\s\S]*Round 1[\s\S]*Round 2[\s\S]*Participants[\s\S]*Alice[\s\S]*League Admins[\s\S]*Administrator/);
     assert.match(leaguePage, /aria-label="Round 1"[^>]*>[\s\S]*?<article data-colour="green" data-white="true"><a href="\/match\/match_league">Alice vs Bob<\/a>[\s\S]*?<article data-white="false"><a href="\/match\/match_league_past">Earlier fixture<\/a><p>bracket 1 • incomplete<\/p>/);
     assert.match(leaguePage, /aria-label="Round 2"[^>]*>[\s\S]*?<article data-white="false"><a href="\/match\/match_league_future">Later fixture<\/a><p>bracket 1 • scheduled<\/p>/);
     assert.match(leaguePage.replaceAll(/<!--.*?-->/g, ''),
-        /<div class="group">\s*<section aria-label="Your Matches"[^>]*><\/section>\s*<article data-colour="green"[^>]*>[\s\S]*?no actions[\s\S]*?<section aria-label="Standings"/);
+        /<div class="group">\s*<article data-colour="green"[^>]*>[\s\S]*?no actions[\s\S]*?<section aria-label="Standings"/);
+    assert.doesNotMatch(leaguePage, /Your Matches/);
     assert.doesNotMatch(leaguePage, /aria-label="Participants" data-count=/);
     assert.doesNotMatch(leaguePage, /Ongoing Matches|Completed Matches|Incomplete Matches/);
     assert.match(await output('user', 'user_alice', 'user_alice', rows), /Leagues[\s\S]*Club League<\/a><p>bracket 2 • rank 3<\/p>[\s\S]*Alice vs Bob/);
@@ -738,6 +745,10 @@ test('league pages list released fixtures and show score entry only after releas
     assert.doesNotMatch(pairWithNoActiveMatch, /Doubles fixture/);
     assert.match(released, /aria-label="Alice single set"[\s\S]*aria-label="submit"/);
     assert.equal(hasAction(await output('match', 'user_visitor', 'match_league', rows), 'submit'), false);
+    rows.find(row => row.rk === 'match_league' && row.pk === 'match').state = 'complete';
+    const finished = await output('match', 'user_admin', 'match_league', rows);
+    assert.match(finished, /aria-label="More Options"[\s\S]*?<button type="button" class="blue"><p>edit<\/p>/);
+    assert.doesNotMatch(await output('match', 'user_alice', 'match_league', rows), /<p>edit<\/p>/);
     rows.find(row => row.rk === 'match_league' && row.pk === 'match').state = 'pending';
     const scheduled = await output('match', 'user_alice', 'match_league', rows);
     assert.match(scheduled, /This league round has not opened/);
