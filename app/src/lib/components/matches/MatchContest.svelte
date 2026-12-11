@@ -4,6 +4,7 @@
 	import { competitionFinal, competitionSlots, nextCompetitionMatch } from '../competitions/competitionBracket.ts';
 	import { entrantIncludesUser } from '../competitions/competitionPlayers.ts';
 	import { matchFormatSetting } from '../ladders/ladderSettings.ts';
+	import { matchSideName } from './matchRules.ts';
 	import MatchActions from './MatchActions.svelte';
 	import MessageThread from '#lib/components/messages/MessageThread.svelte';
 	import ActionConfirmation from '#lib/components/ActionConfirmation.svelte';
@@ -126,10 +127,10 @@
 		const theirs =
 			winner === challenger ? recordedDefender : recordedChallenger;
 		const sets = mine.map((games, i) => `${games}-${theirs[i] ?? 0}`).join(' ');
-		if (loser?.result === 'walkover' || match.is_walkover) return `${nameOf(winner.rk)} wins by walkover`;
+		if (loser?.result === 'walkover' || match.is_walkover) return `${matchSideName(match, winner)} wins by walkover`;
 		return loser?.result === 'forfeiter'
-			? `${nameOf(winner.rk)} wins by forfeit${sets ? ` ${sets}` : ''}`
-			: `${nameOf(winner.rk)} wins${sets ? ` ${sets}` : ''}`;
+			? `${matchSideName(match, winner)} wins by forfeit${sets ? ` ${sets}` : ''}`
+			: `${matchSideName(match, winner)} wins${sets ? ` ${sets}` : ''}`;
 	});
 	let challengerScores = $state<string[]>(['', '', '']);
 	let defenderScores = $state<string[]>(['', '', '']);
@@ -222,13 +223,13 @@
 		<VersusLink
 			left={{
 				href: hrefOf(challenger.rk),
-				title: nameOf(challenger.rk),
+				title: matchSideName(match, challenger),
 				description: roleText(challenger, (elim || league) ? 'competitor' : 'challenger'),
 				image: imageOf(pairImageId ?? challenger.rk)
 			}}
 			right={{
 				href: hrefOf(defender.rk),
-				title: nameOf(defender.rk),
+				title: matchSideName(match, defender),
 				description: roleText(defender, (elim || league) ? 'competitor' : 'defender'),
 				image: imageOf(pairImageId ?? defender.rk)
 			}}
@@ -246,7 +247,7 @@
 		{:else if match.state === 'pending'}
 			<div class="row center">
 				<p class="info">
-					waiting for <strong>{nameOf(defender.rk)}</strong> to accept
+					waiting for <strong>{matchSideName(match, defender)}</strong> to accept
 				</p>
 			</div>
 		{/if}
@@ -269,7 +270,7 @@
 						pattern={`[0-${maxGames}]`}
 						title={`from 0 to ${maxGames}`}
 						placeholder="0"
-						aria-label="{nameOf(challenger.rk)} {label}"
+						aria-label="{matchSideName(match, challenger)} {label}"
 						aria-invalid={challengerScores[i].trim() !== '' &&
 							!isGames(challengerScores[i])}
 						bind:value={challengerScores[i]}
@@ -282,7 +283,7 @@
 						pattern={`[0-${maxGames}]`}
 						title={`from 0 to ${maxGames}`}
 						placeholder="0"
-						aria-label="{nameOf(defender.rk)} {label}"
+						aria-label="{matchSideName(match, defender)} {label}"
 						aria-invalid={defenderScores[i].trim() !== '' &&
 							!isGames(defenderScores[i])}
 						bind:value={defenderScores[i]}

@@ -38,21 +38,30 @@ export const gamesOf = (relation?: Record<string, unknown>): string[] =>
 		? []
 		: String(relation.score).split(',');
 
+export function matchSideName(match: GuidRow | undefined, side: GuidRow) {
+	if (match?.league_points === 2 && (match.state === 'complete' || match.state === 'incomplete')) {
+		const name = match.name?.split(' vs ')[Number(side.slot) - 1];
+		if (name) return name;
+	}
+	return nameOf(side.rk);
+}
+
 // "<winner> wins 6-2 7-5" for a completed match, with each set shown from the winner's side
 export function matchSummary(matchId: string): string {
 	const players = relationsOf(matchId).filter((player) =>
 		['challenger', 'defender', 'competitor'].includes(String(player.role))
 	);
+	const match = entityOf(matchId);
 	const winner = players.find((player) => player.result === 'winner');
-	if (!winner) return entityOf(matchId)?.played === false ? 'unplayed' : '';
+	if (!winner) return match?.played === false ? 'unplayed' : '';
 	const loser = players.find((player) => player !== winner);
 	const theirs = gamesOf(loser);
 	const sets = gamesOf(winner)
 		.map((games, i) => `${games}-${theirs[i] ?? 0}`)
 		.join(' ');
-	if (loser?.result === 'walkover' || entityOf(matchId)?.is_walkover) return `${nameOf(winner.rk)} wins by walkover`;
+	if (loser?.result === 'walkover' || match?.is_walkover) return `${matchSideName(match, winner)} wins by walkover`;
 	const how = loser?.result === 'forfeiter' ? 'wins by forfeit' : 'wins';
-	return `${nameOf(winner.rk)} ${how}${sets ? ` ${sets}` : ''}`;
+	return `${matchSideName(match, winner)} ${how}${sets ? ` ${sets}` : ''}`;
 }
 
 // Completed matches (not pending or active) among the given match rows

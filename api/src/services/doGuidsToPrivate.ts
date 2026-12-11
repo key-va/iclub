@@ -96,6 +96,7 @@ export async function doGuidsToPrivate(onlyClubId?: string): Promise<number> {
             etag,
             rejection_recipients,
             pending_league_result,
+            pending_replacement,
             release_notifications_pending,
             round_publish_pending,
             withdraw_challenger_etag,

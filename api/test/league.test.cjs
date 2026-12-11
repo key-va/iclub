@@ -50,6 +50,9 @@ let published = 0;
 const pushes = [];
 
 const client = {
+    async deleteEntity(pk, rk) {
+        if (!rows.delete(key(pk, rk))) throw { statusCode: 404 };
+    },
     async updateEntity(row) {
         const { partitionKey, rowKey } = row;
         await save(partitionKey, rowKey, { ...await get(partitionKey, rowKey), ...row });
@@ -121,6 +124,7 @@ test('league season handles releases, results, expiry and fresh pairs on rollove
     for (const player of roster(10).slice(6)) await run('leave', player.id, league);
     assert.equal((await run('start', admin, league)).status, 403);
     assert.equal((await run('start', creator, league)).status, 200);
+    assert.equal((await run('leave', entrant, league)).status, 409);
     assert.equal((await run('revert', creator, league, { user_id: entrant })).status, 409);
     assert.equal((await get(league, entrant)).is_participant, true);
     const seasonId = (await currentLeagueSeason(league)).rowKey;
@@ -245,4 +249,60 @@ test('accepted players fill brackets, and the draw pairs players only within the
     assert.equal(entrants.filter(row => row.bracket_movement === 'promoted' && row.division === 1).length, 2);
     assert.equal(entrants.filter(row => row.bracket_movement === 'relegated' && row.division === 2).length, 2);
     assert.equal(entrants.filter(row => row.bracket_movement === undefined).length, 8);
+});
+
+test('mid-season replacement transfers open fixtures and lets the outgoing player leave', async () => {
+    const players = Array.from({ length: 7 }, (_, i) => `user_replacement${i}`);
+    for (const id of players) await save('user', id, { name: id });
+    const [admin, outgoing, , , , , incoming] = players;
+    await link(clubId, admin, { is_admin: true });
+    const created = await run('create', admin, undefined, { name: 'Replacement league', match_format: 'single_set' });
+    const league = created.jsonBody.subject;
+    await run('activate', admin, league);
+    for (const user_id of players.slice(0, 6)) {
+        await run('join', user_id, league);
+        await run('accept', admin, league, { user_id });
+    }
+    assert.equal((await run('start', admin, league)).status, 200);
+    const season = await currentLeagueSeason(league);
+    const request = { season_id: season.rowKey, user_id: outgoing, replacement_id: incoming };
+    assert.equal((await run('leave', outgoing, league)).status, 409);
+    assert.equal((await run('join', incoming, league)).status, 200);
+    assert.equal((await run('replace', outgoing, league, request)).status, 403);
+    assert.equal((await run('reject', admin, league, { user_id: incoming })).status, 200);
+    assert.equal((await run('replace', admin, league, request)).status, 409);
+    await run('join', incoming, league);
+
+    const pair = (await relations(outgoing)).find(row => row.role === 'member').rowKey;
+    const matches = await Promise.all((await relations(outgoing)).filter(row => row.rowKey.startsWith('match_'))
+        .map(row => get('match', row.rowKey)));
+    const completed = matches.find(match => match.state === 'active' && match.league_points === 2);
+    const active = matches.find(match => match.state === 'active' && match.league_points === 1);
+    const scheduled = matches.find(match => match.state === 'pending' && match.league_points === 2);
+    const score = { first_score: [7], second_score: [6] };
+    assert.equal((await run('score', outgoing, league, { match_id: completed.rowKey, ...score })).status, 200);
+
+    assert.equal((await run('replace', admin, league, request)).status, 200);
+    assert.equal((await get(league, incoming)).is_participant, true);
+    assert.equal((await get(league, outgoing)).state, 'pending');
+    assert.equal((await get(season.rowKey, incoming)).role, 'entrant');
+    assert.equal((await get(season.rowKey, outgoing)).role, 'replaced');
+    assert.equal((await get(pair, incoming)).role, 'member');
+    assert.equal(await get(outgoing, pair), undefined);
+    assert.equal((await get('match', completed.rowKey)).name, completed.name);
+    assert.ok(await get(completed.rowKey, outgoing));
+    assert.equal(await get(completed.rowKey, incoming), undefined);
+    for (const [match, role] of [[active, 'competitor'], [scheduled, 'participant']]) {
+        assert.equal((await get(match.rowKey, incoming)).role, role);
+        assert.equal((await get(incoming, match.rowKey)).role, role);
+        assert.equal(await get(outgoing, match.rowKey), undefined);
+        assert.match((await get('match', match.rowKey)).name, new RegExp(incoming));
+    }
+    assert.ok(pushes.some(push => push.path === `match/${active.rowKey}` && push.userIds.includes(incoming)));
+    assert.equal((await run('replace', admin, league, request)).status, 409);
+    assert.equal((await run('score', outgoing, league, { match_id: active.rowKey, ...score })).status, 403);
+    assert.equal((await run('score', incoming, league, { match_id: active.rowKey, ...score })).status, 200);
+    assert.equal((await run('leave', incoming, league)).status, 409);
+    assert.equal((await run('leave', outgoing, league)).status, 200);
+    assert.equal((await get(league, outgoing)).state, 'left');
 });

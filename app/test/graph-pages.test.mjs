@@ -741,9 +741,10 @@ test('league pages list released fixtures and show score entry only after releas
     assert.match(await output('user', 'user_alice', 'user_alice', rows), /Leagues[\s\S]*Club League<\/a><p>bracket 2 • rank 3<\/p>[\s\S]*Alice vs Bob/);
     const leagueAdmin = await output('league', 'user_admin', 'league_test', rows);
     assert.equal(hasAction(leagueAdmin, 'end round'), true);
-    assert.match(leagueAdmin, /aria-label="Participants"[\s\S]*?<article><a href="\/user\/user_alice">Alice<\/a>/);
+    assert.match(leagueAdmin, /aria-label="Participants"[\s\S]*?<article data-colour="blue"[^>]*><a href="\/user\/user_alice">Alice<\/a>/);
     assert.doesNotMatch(leagueAdmin, /aria-label="(?:pending|move up a bracket|move down a bracket)"/);
     assert.equal(hasAction(leaguePage, 'end round'), false);
+    assert.equal(hasAction(leaguePage, 'leave league'), false);
     const released = await output('match', 'user_alice', 'match_league', rows);
     assert.match(released, /entity-header[\s\S]*?club_test\.jpg/);
     const pairPage = await output('pair', 'user_alice', 'pair_two', rows);

@@ -65,6 +65,13 @@
 	const openCount = $derived(activeRound?.matches.filter(match => match.state === 'active').length ?? 0);
 	const personalMatches = $derived(season?.state === 'active' && $local.caller_id
 		? entrantLeagueMatches($local.caller_id, season) : []);
+	let selection = $state<{ seasonId: string; userId: string }>();
+	const selected = $derived(selection?.seasonId === season?.rk
+		? entrants.find(row => row.rk === selection?.userId && row.state === 'pending' && !row.is_participant)
+		: undefined);
+	const canLeave = $derived((member?.is_participant === true || member?.state === 'pending') &&
+		season?.state !== 'drawing' && (season?.state !== 'active' || member?.is_participant !== true));
+
 </script>
 
 {#snippet entrantGroup()}
@@ -73,12 +80,31 @@
 			{#each entrants as player (player.rk)}
 				{@const accepted = player.is_participant === true}
 				{@const bracket = bracketOf(player)}
-				{@const colour = !accepted ? 'orange' : player.bracket_movement === 'promoted' ? 'green'
+				{@const colour = !accepted ? selected?.rk === player.rk ? 'green' : 'orange'
+					: season?.state === 'active' ? 'blue' : player.bracket_movement === 'promoted' ? 'green'
 					: player.bracket_movement === 'relegated' ? 'red' : 'blue'}
 				{@const description = accepted ? `bracket ${bracket}`
 					: season?.state === 'active' ? 'join request pending' : 'waiting to join'}
 				{#snippet actions()}
-					{#if accepted}
+					{#if season?.state === 'active'}
+						{#if !accepted}
+							<RejectJoinRequest entityId={id} userId={player.rk} />
+							{#if !closed}
+								<button type="button" class="blue" onclick={() => {
+									selection = selected?.rk === player.rk ? undefined : { seasonId: season!.rk, userId: player.rk };
+								}}><p>{selected?.rk === player.rk ? 'unselect' : 'select'}</p></button>
+							{/if}
+						{:else if selected && !closed}
+							{@const replacementId = selected.rk}
+							{@const seasonId = season.rk}
+							{#key replacementId}
+								<ActionConfirmation inline navigate={false} name={`replace with ${nameOf(replacementId)}`}
+									message={`Replace ${nameOf(player.rk)} with ${nameOf(replacementId)}?`}
+									action={() => leagueAction(id, 'replace', { user_id: player.rk, replacement_id: replacementId, season_id: seasonId })}
+									onsuccess={() => { selection = undefined; }} />
+							{/key}
+						{/if}
+					{:else if accepted}
 						<ActionQuick inline name="pending" action={() => leagueAction(id, 'revert', { user_id: player.rk })} />
 						<ActionQuick inline name="+" label="move up a bracket" disabled={bracket <= 1}
 							action={() => leagueAction(id, 'bracket', { user_id: player.rk, from: bracket, to: bracket - 1 })} />
@@ -89,10 +115,12 @@
 						<ActionQuick inline name="accept" action={() => leagueAction(id, 'accept', { user_id: player.rk })} />
 					{/if}
 				{/snippet}
-				{#if admin && season?.state !== 'active' && season?.state !== 'drawing'}
+				{#if admin && season?.state !== 'drawing'}
 					{#key accepted}
 						<RouteLinkHiddenAction href={hrefOf(player.rk)} title={nameOf(player.rk)}
-							{description} image={imageOf(player.rk)} {colour} children={actions} />
+							{description} image={imageOf(player.rk)} {colour}
+							children={accepted && season?.state === 'active' && (!selected || closed) ? undefined : actions}
+							currentSelection={accepted && season?.state === 'active' && (!selected || closed) ? 'select a replacement first' : undefined} />
 					{/key}
 				{:else}
 					<RouteLink href={hrefOf(player.rk)} title={nameOf(player.rk)}
@@ -151,9 +179,9 @@
 			</HiddenOptions>
 		{/if}
 		<EntityAdmins entityId={id} title="League Admins" />
-		{#if league.state === 'active' && (admin || ((member?.is_participant || member?.state === 'pending') && season?.state !== 'drawing'))}
+		{#if league.state === 'active' && (admin || canLeave)}
 			<HiddenOptions inline title="More Options">
-				{#if (member?.is_participant || member?.state === 'pending') && season?.state !== 'drawing'}
+				{#if canLeave}
 					<ActionConfirmation inline name="leave league" action={() => leagueAction(id, 'leave')} />
 				{/if}
 				{#if admin}

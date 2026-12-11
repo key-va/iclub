@@ -10,6 +10,7 @@ import { doUpsertEntity } from "../services/doUpsertEntity";
 import { doUpsertRelation } from "../services/doUpsertRelation";
 import { assignedBrackets, drawAssignedBrackets, entrantBracket, leagueIdFor, leagueRounds, type LeaguePlayer } from "../services/leagueSchedule";
 import { currentLeagueSeason, progressLeagueRound, roundDue, seasonRounds } from "../services/advanceLeagueSchedule";
+import { applyLeagueReplacement, planLeagueReplacement, type LeagueReplacement } from "../services/leagueReplacement";
 import { isMatchFormat, isSingleSetResult, matchFormatRules, setsWon } from "../services/matchFormats";
 
 type Row = NonNullable<Awaited<ReturnType<typeof get>>>;
@@ -151,6 +152,22 @@ async function publishLeagueRounds(season: Row, context: InvocationContext, rene
     }
 }
 
+async function publishReplacement(leagueId: string, replacement: LeagueReplacement, clubId: string,
+    context: InvocationContext, renew: () => Promise<void>) {
+    await applyLeagueReplacement(leagueId, replacement, renew);
+    await doGuidsToPrivate(clubId);
+    await renew();
+    await client.updateEntity({ partitionKey: "league", rowKey: leagueId, pending_replacement: "" }, "Merge");
+    for (const fixture of replacement.fixtures.filter(match => match.active)) {
+        await renew();
+        await doSendPush({
+            userIds: [replacement.incoming], heading: fixture.name,
+            content: "You've joined this league match as a replacement.",
+            path: `match/${fixture.id}`, collapseId: fixture.id, clubId
+        }, context);
+    }
+}
+
 export async function advanceDueLeagueRounds(context: InvocationContext) {
     for await (const season of client.listEntities({
         queryOptions: { filter: odata`PartitionKey eq 'season' and state eq 'active'` }
@@ -162,6 +179,8 @@ export async function advanceDueLeagueRounds(context: InvocationContext) {
         if (!clubId) continue;
         try {
             await withLeagueGuard(league, context, async renew => {
+                if (league.pending_replacement)
+                    await publishReplacement(league.rowKey, JSON.parse(String(league.pending_replacement)), clubId, context, renew);
                 const current = await currentLeagueSeason(league.rowKey);
                 if (current?.rowKey !== season.rowKey || current.state !== "active") return;
                 const changed = await progressLeagueRound(current, renew, recoverResult);
@@ -211,16 +230,44 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
         return reply(403, "Only a league admin can do this");
 
     const result = await withLeagueGuard(league, context, async renew => {
+        if (league.pending_replacement) {
+            const pending: LeagueReplacement = JSON.parse(String(league.pending_replacement));
+            await publishReplacement(id, pending, club.clubId, context, renew);
+            if (action === "replace" && data.user_id === pending.outgoing && data.replacement_id === pending.incoming)
+                return reply(200, "League participant replaced", id);
+        }
         const season = await currentLeagueSeason(id);
+        if (action === "replace") {
+            if (season?.state !== "active" || season.scoring_closed === true || data.season_id !== season.rowKey)
+                return reply(409, "An active season is required");
+            const outgoing = data.user_id;
+            const incoming = data.replacement_id;
+            if (typeof outgoing !== "string" || typeof incoming !== "string" ||
+                !outgoing.startsWith("user_") || !incoming.startsWith("user_") || outgoing === incoming)
+                return reply(400, "Choose a participant and a pending replacement");
+            const applicant = await get(id, incoming);
+            if (applicant?.state !== "pending" || applicant.is_participant === true || !await get("user", incoming))
+                return reply(409, "This player is no longer pending");
+            const replacement = await planLeagueReplacement(season.rowKey, outgoing, incoming, renew, recoverResult);
+            if (!replacement) return reply(409, "This player is no longer in the season lineup");
+            await client.updateEntity({ partitionKey: "league", rowKey: id,
+                pending_replacement: JSON.stringify(replacement) }, "Merge");
+            await publishReplacement(id, replacement, club.clubId, context, renew);
+            return reply(200, "League participant replaced", id);
+        }
         if (["join", "leave", "accept", "reject", "revert", "bracket"].includes(action)) {
             if (season?.state === "drawing") return reply(409, "The season draw is in progress");
             const review = action === "accept" || action === "reject" || action === "revert" || action === "bracket";
-            if (review && season?.state === "active")
-                return reply(409, "League entrants can be managed between seasons");
+            if (season?.state === "active") {
+                if (review && action !== "reject")
+                    return reply(409, "League entrants can be managed between seasons");
+                if (action === "leave" && (await get(season.rowKey, caller_id))?.role === "entrant")
+                    return reply(409, "Players can leave after the season or once replaced");
+            }
             const entrant = review ? data.user_id : caller_id;
             if (typeof entrant !== "string" || !entrant.startsWith("user_"))
                 return reply(400, "Choose a league entrant");
-            const existing = review ? await get(id, entrant) : membership;
+            const existing = await get(id, entrant);
             if (action === "bracket") {
                 if (existing?.is_participant !== true)
                     return reply(409, "Brackets can be edited for accepted players between seasons");
