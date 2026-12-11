@@ -20,7 +20,7 @@
 	import MatchHistory from '#lib/components/matches/MatchHistory.svelte';
 	import UserCompetition from '#lib/components/competitions/UserCompetition.svelte';
 	import UserMatch from '#lib/components/matches/UserMatch.svelte';
-	import { entrantLeagueMatches } from '#lib/components/leagues/leagueMatches.ts';
+	import { entrantLeagueMatches, isLeagueMatchPlayer } from '#lib/components/leagues/leagueMatches.ts';
 	import PairLadder from '#lib/components/pairs/PairLadder.svelte';
 	const id = $derived(page.params.pair_id ?? '');
 	const pair = $derived(entityOf(id));
@@ -58,7 +58,11 @@
 			<div class="group">
 				<RouteLink href={hrefOf(league.rk)} title={league.name} description="league" image={imageOf(league.rk)} />
 				{#each activeLeagueMatches as { match } (match.rk)}
-					<UserMatch {match} />
+					{#if isLeagueMatchPlayer(match.rk, $local.caller_id)}
+						<UserMatch {match} />
+					{:else}
+						<RouteLink href={hrefOf(match.rk)} title={match.name} description="active match" />
+					{/if}
 				{:else}
 					<HiddenOptions title="No pending matches" />
 				{/each}

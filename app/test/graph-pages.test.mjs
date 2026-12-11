@@ -589,7 +589,7 @@ test('Competition rounds and user profiles show active matches and elimination s
     assert.match(final, /eliminated/);
     assert.doesNotMatch(final, /<p>edit<\/p>/);
     const finalAdmin = await output('match', 'user_bob', 'match_final', [...rows, { pk: 'comp_test', rk: 'user_bob', is_admin: true }]);
-    assert.match(finalAdmin, /aria-label="More Options"[\s\S]*?<button type="button" class="blue"><p>edit<\/p>/);
+    assert.match(finalAdmin, /aria-label="More Options"[\s\S]*?<button type="button" class="blue">\s*<p>edit<\/p>\s*<svg class="action-arrow"/);
 
 });
 
@@ -653,7 +653,7 @@ test('Round Robin shows standings, scheduled fixtures and joint champions withou
     assert.match(running, /Fixture 0<\/a><p>scheduled/);
     assert.doesNotMatch(running, /aria-label="(?:Rank|Unrank) /);
     const result = await output('match', 'user_admin', 'match_robin_1', rows);
-    assert.match(result, /aria-label="More Options"[\s\S]*?<button type="button" class="blue"><p>edit<\/p>/);
+    assert.match(result, /aria-label="More Options"[\s\S]*?<button type="button" class="blue">\s*<p>edit<\/p>\s*<svg class="action-arrow"/);
     rows.find(row => row.pk === 'comp' && row.rk === 'comp_test').state = 'complete';
     rows.find(row => row.pk === 'match' && row.rk === 'match_robin_0').state = 'complete';
     assert.doesNotMatch(await output('match', 'user_admin', 'match_robin_1', rows), /<p>edit<\/p>/);
@@ -697,6 +697,9 @@ test('league pages list released fixtures and show score entry only after releas
         { pk: 'round_league_first', rk: 'match_league_doubles' },
         { pk: 'match_league_doubles', rk: 'round_league_first' },
         { pk: 'match_league_doubles', rk: 'league_test' },
+        { pk: 'match_league_doubles', rk: 'user_alice', role: 'participant', slot: 1 },
+        { pk: 'match_league_future', rk: 'user_alice', role: 'competitor', slot: 1 },
+        { pk: 'match_league_past', rk: 'user_alice', role: 'competitor', slot: 1 },
         { pk: 'pair_two', rk: 'match_league_doubles', role: 'competitor', slot: 1 },
         { pk: 'pair_two', rk: 'match_league', role: 'pair', slot: 1 },
         { pk: 'match_league', rk: 'user_alice', role: 'competitor', slot: 1 },
@@ -738,6 +741,8 @@ test('league pages list released fixtures and show score entry only after releas
     assert.match(released, /entity-header[\s\S]*?club_test\.jpg/);
     const pairPage = await output('pair', 'user_alice', 'pair_two', rows);
     assert.match(pairPage, /0 won • lost 0[\s\S]*href="\/league\/league_test">Club League[\s\S]*data-colour="green"[^>]*><a href="\/match\/match_league_doubles">Doubles fixture<\/a><p>active match<\/p>[\s\S]*no actions[\s\S]*href="\/user\/user_alice">Alice[\s\S]*href="\/user\/user_bob">Bob[\s\S]*aria-label="Match History"/);
+    const visitorPair = await output('pair', 'user_visitor', 'pair_two', rows);
+    assert.match(visitorPair, /<article><a href="\/match\/match_league_doubles">Doubles fixture<\/a><p>active match<\/p>/);
     assert.doesNotMatch(pairPage, /Alice vs Bob|No pending matches/);
     rows.find(row => row.pk === 'match' && row.rk === 'match_league_doubles').state = 'pending';
     const pairWithNoActiveMatch = await output('pair', 'user_alice', 'pair_two', rows);
@@ -747,7 +752,7 @@ test('league pages list released fixtures and show score entry only after releas
     assert.equal(hasAction(await output('match', 'user_visitor', 'match_league', rows), 'submit'), false);
     rows.find(row => row.rk === 'match_league' && row.pk === 'match').state = 'complete';
     const finished = await output('match', 'user_admin', 'match_league', rows);
-    assert.match(finished, /aria-label="More Options"[\s\S]*?<button type="button" class="blue"><p>edit<\/p>/);
+    assert.match(finished, /aria-label="More Options"[\s\S]*?<button type="button" class="blue">\s*<p>edit<\/p>\s*<svg class="action-arrow"/);
     assert.doesNotMatch(await output('match', 'user_alice', 'match_league', rows), /<p>edit<\/p>/);
     rows.find(row => row.rk === 'match_league' && row.pk === 'match').state = 'pending';
     const scheduled = await output('match', 'user_alice', 'match_league', rows);

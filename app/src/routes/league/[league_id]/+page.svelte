@@ -125,7 +125,7 @@
 			: match.state === 'active' ? match.league_points === 2 ? 'doubles' : 'singles' : 'scheduled'
 	].filter(Boolean).join(' • ')}
 	{@const isWhite = highlight && match.state === 'active'}
-	{#if isLeagueMatchPlayer(match.rk, $local.caller_id)}
+	{#if match.state === 'active' && isLeagueMatchPlayer(match.rk, $local.caller_id)}
 		<RouteLinkHiddenAction href={hrefOf(match.rk)} title={match.name} {description} {isWhite}
 			colour="green" currentSelection="no actions" />
 	{:else}
