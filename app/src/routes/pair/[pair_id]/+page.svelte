@@ -3,12 +3,14 @@
 	import HelpText from '#lib/components/HelpText.svelte';
 	import ActionConfirmation from '#lib/components/ActionConfirmation.svelte';
 	import HiddenOptions from '#lib/components/hiddenOptions.svelte';
+	import RouteLink from '#lib/components/routeLink.svelte';
 	import PairMembers from '#lib/components/pairs/PairMembers.svelte';
 	import { local } from '#lib/stores/local.ts';
 	import { retirePair } from '#lib/stores/remote.ts';
 	import { page } from '$app/state';
 	import {
 		entityOf,
+		hrefOf,
 		relationsOf,
 		typeOf,
 		imageOf
@@ -21,6 +23,7 @@
 	const id = $derived(page.params.pair_id ?? '');
 	const pair = $derived(entityOf(id));
 	const relatedRows = $derived(relationsOf(id));
+	const league = $derived(typeof pair?.league_id === 'string' ? entityOf(pair.league_id) : undefined);
 	const comp = $derived(relatedRows.find((row) => typeOf(row.rk) === 'comp'));
 	const ladderRow = $derived(
 		relatedRows.find((row) => typeOf(row.rk) === 'ladder')
@@ -40,12 +43,16 @@
 		<EntityHeader
 			entity={pair}
 			title={pair.name ?? 'Pair'}
-			image={comp ? imageOf(comp.rk) : ladderRow ? imageOf(ladderRow.rk) : null}
+			image={league ? imageOf(league.rk) : comp ? imageOf(comp.rk) : ladderRow ? imageOf(ladderRow.rk) : null}
 		/>
 		<MatchRecord parentId={id}>
 			{#snippet help()}<HelpText topic="feature.pair" />{/snippet}
 		</MatchRecord>
-		{#if comp}
+		{#if league}
+			<div class="group">
+				<RouteLink href={hrefOf(league.rk)} title={league.name} description="league" image={imageOf(league.rk)} />
+			</div>
+		{:else if comp}
 			<UserCompetition user={pair} competition={comp} />
 		{:else if ladderRow}
 			<PairLadder {pair} {ladderRow} />

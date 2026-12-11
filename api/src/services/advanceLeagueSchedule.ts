@@ -19,10 +19,10 @@ export async function advanceLeagueMatch(client: TableClient, season: Row, match
         !["pending", "waiting", "active"].includes(String(match.state))) return false;
     const { opened, closed } = leagueMatchWindow(season, match, now);
     const state = closed ? "incomplete" : opened ? "active" : match.state;
-    return state !== match.state && await update(client, match, { state });
+    if (state !== match.state && await update(client, match, { state })) return state;
 }
 
-export async function advanceLeagueSchedule(client: TableClient, now = Date.now()) {
+export async function advanceLeagueSchedule(client: TableClient, now = Date.now(), onRelease?: (match: Row) => void) {
     const seasons = new Map<string, Row>();
     for await (const season of client.listEntities({
         queryOptions: { filter: odata`PartitionKey eq 'season' and state eq 'active'` }
@@ -37,7 +37,10 @@ export async function advanceLeagueSchedule(client: TableClient, now = Date.now(
             queryOptions: { filter: odata`PartitionKey eq 'match' and state eq ${state}` }
         })) {
             const season = seasons.get(String(match.season_id));
-            if (season && await advanceLeagueMatch(client, season, match, now)) changed = true;
+            if (!season) continue;
+            const transition = await advanceLeagueMatch(client, season, match, now);
+            if (transition) changed = true;
+            if (transition === "active") onRelease?.(match);
         }
     }
     for (const season of seasons.values()) {

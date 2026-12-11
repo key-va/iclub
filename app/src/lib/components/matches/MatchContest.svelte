@@ -30,7 +30,7 @@
 		match: GuidRow; ladder?: GuidRow; elim?: GuidRow; league?: GuidRow; season?: GuidRow; scoreClosed?: boolean
 	} = $props();
 	const parent = $derived(league ?? elim ?? ladder);
-	const pairImageId = $derived(parent?.format === 'doubles' ? parent.rk : undefined);
+	const pairImageId = $derived(league && match.league_points === 2 ? league.rk : parent?.format === 'doubles' ? parent.rk : undefined);
 	const caller_id = $derived($local.caller_id);
 	const matchId = $derived(match.rk);
 	const players = $derived(

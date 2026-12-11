@@ -128,9 +128,15 @@ test('league season handles releases, results, expiry and fresh pairs on rollove
     const matches = (await relations('match')).filter(row => row.season_id === seasonId);
     assert.equal(matches.length, 15);
     assert.ok(matches.every(match => match.state === 'pending' && match.release_at === undefined));
-    assert.equal(await advanceLeagueSchedule(client), false);
+    const released = [];
+    const advance = () => advanceLeagueSchedule(client, Date.now(), match => released.push(match.rowKey));
+    assert.equal(await advance(), false);
+    assert.deepEqual(released, []);
     now = Date.parse('2026-12-11T20:00:00Z');
-    assert.equal(await advanceLeagueSchedule(client), true);
+    assert.equal(await advance(), true);
+    assert.deepEqual(released.splice(0).sort(), matches.filter(match => match.round === 1).map(match => match.rowKey).sort());
+    assert.equal(await advance(), false);
+    assert.deepEqual(released, []);
     assert.equal(matches.filter(match => match.league_points === 2).length, 3);
     const doubles = matches.find(match => match.round === 1 && match.league_points === 2);
     const singles = matches.find(match => match.round === 1 && match.league_points === 1 && match.first_pair === doubles.first_pair);
@@ -145,7 +151,8 @@ test('league season handles releases, results, expiry and fresh pairs on rollove
     assert.equal((await run('end', creator, league)).status, 409);
     const expired = matches.find(match => match.round === 1 && match.rowKey !== doubles.rowKey && match.rowKey !== singles.rowKey);
     now = Date.parse('2027-01-01T20:00:00Z');
-    assert.equal(await advanceLeagueSchedule(client), true);
+    assert.equal(await advance(), true);
+    assert.deepEqual(released.splice(0).sort(), matches.filter(match => match.round === 2).map(match => match.rowKey).sort());
     const expiredPlayer = (await relations(expired.rowKey)).find(row => row.rowKey.startsWith('user_')).rowKey;
     assert.equal((await run('score', expiredPlayer, league, { match_id: expired.rowKey, ...score })).status, 409);
     assert.equal((await get('match', expired.rowKey)).state, 'incomplete');

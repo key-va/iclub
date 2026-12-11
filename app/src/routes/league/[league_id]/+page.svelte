@@ -4,7 +4,7 @@
 	import { entityOf, hrefOf, imageOf, nameOf, relationsOf, type GuidRow } from '#lib/stores/guids.ts';
 	import { leagueAction } from '#lib/stores/remote.ts';
 	import EntityAdmins from '#lib/components/EntityAdmins.svelte';
-	import { bracketOf, leagueSeasonMatches, leagueStandings } from '#lib/components/leagues/leagueStandings.ts';
+	import { bracketOf, leagueRoundGroups, leagueSeasonMatches, leagueStandings } from '#lib/components/leagues/leagueStandings.ts';
 	import { playerLeagueMatches } from '#lib/components/leagues/leagueMatches.ts';
 	import EntityHeader from '#lib/components/EntityHeader.svelte';
 	import SummaryHelp from '#lib/components/SummaryHelp.svelte';
@@ -56,12 +56,6 @@
 	const matches = $derived(season ? leagueSeasonMatches(season) : []);
 	const personalMatches = $derived(season?.state === 'active' && $local.caller_id
 		? playerLeagueMatches($local.caller_id, season) : []);
-	const ongoing = $derived(season?.state === 'active'
-		? matches.filter(match => match.state === 'active') : []);
-	const incomplete = $derived(matches.filter(match => match.state === 'incomplete'));
-	const completed = $derived(matches.filter(match => match.state === 'complete'));
-
-
 </script>
 
 {#snippet leaderboard(item: GuidRow | undefined, results: GuidRow[], showEntrants = false)}
@@ -76,7 +70,7 @@
 		{/if}
 		<HiddenOptions title="Standings" badge={pairs.length} />
 		{#each pairs as pair (pair.rk)}
-			<RouteLink href={hrefOf(pair.rk)} title={nameOf(pair.rk)} image={club ? imageOf(club.rk) : undefined}
+			<RouteLink href={hrefOf(pair.rk)} title={nameOf(pair.rk)} image={imageOf(id)}
 				description={`bracket ${pair.division} • ${pair.points} points`} />
 		{/each}
 	</div>
@@ -104,28 +98,36 @@
 				{/snippet}
 				{#key accepted}
 					<RouteLinkHiddenAction href={hrefOf(player.rk)} title={nameOf(player.rk)}
-						description={accepted ? `bracket ${bracket}` : 'waiting to join'} image={imageOf(player.rk)}
-						colour={accepted ? 'green' : 'orange'} children={season?.state !== 'drawing' ? actions : undefined} />
+						description={accepted ? `bracket ${bracket}` : 'join request pending'} image={imageOf(player.rk)}
+						colour={accepted ? 'green' : 'orange'} children={admin && season?.state !== 'drawing' ? actions : undefined} />
 				{/key}
 			{/each}
 		</div>
 	{/if}
 {/snippet}
 
-{#snippet matchRows(items: GuidRow[])}
-	<div class="group">
-		{#each items as match (match.rk)}
-			<RouteLink href={hrefOf(match.rk)} title={match.name}
-				description={`division ${match.division} • round ${match.round} • ${match.state === 'complete'
-					? matchSummary(match.rk) || 'unplayed'
-					: match.state === 'incomplete' ? 'incomplete' : match.league_points === 2 ? 'doubles' : 'singles'}`} />
-		{/each}
-	</div>
+{#snippet matchRow(match: GuidRow, showRound = false, highlight = false)}
+	<RouteLink href={hrefOf(match.rk)} title={match.name} isWhite={highlight && match.state === 'active'}
+		description={[`bracket ${match.division}`, showRound ? `round ${match.round}` : '',
+			match.state === 'complete' ? matchSummary(match.rk) || 'unplayed'
+				: match.state === 'incomplete' ? 'incomplete'
+				: match.state === 'active' ? match.league_points === 2 ? 'doubles' : 'singles' : 'scheduled'
+		].filter(Boolean).join(' • ')} />
+{/snippet}
+
+{#snippet roundGroups(items: GuidRow[])}
+	{#each leagueRoundGroups(items) as [number, roundMatches] (number)}
+		<HiddenOptions title={`Round ${number}`}>
+			{#each roundMatches as match (match.rk)}
+				{@render matchRow(match, false, true)}
+			{/each}
+		</HiddenOptions>
+	{/each}
 {/snippet}
 
 {#if league}
 	<div class="page">
-		<EntityHeader entity={league} image={club ? imageOf(club.rk) : null} />
+		<EntityHeader entity={league} image={imageOf(id)} />
 		<SummaryHelp>
 			<p class="info center">{league.state === 'pending' ? 'pending club approval' : season?.name ?? 'entries open'} • {format}{#if season?.state === 'active'} • {#if closed}scoring closed{:else}season in progress{/if}{/if}</p>
 			{#snippet help()}<HelpText topic="feature.league" />{/snippet}
@@ -138,33 +140,26 @@
 				{/if}
 			{/snippet}
 		</SummaryHelp>
-		{#if season?.state === 'active' && personalMatches.length}
-			<HiddenOptions title="Your Matches" badge={personalMatches.length} />
-			{@render matchRows(personalMatches)}
-		{/if}
-		{#if admin}
+		{#if season?.state === 'active'}
+			{#if personalMatches.length}
+				<HiddenOptions title="Your Matches" badge={personalMatches.length} />
+				<div class="group">
+					{#each personalMatches as match (match.rk)}
+						{@render matchRow(match, true)}
+					{/each}
+				</div>
+			{/if}
+			{@render leaderboard(season, matches)}
+			{@render roundGroups(matches)}
+			<HiddenOptions title="Participants" badge={entrants.length} />
 			{@render entrantGroup()}
-		{/if}
-		{@render leaderboard(season?.state !== 'drawing' ? season : undefined, matches, !admin)}
-		{#if season && season.state !== 'drawing'}
-			{#if ongoing.length}
-				<HiddenOptions title="Ongoing Matches" badge={ongoing.length}>
-					{@render matchRows(ongoing)}
-				</HiddenOptions>
-			{:else}
-				<HiddenOptions title="Ongoing Matches" badge={0} />
+		{:else}
+			{#if admin}
+				{@render entrantGroup()}
 			{/if}
-			{#if completed.length}
-				<HiddenOptions title="Completed Matches" badge={completed.length}>
-					{@render matchRows(completed)}
-				</HiddenOptions>
-			{:else}
-				<HiddenOptions title="Completed Matches" badge={0} />
-			{/if}
-			{#if incomplete.length}
-				<HiddenOptions title="Incomplete Matches" badge={incomplete.length}>
-					{@render matchRows(incomplete)}
-				</HiddenOptions>
+			{@render leaderboard(season?.state !== 'drawing' ? season : undefined, matches, !admin)}
+			{#if season?.state === 'complete'}
+				{@render roundGroups(matches)}
 			{/if}
 		{/if}
 		{#if seasons.length}
@@ -173,12 +168,12 @@
 					{@const results = leagueSeasonMatches(previous)}
 					<HiddenOptions title={previous.name}>
 						{@render leaderboard(previous, results)}
-						{@render matchRows(results.filter(match => match.state === 'complete' || match.state === 'incomplete'))}
+						{@render roundGroups(results)}
 					</HiddenOptions>
 				{/each}
 			</HiddenOptions>
 		{/if}
-		<EntityAdmins entityId={id} title="League Admin" />
+		<EntityAdmins entityId={id} title="League Admins" />
 		{#if league.state === 'active' && (admin || ((member?.is_participant || member?.state === 'pending') && season?.state !== 'drawing'))}
 			<HiddenOptions inline title="More Options">
 				{#if (member?.is_participant || member?.state === 'pending') && season?.state !== 'drawing'}

@@ -12,6 +12,17 @@ export function leagueSeasonMatches(item: GuidRow) {
 			a.rk.localeCompare(b.rk));
 }
 
+export function leagueRoundGroups(matches: GuidRow[]) {
+	const rounds = new Map<number, GuidRow[]>();
+	for (const match of matches) {
+		const number = Number(match.round);
+		const round = rounds.get(number) ?? [];
+		round.push(match);
+		rounds.set(number, round);
+	}
+	return [...rounds].sort(([a], [b]) => a - b);
+}
+
 export function leagueStandings(item: GuidRow, results: GuidRow[] = leagueSeasonMatches(item)) {
 	const pairs = relationsOf(item.rk).filter(row => row.rk.startsWith('pair_')).map(row => {
 		let points = Number(row.points ?? 0);
