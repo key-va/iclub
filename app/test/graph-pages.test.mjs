@@ -708,7 +708,9 @@ test('league pages list released fixtures and show score entry only after releas
         { pk: 'season_test', rk: 'pair_one', division: 2 },
         { pk: 'season_test', rk: 'pair_two', division: 2 },
         { pk: 'season_test', rk: 'pair_three', division: 2 },
-        { pk: 'user_alice', rk: 'pair_two', role: 'member' }
+        { pk: 'user_alice', rk: 'pair_two', role: 'member' },
+        { pk: 'pair_two', rk: 'user_alice', role: 'member' },
+        { pk: 'pair_two', rk: 'user_bob', role: 'member' }
     ];
     const leaguePage = await output('league', 'user_alice', 'league_test', rows);
     assert.match(leaguePage, /Your Matches[\s\S]*Alice vs Bob[\s\S]*Standings[\s\S]*bracket 2 • 0 points[\s\S]*Round 1[\s\S]*Round 2[\s\S]*Participants[\s\S]*Alice[\s\S]*League Admins[\s\S]*Administrator/);
@@ -725,11 +727,11 @@ test('league pages list released fixtures and show score entry only after releas
     const released = await output('match', 'user_alice', 'match_league', rows);
     assert.match(released, /entity-header[\s\S]*?club_test\.jpg/);
     const pairPage = await output('pair', 'user_alice', 'pair_two', rows);
-    assert.match(pairPage, /aria-label="Match History"[\s\S]*href="\/league\/league_test">Club League[\s\S]*data-colour="green"[^>]*><a href="\/match\/match_league_doubles">Doubles fixture<\/a><p>active match<\/p>[\s\S]*no actions/);
+    assert.match(pairPage, /0 won • lost 0[\s\S]*href="\/league\/league_test">Club League[\s\S]*data-colour="green"[^>]*><a href="\/match\/match_league_doubles">Doubles fixture<\/a><p>active match<\/p>[\s\S]*no actions[\s\S]*href="\/user\/user_alice">Alice[\s\S]*href="\/user\/user_bob">Bob[\s\S]*aria-label="Match History"/);
     assert.doesNotMatch(pairPage, /Alice vs Bob|No pending matches/);
     rows.find(row => row.pk === 'match' && row.rk === 'match_league_doubles').state = 'pending';
     const pairWithNoActiveMatch = await output('pair', 'user_alice', 'pair_two', rows);
-    assert.match(pairWithNoActiveMatch, /Club League[\s\S]*aria-label="No pending matches"/);
+    assert.match(pairWithNoActiveMatch, /Club League[\s\S]*aria-label="No pending matches"[\s\S]*href="\/user\/user_alice">Alice[\s\S]*aria-label="Match History"/);
     assert.doesNotMatch(pairWithNoActiveMatch, /Doubles fixture/);
     assert.match(released, /aria-label="Alice single set"[\s\S]*aria-label="submit"/);
     assert.equal(hasAction(await output('match', 'user_visitor', 'match_league', rows), 'submit'), false);
