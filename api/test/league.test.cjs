@@ -258,7 +258,7 @@ test('accepted players fill brackets, and the draw pairs players only within the
 
 test('mid-season replacement transfers open fixtures and lets the outgoing player leave', async () => {
     const players = Array.from({ length: 7 }, (_, i) => `user_replacement${i}`);
-    for (const id of players) await save('user', id, { name: id });
+    for (const id of players) await save('user', id, { name: `${id} Example` });
     const [admin, outgoing, , , , , incoming] = players;
     await link(clubId, admin, { is_admin: true });
     const created = await run('create', admin, undefined, { name: 'Replacement league', match_format: 'single_set' });
@@ -275,9 +275,9 @@ test('mid-season replacement transfers open fixtures and lets the outgoing playe
     const beforeJoin = published;
     assert.equal((await run('join', incoming, league)).status, 200);
     const joinNotices = () => entityNotices.filter(notice => notice.subject === league
-        && notice.content === `${incoming} has requested to join`);
+        && notice.content === `${incoming} Example has requested to join`);
     assert.deepEqual(joinNotices(), [{
-        userIds: [admin], heading: 'Replacement league', content: `${incoming} has requested to join`,
+        userIds: [admin], heading: 'Replacement league', content: `${incoming} Example has requested to join`,
         subject: league, published: beforeJoin + 1
     }]);
     assert.equal((await run('join', incoming, league)).status, 200);
@@ -318,6 +318,10 @@ test('mid-season replacement transfers open fixtures and lets the outgoing playe
         assert.equal(await get(outgoing, match.rowKey), undefined);
         assert.match((await get('match', match.rowKey)).name, new RegExp(incoming));
     }
+    const singlesSides = (await relations(active.rowKey)).filter(row => row.role === 'competitor')
+        .sort((a, b) => a.slot - b.slot);
+    assert.equal((await get('match', active.rowKey)).name, singlesSides.map(side => `${side.rowKey} Example`).join(' vs '));
+    assert.doesNotMatch((await get('match', scheduled.rowKey)).name, /Example/);
     assert.ok(pushes.some(push => push.path === `match/${active.rowKey}` && push.userIds.includes(incoming)));
     assert.equal((await run('replace', admin, league, request)).status, 409);
     assert.equal((await run('score', outgoing, league, { match_id: active.rowKey, ...score })).status, 403);

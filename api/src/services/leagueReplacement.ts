@@ -20,8 +20,8 @@ export type LeagueReplacement = {
     fixtures: LeagueMatchChange[];
 };
 
-async function firstName(id: string) {
-    return String((await get("user", id))?.name ?? "Player").split(" ")[0];
+async function playerName(id: string) {
+    return String((await get("user", id))?.name ?? "Player");
 }
 
 export async function planLeagueReplacement(season: string, outgoing: string, incoming: string,
@@ -37,9 +37,10 @@ export async function planLeagueReplacement(season: string, outgoing: string, in
         const partner = members.find(row => row.rowKey !== outgoing);
         if (members.length !== 2 || !partner) return;
         const oldPairName = String((await get("pair", pair))?.name ?? "");
-        const oldFirst = await firstName(outgoing);
-        const partnerFirst = await firstName(partner.rowKey);
-        const newFirst = await firstName(incoming);
+        const oldFirst = (await playerName(outgoing)).split(" ")[0];
+        const partnerFirst = (await playerName(partner.rowKey)).split(" ")[0];
+        const incomingName = await playerName(incoming);
+        const newFirst = incomingName.split(" ")[0];
         const name = oldPairName === `${partnerFirst} and ${oldFirst}`
             ? `${partnerFirst} and ${newFirst}` : `${newFirst} and ${partnerFirst}`;
         const fixtures: LeagueMatchChange[] = [];
@@ -58,9 +59,9 @@ export async function planLeagueReplacement(season: string, outgoing: string, in
                 const slot = Number(oldSide.slot);
                 const other = (await relations(match.rowKey)).find(row => row.role === "competitor" && row.slot !== slot);
                 if (!other || (slot !== 1 && slot !== 2)) throw new Error("League fixture is missing a side");
-                const otherName = oldSide.role === "competitor" ? await firstName(other.rowKey)
+                const otherName = oldSide.role === "competitor" ? await playerName(other.rowKey)
                     : String((await get("pair", other.rowKey))?.name ?? "Pair");
-                const sideName = oldSide.role === "competitor" ? newFirst : name;
+                const sideName = oldSide.role === "competitor" ? incomingName : name;
                 fixtures.push({ id: match.rowKey, name: slot === 1 ? `${sideName} vs ${otherName}` : `${otherName} vs ${sideName}`,
                     role: oldSide.role, slot, active: match.state === "active" });
             }
