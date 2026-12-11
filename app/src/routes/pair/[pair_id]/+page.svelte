@@ -19,6 +19,8 @@
 	import MatchRecord from '#lib/components/matches/MatchRecord.svelte';
 	import MatchHistory from '#lib/components/matches/MatchHistory.svelte';
 	import UserCompetition from '#lib/components/competitions/UserCompetition.svelte';
+	import UserMatch from '#lib/components/matches/UserMatch.svelte';
+	import { entrantLeagueMatches } from '#lib/components/leagues/leagueMatches.ts';
 	import PairLadder from '#lib/components/pairs/PairLadder.svelte';
 	const id = $derived(page.params.pair_id ?? '');
 	const pair = $derived(entityOf(id));
@@ -26,6 +28,8 @@
 	const seasonLink = $derived(relatedRows.find(row => typeOf(row.rk) === 'season'));
 	const leagueLink = $derived(seasonLink && relationsOf(seasonLink.rk).find(row => typeOf(row.rk) === 'league'));
 	const league = $derived(leagueLink && entityOf(leagueLink.rk));
+	const season = $derived(seasonLink && entityOf(seasonLink.rk));
+	const activeLeagueMatches = $derived(season?.state === 'active' ? entrantLeagueMatches(id, season) : []);
 	const comp = $derived(relatedRows.find((row) => typeOf(row.rk) === 'comp'));
 	const ladderRow = $derived(
 		relatedRows.find((row) => typeOf(row.rk) === 'ladder')
@@ -62,6 +66,11 @@
 		{#if league}
 			<div class="group">
 				<RouteLink href={hrefOf(league.rk)} title={league.name} description="league" image={imageOf(league.rk)} />
+				{#each activeLeagueMatches as { match } (match.rk)}
+					<UserMatch {match} />
+				{:else}
+					<HiddenOptions title="No pending matches" />
+				{/each}
 			</div>
 		{/if}
 		{#if canRetire}

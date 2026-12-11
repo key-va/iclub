@@ -5,7 +5,7 @@
 	import { leagueAction } from '#lib/stores/remote.ts';
 	import EntityAdmins from '#lib/components/EntityAdmins.svelte';
 	import { bracketOf, currentLeagueSeason, leagueRoundGroups, leagueSeasonMatches, leagueStandings } from '#lib/components/leagues/leagueStandings.ts';
-	import { isLeagueMatchPlayer, playerLeagueMatches } from '#lib/components/leagues/leagueMatches.ts';
+	import { isLeagueMatchPlayer, entrantLeagueMatches } from '#lib/components/leagues/leagueMatches.ts';
 	import EntityHeader from '#lib/components/EntityHeader.svelte';
 	import SummaryHelp from '#lib/components/SummaryHelp.svelte';
 	import HelpText from '#lib/components/HelpText.svelte';
@@ -58,7 +58,7 @@
 	const nextRound = $derived(rounds.find(({ round }) => round.state === 'pending'));
 	const openCount = $derived(activeRound?.matches.filter(match => match.state === 'active').length ?? 0);
 	const personalMatches = $derived(season?.state === 'active' && $local.caller_id
-		? playerLeagueMatches($local.caller_id, season) : []);
+		? entrantLeagueMatches($local.caller_id, season) : []);
 </script>
 
 {#snippet leaderboard(item: GuidRow | undefined, results: GuidRow[], showEntrants = false, showPersonalMatches = false)}

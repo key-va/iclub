@@ -6,8 +6,8 @@ export function isLeagueMatchPlayer(matchId: string, userId: string | null) {
 		(row.role === 'competitor' || row.role === 'participant'));
 }
 
-export function playerLeagueMatches(userId: string, season: GuidRow) {
-	const linkedMatches = new Set(relationsOf(userId).filter(row =>
+export function entrantLeagueMatches(entrantId: string, season: GuidRow) {
+	const linkedMatches = new Set(relationsOf(entrantId).filter(row =>
 		row.role === 'competitor' || row.role === 'participant').map(row => row.rk));
 	return leagueRoundGroups(season).flatMap(({ round, matches }) => round.state === 'active'
 		? matches.filter(match => match.state === 'active' && linkedMatches.has(match.rk))

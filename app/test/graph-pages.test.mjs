@@ -685,6 +685,12 @@ test('league pages list released fixtures and show score entry only after releas
             match_format: 'single_set',
             league_points: 1, division: 1 },
         { pk: 'match_league', rk: 'league_test' },
+        { pk: 'match', rk: 'match_league_doubles', name: 'Doubles fixture', state: 'active', league_points: 2, division: 2 },
+        { pk: 'round_league_first', rk: 'match_league_doubles' },
+        { pk: 'match_league_doubles', rk: 'round_league_first' },
+        { pk: 'match_league_doubles', rk: 'league_test' },
+        { pk: 'pair_two', rk: 'match_league_doubles', role: 'competitor', slot: 1 },
+        { pk: 'pair_two', rk: 'match_league', role: 'pair', slot: 1 },
         { pk: 'match_league', rk: 'user_alice', role: 'competitor', slot: 1 },
         { pk: 'match_league', rk: 'user_bob', role: 'competitor', slot: 2 },
         { pk: 'user_alice', rk: 'match_league', role: 'competitor', slot: 1 },
@@ -718,8 +724,13 @@ test('league pages list released fixtures and show score entry only after releas
     assert.equal(hasAction(leaguePage, 'next round'), false);
     const released = await output('match', 'user_alice', 'match_league', rows);
     assert.match(released, /entity-header[\s\S]*?club_test\.jpg/);
-    assert.match(await output('pair', 'user_alice', 'pair_two', rows),
-        /aria-label="Match History"[\s\S]*href="\/league\/league_test">Club League/);
+    const pairPage = await output('pair', 'user_alice', 'pair_two', rows);
+    assert.match(pairPage, /aria-label="Match History"[\s\S]*href="\/league\/league_test">Club League[\s\S]*data-colour="green"[^>]*><a href="\/match\/match_league_doubles">Doubles fixture<\/a><p>active match<\/p>[\s\S]*no actions/);
+    assert.doesNotMatch(pairPage, /Alice vs Bob|No pending matches/);
+    rows.find(row => row.pk === 'match' && row.rk === 'match_league_doubles').state = 'pending';
+    const pairWithNoActiveMatch = await output('pair', 'user_alice', 'pair_two', rows);
+    assert.match(pairWithNoActiveMatch, /Club League[\s\S]*aria-label="No pending matches"/);
+    assert.doesNotMatch(pairWithNoActiveMatch, /Doubles fixture/);
     assert.match(released, /aria-label="Alice single set"[\s\S]*aria-label="submit"/);
     assert.equal(hasAction(await output('match', 'user_visitor', 'match_league', rows), 'submit'), false);
     rows.find(row => row.rk === 'match_league' && row.pk === 'match').state = 'pending';

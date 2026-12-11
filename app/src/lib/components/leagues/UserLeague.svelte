@@ -6,7 +6,7 @@
 	import RouteLinkHiddenAction from '../RouteLinkHiddenAction.svelte';
 	import RouteLink from '#lib/components/routeLink.svelte';
 	import { bracketOf, currentLeagueSeason, leagueStandings } from './leagueStandings.ts';
-	import { isLeagueMatchPlayer, playerLeagueMatches } from './leagueMatches.ts';
+	import { isLeagueMatchPlayer, entrantLeagueMatches } from './leagueMatches.ts';
 	import HiddenOptions from '#lib/components/hiddenOptions.svelte';
 
 	let { membership, userId }: { membership: GuidRow; userId: string } = $props();
@@ -16,7 +16,7 @@
 	const canReview = $derived(pending && userId !== $local.caller_id && league?.state === 'active' &&
 		season?.state !== 'drawing' && relationsOf(membership.rk)
 			.some(row => row.rk === $local.caller_id && row.is_admin === true));
-	const matches = $derived(season?.state === 'active' ? playerLeagueMatches(userId, season) : []);
+	const matches = $derived(season?.state === 'active' ? entrantLeagueMatches(userId, season) : []);
 	const description = $derived.by(() => {
 		if (pending) return 'join request pending';
 		if (season?.state === 'active' || season?.state === 'complete') {
