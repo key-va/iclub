@@ -1,8 +1,11 @@
-import { entityOf, relationsOf, type GuidRow } from '#lib/stores/guids.ts';
+import { relationsOf, type GuidRow } from '#lib/stores/guids.ts';
+import { leagueRoundGroups } from './leagueStandings.ts';
 
 export function playerLeagueMatches(userId: string, season: GuidRow) {
-	return relationsOf(userId).filter(row => row.rk.startsWith('match_')).flatMap(row => {
-		const match = entityOf(row.rk);
-		return match?.season_id === season.rk && match.state === 'active' ? [match] : [];
-	}).sort((a, b) => Number(a.round) - Number(b.round));
+	const linkedMatches = new Set(relationsOf(userId).filter(row =>
+		row.role === 'competitor' || row.role === 'participant').map(row => row.rk));
+	return leagueRoundGroups(season).flatMap(({ round, matches }) => round.state === 'active'
+		? matches.filter(match => match.state === 'active' && linkedMatches.has(match.rk))
+			.map(match => ({ round, match }))
+		: []);
 }

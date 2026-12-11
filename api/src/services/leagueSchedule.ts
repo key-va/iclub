@@ -98,21 +98,3 @@ export function leagueBoundaryReached(startedAt: number, rounds: number, now: nu
     const boundary = localDay(startedAt).day + rounds * leagueRoundMs;
     return day > boundary || (day === boundary && hour >= releaseHour);
 }
-
-export function leagueMatchWindow(season: Record<string, unknown>, match: Record<string, unknown>, now: number) {
-    if (typeof season.start_at === "number" && season.closes_at === undefined) {
-        const round = Number(match.round);
-        return {
-            opened: leagueBoundaryReached(season.start_at, round - 1, now),
-            closed: leagueBoundaryReached(season.start_at, round, now)
-        };
-    }
-    const release = Number(match.release_at);
-    return { opened: now >= release, closed: now >= release + leagueRoundMs };
-}
-
-export function leagueSeasonClosed(season: Record<string, unknown>, now: number) {
-    return typeof season.start_at === "number" && season.closes_at === undefined
-        ? leagueBoundaryReached(season.start_at, Number(season.round_count), now)
-        : now >= Number(season.closes_at);
-}

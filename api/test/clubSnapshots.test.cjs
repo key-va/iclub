@@ -38,7 +38,15 @@ const link = (a, b, attrs = {}) => rows.push({ pk: a, rk: b, ...attrs }, { pk: b
 test('each club exports its own graph and includes shared players without traversing their other activity', async () => {
     add('bot_shared', 'club_a', 'club_b', 'club_empty', 'ladder_a', 'ladder_b', 'team_a', 'comp_a', 'group_a',
         'round_team', 'round_comp', 'match_a', 'match_b', 'match_comp', 'pair_a', 'message_a',
-        'user_shared', 'user_partner', 'user_sender', 'user_b', 'user_member', 'group_unowned');
+        'user_shared', 'user_partner', 'user_sender', 'user_b', 'user_member', 'group_unowned',
+        'league_a', 'season_a', 'round_league', 'match_league', 'user_league_entrant');
+    link('club_a', 'league_a');
+    link('league_a', 'season_a', { number: 1 });
+    link('season_a', 'user_league_entrant', { role: 'entrant' });
+    link('season_a', 'round_league', { number: 1 });
+    link('round_league', 'match_league');
+    Object.assign(rows.find(row => row.rk === 'round_league' && row.pk === 'round'),
+        { state: 'active', opened_at: 123, release_notifications_pending: true });
     for (const id of ['ladder_a', 'team_a', 'comp_a', 'group_a']) link('club_a', id);
     link('club_b', 'ladder_b');
     link('club_a', 'user_member', { is_member: true });
@@ -70,9 +78,13 @@ test('each club exports its own graph and includes shared players without traver
     assert.ok(a.some(row => row.pk === 'bot_shared' && row.rk === 'message_a'));
     assert.ok(!b.some(row => row.rk === 'message_a'));
     const ids = snapshot => snapshot.filter(({ pk }) => !pk.includes('_')).map(({ rk }) => rk).sort();
-    assert.deepEqual(ids(a), ['bot_shared', 'club_a', 'comp_a', 'group_a', 'ladder_a', 'match_a', 'match_comp',
-        'message_a', 'pair_a', 'round_comp', 'round_team', 'team_a', 'user_member', 'user_partner',
-        'user_sender', 'user_shared']);
+    assert.deepEqual(ids(a), ['bot_shared', 'club_a', 'comp_a', 'group_a', 'ladder_a', 'league_a', 'match_a', 'match_comp',
+        'match_league', 'message_a', 'pair_a', 'round_comp', 'round_league', 'round_team', 'season_a', 'team_a',
+        'user_league_entrant', 'user_member', 'user_partner', 'user_sender', 'user_shared']);
+    assert.deepEqual(a.find(row => row.rk === 'round_league' && row.pk === 'round'),
+        { pk: 'round', rk: 'round_league', state: 'active', opened_at: 123 });
+    assert.ok(a.some(row => row.pk === 'round_league' && row.rk === 'season_a' && row.number === 1));
+    assert.ok(a.some(row => row.pk === 'match_league' && row.rk === 'round_league'));
     for (const id of ['match_a', 'round_team', 'message_a', 'pair_a']) {
         assert.ok(a.some(row => row.pk === 'club_a' && row.rk === id));
         assert.ok(a.some(row => row.pk === id && row.rk === 'club_a'));

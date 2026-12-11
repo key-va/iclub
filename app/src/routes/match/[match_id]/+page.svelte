@@ -20,9 +20,12 @@
 	const elim = $derived(elimLink ? entityOf(elimLink.rk) : undefined);
 	const leagueLink = $derived(relationsOf(id).find((row) => typeOf(row.rk) === 'league'));
 	const league = $derived(leagueLink ? entityOf(leagueLink.rk) : undefined);
-	const season = $derived(typeof match?.season_id === 'string' ? entityOf(match.season_id) : undefined);
+	const roundLink = $derived(league && relationsOf(id).find(row => typeOf(row.rk) === 'round'));
+	const round = $derived(roundLink && entityOf(roundLink.rk));
+	const seasonLink = $derived(round && relationsOf(round.rk).find(row => typeOf(row.rk) === 'season'));
+	const season = $derived(seasonLink && entityOf(seasonLink.rk));
 	const released = $derived(!league || ((season?.state === 'active' || season?.state === 'complete') &&
-		(match?.state === 'active' || match?.state === 'complete' || match?.state === 'incomplete')));
+		((round?.state === 'active' && match?.state === 'active') || match?.state === 'complete' || match?.state === 'incomplete')));
 	const scoreClosed = $derived(!!league && match?.state === 'incomplete');
 </script>
 

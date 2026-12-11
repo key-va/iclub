@@ -28,7 +28,7 @@ export interface GraphRow {
 const ownedTypes = new Set(["ladder", "comp", "team", "group", "league"]);
 const dependencies: Record<string, ReadonlySet<string>> = {
     league: new Set(["user", "season", "match"]),
-    season: new Set(["pair", "match"]),
+    season: new Set(["user", "pair", "round"]),
     ladder: new Set(["user", "pair", "match", "message"]),
     comp: new Set(["user", "pair", "round", "match", "message"]),
     team: new Set(["user", "round", "match", "message"]),
@@ -96,6 +96,8 @@ export async function doGuidsToPrivate(onlyClubId?: string): Promise<number> {
             etag,
             rejection_recipients,
             pending_league_result,
+            release_notifications_pending,
+            round_publish_pending,
             withdraw_challenger_etag,
             withdraw_defender_etag,
             ...properties

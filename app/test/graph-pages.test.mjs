@@ -665,25 +665,35 @@ test('Only the profile owner sees the profile link in More Options', async () =>
 test('league pages list released fixtures and show score entry only after release', async () => {
     const rows = [
         ...fixture(),
-        { pk: 'league', rk: 'league_test', name: 'Club League', state: 'active', match_format: 'single_set', season_id: 'season_test' },
+        { pk: 'league', rk: 'league_test', name: 'Club League', state: 'active', match_format: 'single_set' },
         { pk: 'season', rk: 'season_test', name: 'Season 1', state: 'active' },
-        { pk: 'league_test', rk: 'season_test' },
+        { pk: 'league_test', rk: 'season_test', number: 1 },
+        { pk: 'season_test', rk: 'league_test', number: 1 },
+        { pk: 'round', rk: 'round_league_first', name: 'Round 1', state: 'active' },
+        { pk: 'round', rk: 'round_league_second', name: 'Round 2', state: 'pending' },
+        { pk: 'season_test', rk: 'round_league_first', number: 1 },
+        { pk: 'season_test', rk: 'round_league_second', number: 2 },
+        { pk: 'round_league_first', rk: 'season_test', number: 1 },
+        { pk: 'round_league_second', rk: 'season_test', number: 2 },
         { pk: 'league_test', rk: 'user_alice', is_participant: true },
         { pk: 'user_alice', rk: 'league_test', is_participant: true },
         { pk: 'match', rk: 'match_league', name: 'Alice vs Bob', state: 'active',
-            season_id: 'season_test', first_id: 'user_alice', second_id: 'user_bob', match_format: 'single_set',
-            league_points: 1, division: 1, round: 1, first_pair: 'pair_one', second_pair: 'pair_two' },
+            match_format: 'single_set',
+            league_points: 1, division: 1 },
         { pk: 'match_league', rk: 'league_test' },
         { pk: 'match_league', rk: 'user_alice', role: 'competitor', slot: 1 },
         { pk: 'match_league', rk: 'user_bob', role: 'competitor', slot: 2 },
         { pk: 'user_alice', rk: 'match_league', role: 'competitor', slot: 1 },
-        { pk: 'season_test', rk: 'match_league' },
+        { pk: 'round_league_first', rk: 'match_league' },
+        { pk: 'match_league', rk: 'round_league_first' },
         { pk: 'match', rk: 'match_league_past', name: 'Earlier fixture', state: 'incomplete',
-            season_id: 'season_test', league_points: 1, division: 1, round: 1 },
-        { pk: 'season_test', rk: 'match_league_past' },
+            league_points: 1, division: 1 },
+        { pk: 'round_league_first', rk: 'match_league_past' },
+        { pk: 'match_league_past', rk: 'round_league_first' },
         { pk: 'match', rk: 'match_league_future', name: 'Later fixture', state: 'pending',
-            season_id: 'season_test', league_points: 1, division: 1, round: 2 },
-        { pk: 'season_test', rk: 'match_league_future' },
+            league_points: 1, division: 1 },
+        { pk: 'round_league_second', rk: 'match_league_future' },
+        { pk: 'match_league_future', rk: 'round_league_second' },
         { pk: 'league_test', rk: 'user_admin', is_admin: true },
         { pk: 'season_test', rk: 'pair_one', division: 2 },
         { pk: 'season_test', rk: 'pair_two', division: 2 },
@@ -696,6 +706,9 @@ test('league pages list released fixtures and show score entry only after releas
     assert.match(leaguePage, /aria-label="Round 2"[^>]*>[\s\S]*?<article data-white="false"><a href="\/match\/match_league_future">Later fixture<\/a><p>bracket 1 • scheduled<\/p>/);
     assert.doesNotMatch(leaguePage, /Ongoing Matches|Completed Matches|Incomplete Matches/);
     assert.match(await output('user', 'user_alice', 'user_alice', rows), /Leagues[\s\S]*Club League<\/a><p>bracket 2 • rank 3<\/p>[\s\S]*Alice vs Bob/);
+    const leagueAdmin = await output('league', 'user_admin', 'league_test', rows);
+    assert.equal(hasAction(leagueAdmin, 'next round'), true);
+    assert.equal(hasAction(leaguePage, 'next round'), false);
     const released = await output('match', 'user_alice', 'match_league', rows);
     assert.match(released, /aria-label="Alice single set"[\s\S]*aria-label="submit"/);
     assert.equal(hasAction(await output('match', 'user_visitor', 'match_league', rows), 'submit'), false);

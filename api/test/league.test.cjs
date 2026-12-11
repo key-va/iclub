@@ -47,6 +47,7 @@ const clubId = 'club_test';
 const reply = (status, message, subject) => ({ status, jsonBody: { message, subject } });
 const original = Module._load;
 let published = 0;
+const pushes = [];
 
 const client = {
     async updateEntity(row) {
@@ -66,15 +67,16 @@ Module._load = function (id, ...args) {
         get, relations, reply,
         signedEntityRequest: async request => ({ caller_id: request.caller, data: request.data, notify: async () => {} })
     };
+    if (id.endsWith('/findOwningClub')) return { findOwningClub: async () => clubId };
     if (id.endsWith('/doClubForOrigin')) return { doClubForOrigin: async () => ({ clubId }) };
-    if (id.endsWith('/doSendPush')) return { doSendPush: async () => {} };
+    if (id.endsWith('/doSendPush')) return { doSendPush: async message => { pushes.push(message); } };
     if (id.endsWith('/doGuidsToPrivate')) return { doGuidsToPrivate: async () => { published++; } };
     if (id.endsWith('/doUpsertEntity')) return { doUpsertEntity: save };
     if (id.endsWith('/doUpsertRelation')) return { doUpsertRelation: link };
     return original.call(this, id, ...args);
 };
-const { advanceLeagueSchedule } = require('../dist/src/services/advanceLeagueSchedule');
-const { leagueAction } = require('../dist/src/functions/league');
+const { currentLeagueSeason } = require('../dist/src/services/advanceLeagueSchedule');
+const { leagueAction, advanceDueLeagueRounds } = require('../dist/src/functions/league');
 Module._load = original;
 const context = { warn() {} };
 const run = (action, caller, leagueId, data = {}) =>
@@ -119,62 +121,86 @@ test('league season handles releases, results, expiry and fresh pairs on rollove
     for (const player of roster(10).slice(6)) await run('leave', player.id, league);
     assert.equal((await run('start', admin, league)).status, 403);
     assert.equal((await run('start', creator, league)).status, 200);
-    const seasonId = (await get('league', league)).season_id;
+    const seasonId = (await currentLeagueSeason(league)).rowKey;
     const season = await get('season', seasonId);
-    assert.equal(season.round_count, 3);
     assert.equal(season.start_at, now);
-    assert.equal(season.start_date, undefined);
-    assert.equal(season.closes_at, undefined);
-    const matches = (await relations('match')).filter(row => row.season_id === seasonId);
-    assert.equal(matches.length, 15);
-    assert.ok(matches.every(match => match.state === 'pending' && match.release_at === undefined));
-    const released = [];
-    const advance = () => advanceLeagueSchedule(client, Date.now(), match => released.push(match.rowKey));
-    assert.equal(await advance(), false);
-    assert.deepEqual(released, []);
-    now = Date.parse('2026-12-11T20:00:00Z');
-    assert.equal(await advance(), true);
-    assert.deepEqual(released.splice(0).sort(), matches.filter(match => match.round === 1).map(match => match.rowKey).sort());
-    assert.equal(await advance(), false);
-    assert.deepEqual(released, []);
-    assert.equal(matches.filter(match => match.league_points === 2).length, 3);
-    const doubles = matches.find(match => match.round === 1 && match.league_points === 2);
-    const singles = matches.find(match => match.round === 1 && match.league_points === 1 && match.first_pair === doubles.first_pair);
-    const future = matches.find(match => match.round === 2);
+    assert.equal(season.league_id, undefined);
+    assert.equal((await get('league', league)).season_id, undefined);
+    const rounds = (await relations(seasonId)).filter(row => row.rowKey.startsWith('round_')).sort((a, b) => a.number - b.number);
+    assert.equal(rounds.length, 3);
+    const [first, second, third] = rounds.map(round => round.rowKey);
+    assert.equal((await get('round', first)).opened_at, now);
+    assert.equal((await get('round', second)).state, 'pending');
+
+    const roundMatches = async id => Promise.all((await relations(id)).filter(row => row.rowKey.startsWith('match_'))
+        .map(row => get('match', row.rowKey)));
+    const matches = await roundMatches(first);
+    assert.equal(matches.length, 5);
+    assert.ok(matches.every(match => match.state === 'active' && match.season_id === undefined && match.round === undefined));
+    const released = () => pushes.filter(push => push.content.includes('ready to play'));
+    assert.equal(released().length, 5);
+    await advanceDueLeagueRounds(context);
+    assert.equal(released().length, 5);
+
+    const doubles = matches.find(match => match.league_points === 2);
+    const doublesPush = released().find(push => push.path === `match/${doubles.rowKey}`);
+    assert.deepEqual(doublesPush.userIds.sort(), (await relations(doubles.rowKey))
+        .filter(row => row.role === 'participant').map(row => row.rowKey).sort());
+    assert.equal(doublesPush.userIds.length, 4);
+    assert.ok(released().filter(push => push !== doublesPush).every(push => push.userIds.length === 2));
+    const singles = matches.find(match => match.league_points === 1);
+    const doublesPair = (await relations(doubles.rowKey)).find(row => row.role === 'competitor' && row.slot === 1).rowKey;
+    const singlesPlayer = (await relations(singles.rowKey)).find(row => row.role === 'competitor' && row.slot === 1).rowKey;
+    const future = (await roundMatches(second))[0];
     const score = { first_score: [7], second_score: [6] };
     const participant = (await relations(doubles.rowKey)).find(row => row.role === 'participant').rowKey;
     assert.equal((await run('score', creator, league, { match_id: future.rowKey, ...score })).status, 409);
     assert.equal((await run('score', 'user_outside', league, { match_id: doubles.rowKey, ...score })).status, 403);
     assert.equal((await run('score', participant, league, { match_id: doubles.rowKey, ...score })).status, 200);
     assert.equal((await get(doubles.rowKey, participant)).score, 7);
-    assert.equal((await run('score', singles.first_id, league, { match_id: singles.rowKey, ...score })).status, 200);
+    assert.equal((await run('score', singlesPlayer, league, { match_id: singles.rowKey, ...score })).status, 200);
     assert.equal((await run('end', creator, league)).status, 409);
-    const expired = matches.find(match => match.round === 1 && match.rowKey !== doubles.rowKey && match.rowKey !== singles.rowKey);
-    now = Date.parse('2027-01-01T20:00:00Z');
-    assert.equal(await advance(), true);
-    assert.deepEqual(released.splice(0).sort(), matches.filter(match => match.round === 2).map(match => match.rowKey).sort());
-    const expiredPlayer = (await relations(expired.rowKey)).find(row => row.rowKey.startsWith('user_')).rowKey;
-    assert.equal((await run('score', expiredPlayer, league, { match_id: expired.rowKey, ...score })).status, 409);
+
+    now = Date.parse('2026-12-19T00:00:00Z');
+    const expired = matches.find(match => match.rowKey !== doubles.rowKey && match.rowKey !== singles.rowKey);
+    assert.equal((await run('advance', admin, league, { round_id: first })).status, 403);
+    assert.equal((await run('advance', creator, league, { round_id: first })).status, 200);
+    assert.equal((await run('advance', creator, league, { round_id: first })).status, 409);
+    assert.equal(released().length, 10);
+    assert.equal((await get('round', second)).opened_at, now);
     assert.equal((await get('match', expired.rowKey)).state, 'incomplete');
     assert.equal((await run('score', creator, league, { match_id: expired.rowKey, ...score })).status, 409);
+    assert.equal((await get('match', doubles.rowKey)).state, 'complete');
     assert.equal((await get('match', future.rowKey)).state, 'active');
 
-    now = Date.parse('2027-02-12T20:00:00Z');
-    assert.equal(await advanceLeagueSchedule(client), true);
-    assert.equal((await get('season', seasonId)).scoring_closed, true);
-    assert.equal(await advanceLeagueSchedule(client), false);
-    assert.equal((await run('end', creator, league)).status, 200);
+    now = Date.parse('2027-01-08T19:59:59Z');
+    await advanceDueLeagueRounds(context);
+    assert.equal((await get('round', third)).state, 'pending');
+    now = Date.parse('2027-01-08T20:00:00Z');
+    await advanceDueLeagueRounds(context);
+    assert.equal((await get('round', third)).opened_at, now);
+    assert.equal(released().length, 15);
+    assert.equal((await get('round', second)).state, 'complete');
     assert.equal((await get('match', future.rowKey)).state, 'incomplete');
-    const standing = await get(seasonId, doubles.first_pair);
-    assert.equal(standing.points, 3);
+
+    now = Date.parse('2027-01-29T20:00:00Z');
+    await advanceDueLeagueRounds(context);
+    assert.equal((await get('season', seasonId)).scoring_closed, true);
+    assert.equal((await get('round', third)).state, 'complete');
+    await advanceDueLeagueRounds(context);
+    assert.equal(released().length, 15);
+    assert.equal((await run('end', creator, league)).status, 200);
+    const standing = await get(seasonId, doublesPair);
+    const singlesWon = (await get(singles.rowKey, doublesPair)).result === 'winner';
+    assert.equal(standing.points, singlesWon ? 3 : 2);
     assert.equal(standing.played, 2);
     assert.equal((await run('start', creator, league)).status, 200);
-    const next = (await get('league', league)).season_id;
+    const next = (await currentLeagueSeason(league)).rowKey;
     assert.notEqual(next, seasonId);
-    assert.equal((await get(seasonId, doubles.first_pair)).points, standing.points);
+    assert.equal((await get(seasonId, doublesPair)).points, standing.points);
     const freshPairs = (await relations(next)).filter(row => row.rowKey.startsWith('pair_'));
     assert.equal(freshPairs.length, 3);
-    assert.ok(freshPairs.every(row => row.points === 0 && row.rowKey !== doubles.first_pair));
+    assert.ok(freshPairs.every(row => row.points === 0 && row.rowKey !== doublesPair));
     assert.ok(published > 0);
 });
 
@@ -200,7 +226,7 @@ test('accepted players fill brackets, and the draw pairs players only within the
         assert.equal((await get(user_id, league)).division, 2);
     }
     assert.equal((await run('start', creator, league)).status, 200);
-    const seasonId = (await get('league', league)).season_id;
+    const seasonId = (await currentLeagueSeason(league)).rowKey;
     const pairs = (await relations(seasonId)).filter(row => row.rowKey.startsWith('pair_'));
     assert.deepEqual(pairs.map(pair => pair.division), [1, 1, 1, 2, 2, 2]);
     for (const pair of pairs) {

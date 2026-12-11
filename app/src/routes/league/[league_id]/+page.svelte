@@ -4,7 +4,7 @@
 	import { entityOf, hrefOf, imageOf, nameOf, relationsOf, type GuidRow } from '#lib/stores/guids.ts';
 	import { leagueAction } from '#lib/stores/remote.ts';
 	import EntityAdmins from '#lib/components/EntityAdmins.svelte';
-	import { bracketOf, leagueRoundGroups, leagueSeasonMatches, leagueStandings } from '#lib/components/leagues/leagueStandings.ts';
+	import { bracketOf, currentLeagueSeason, leagueRoundGroups, leagueSeasonMatches, leagueStandings } from '#lib/components/leagues/leagueStandings.ts';
 	import { playerLeagueMatches } from '#lib/components/leagues/leagueMatches.ts';
 	import EntityHeader from '#lib/components/EntityHeader.svelte';
 	import SummaryHelp from '#lib/components/SummaryHelp.svelte';
@@ -41,7 +41,7 @@
 	});
 	const validBrackets = $derived(bracketCounts.size > 0 &&
 		[...bracketCounts.values()].every(count => count === 6 || count === 8));
-	const season = $derived(typeof league?.season_id === 'string' ? entityOf(league.season_id) : undefined);
+	const season = $derived(currentLeagueSeason(id));
 	const seasons = $derived(links.filter(row => row.rk.startsWith('season_')).flatMap(row => {
 		const item = entityOf(row.rk);
 		return item?.state === 'complete' && item.rk !== season?.rk ? [item] : [];
@@ -52,8 +52,11 @@
 	const format = $derived(matchFormatSetting.values[league?.match_format as keyof typeof matchFormatSetting.values]?.label);
 	const closed = $derived(season?.scoring_closed === true);
 
-
-	const matches = $derived(season ? leagueSeasonMatches(season) : []);
+	const rounds = $derived(season ? leagueRoundGroups(season) : []);
+	const matches = $derived(rounds.flatMap(({ matches }) => matches));
+	const activeRound = $derived(rounds.find(({ round }) => round.state === 'active' || round.state === 'closing'));
+	const nextRound = $derived(rounds.find(({ round }) => round.state === 'pending'));
+	const openCount = $derived(activeRound?.matches.filter(match => match.state === 'active').length ?? 0);
 	const personalMatches = $derived(season?.state === 'active' && $local.caller_id
 		? playerLeagueMatches($local.caller_id, season) : []);
 </script>
@@ -106,20 +109,20 @@
 	{/if}
 {/snippet}
 
-{#snippet matchRow(match: GuidRow, showRound = false, highlight = false)}
+{#snippet matchRow(match: GuidRow, roundName = '', highlight = false)}
 	<RouteLink href={hrefOf(match.rk)} title={match.name} isWhite={highlight && match.state === 'active'}
-		description={[`bracket ${match.division}`, showRound ? `round ${match.round}` : '',
+		description={[`bracket ${match.division}`, roundName,
 			match.state === 'complete' ? matchSummary(match.rk) || 'unplayed'
 				: match.state === 'incomplete' ? 'incomplete'
 				: match.state === 'active' ? match.league_points === 2 ? 'doubles' : 'singles' : 'scheduled'
 		].filter(Boolean).join(' • ')} />
 {/snippet}
 
-{#snippet roundGroups(items: GuidRow[])}
-	{#each leagueRoundGroups(items) as [number, roundMatches] (number)}
-		<HiddenOptions title={`Round ${number}`}>
+{#snippet roundGroups(items: ReturnType<typeof leagueRoundGroups>)}
+	{#each items as { round, matches: roundMatches } (round.rk)}
+		<HiddenOptions title={round.name}>
 			{#each roundMatches as match (match.rk)}
-				{@render matchRow(match, false, true)}
+				{@render matchRow(match, '', round.state === 'active')}
 			{/each}
 		</HiddenOptions>
 	{/each}
@@ -144,13 +147,13 @@
 			{#if personalMatches.length}
 				<HiddenOptions title="Your Matches" badge={personalMatches.length} />
 				<div class="group">
-					{#each personalMatches as match (match.rk)}
-						{@render matchRow(match, true)}
+					{#each personalMatches as { match, round } (match.rk)}
+						{@render matchRow(match, round.name)}
 					{/each}
 				</div>
 			{/if}
 			{@render leaderboard(season, matches)}
-			{@render roundGroups(matches)}
+			{@render roundGroups(rounds)}
 			<HiddenOptions title="Participants" badge={entrants.length} />
 			{@render entrantGroup()}
 		{:else}
@@ -159,7 +162,7 @@
 			{/if}
 			{@render leaderboard(season?.state !== 'drawing' ? season : undefined, matches, !admin)}
 			{#if season?.state === 'complete'}
-				{@render roundGroups(matches)}
+				{@render roundGroups(rounds)}
 			{/if}
 		{/if}
 		{#if seasons.length}
@@ -168,7 +171,7 @@
 					{@const results = leagueSeasonMatches(previous)}
 					<HiddenOptions title={previous.name}>
 						{@render leaderboard(previous, results)}
-						{@render roundGroups(results)}
+						{@render roundGroups(leagueRoundGroups(previous))}
 					</HiddenOptions>
 				{/each}
 			</HiddenOptions>
@@ -181,6 +184,14 @@
 				{/if}
 				{#if admin}
 					{#if season?.state === 'active'}
+						{#if activeRound}
+							{@const roundId = activeRound.round.rk}
+							{#key roundId}
+								<ActionConfirmation inline name={nextRound ? 'next round' : 'close final round'}
+									message={`${nextRound ? `Open ${nextRound.round.name}?` : 'Close the final round?'}${openCount ? ` ${openCount} open ${openCount === 1 ? 'match will' : 'matches will'} be marked incomplete.` : ''}`}
+									action={() => leagueAction(id, 'advance', { round_id: roundId })} />
+							{/key}
+						{/if}
 						<ActionConfirmation inline name="end season" disabled={!closed} action={() => leagueAction(id, 'end')} />
 					{:else}
 						<ActionConfirmation inline name={season?.state === 'drawing' ? 'resume draw' : 'start season'}

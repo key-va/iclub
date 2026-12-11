@@ -7,7 +7,7 @@ const parentTypes: Record<string, string[]> = {
     comp: [],
     team: [],
     group: [],
-    round: ["team", "comp"],
+    round: ["team", "comp", "season"],
     message: ["match", "round", "group"],
     match: ["league", "ladder", "comp", "team", "round"],
 };

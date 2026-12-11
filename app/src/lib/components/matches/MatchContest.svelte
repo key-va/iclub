@@ -46,10 +46,10 @@
 	);
 	const slots = $derived(elim ? competitionSlots(match) : []);
 	const challenger = $derived(
-		league ? relationsOf(matchId).find(row => row.rk === match.first_id) : elim ? slots[0] : players.find((player) => player.role === 'challenger')
+		league ? relationsOf(matchId).find(row => row.role === 'competitor' && row.slot === 1) : elim ? slots[0] : players.find((player) => player.role === 'challenger')
 	);
 	const defender = $derived(
-		league ? relationsOf(matchId).find(row => row.rk === match.second_id) : elim ? slots[1] : players.find((player) => player.role === 'defender')
+		league ? relationsOf(matchId).find(row => row.role === 'competitor' && row.slot === 2) : elim ? slots[1] : players.find((player) => player.role === 'defender')
 	);
 
 	const isLadderAdmin = $derived(

@@ -4,13 +4,13 @@
 	import { leagueAction } from '#lib/stores/remote.ts';
 	import ProfileJoinActions from '#lib/components/ProfileJoinActions.svelte';
 	import RouteLink from '#lib/components/routeLink.svelte';
-	import { bracketOf, leagueStandings } from './leagueStandings.ts';
+	import { bracketOf, currentLeagueSeason, leagueStandings } from './leagueStandings.ts';
 	import { playerLeagueMatches } from './leagueMatches.ts';
 	import HiddenOptions from '#lib/components/hiddenOptions.svelte';
 
 	let { membership, userId }: { membership: GuidRow; userId: string } = $props();
 	const league = $derived(entityOf(membership.rk));
-	const season = $derived(typeof league?.season_id === 'string' ? entityOf(league.season_id) : undefined);
+	const season = $derived(currentLeagueSeason(membership.rk));
 	const pending = $derived(membership.state === 'pending');
 	const canReview = $derived(pending && userId !== $local.caller_id && league?.state === 'active' &&
 		season?.state !== 'drawing' && relationsOf(membership.rk)
@@ -39,9 +39,9 @@
 		<ProfileJoinActions entityId={membership.rk} {userId}
 			accept={() => leagueAction(membership.rk, 'accept', { user_id: userId })} />
 	{:else if matches.length}
-		{#each matches as match (match.rk)}
+		{#each matches as { match, round } (match.rk)}
 			<RouteLink href={hrefOf(match.rk)} title={match.name}
-				description={`round ${match.round} • ${match.league_points === 2 ? 'doubles' : 'singles'}`} />
+				description={`${round.name} • ${match.league_points === 2 ? 'doubles' : 'singles'}`} />
 		{/each}
 	{:else if membership.is_participant === true && !pending}
 		<HiddenOptions title="No pending matches" />

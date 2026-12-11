@@ -23,7 +23,9 @@
 	const id = $derived(page.params.pair_id ?? '');
 	const pair = $derived(entityOf(id));
 	const relatedRows = $derived(relationsOf(id));
-	const league = $derived(typeof pair?.league_id === 'string' ? entityOf(pair.league_id) : undefined);
+	const seasonLink = $derived(relatedRows.find(row => typeOf(row.rk) === 'season'));
+	const leagueLink = $derived(seasonLink && relationsOf(seasonLink.rk).find(row => typeOf(row.rk) === 'league'));
+	const league = $derived(leagueLink && entityOf(leagueLink.rk));
 	const comp = $derived(relatedRows.find((row) => typeOf(row.rk) === 'comp'));
 	const ladderRow = $derived(
 		relatedRows.find((row) => typeOf(row.rk) === 'ladder')

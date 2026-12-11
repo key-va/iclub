@@ -1,51 +1,68 @@
-import { odata, type TableClient, type TableEntityResult } from "@azure/data-tables";
-import { leagueMatchWindow, leagueSeasonClosed } from "./leagueSchedule";
+import { client, get, relations } from "./clubEntityRequests";
+import { leagueBoundaryReached } from "./leagueSchedule";
 
-type Row = TableEntityResult<Record<string, unknown>>;
+type Row = NonNullable<Awaited<ReturnType<typeof get>>>;
 
-async function update(client: TableClient, row: Row, fields: Record<string, unknown>) {
-    try {
-        await client.updateEntity({ partitionKey: row.partitionKey, rowKey: row.rowKey, ...fields },
-            "Merge", { etag: row.etag });
+export async function currentLeagueSeason(leagueId: string) {
+    const latest = (await relations(leagueId)).filter(row => row.rowKey.startsWith("season_"))
+        .sort((a, b) => Number(b.number) - Number(a.number))[0];
+    return latest && get("season", latest.rowKey);
+}
+
+export async function seasonRounds(seasonId: string) {
+    const links = (await relations(seasonId)).filter(row => row.rowKey.startsWith("round_"))
+        .sort((a, b) => Number(a.number) - Number(b.number));
+    return (await Promise.all(links.map(row => get("round", row.rowKey))))
+        .filter((row): row is Row => !!row);
+}
+
+export function roundDue(round: Row, now = Date.now()) {
+    return typeof round.opened_at === "number" && leagueBoundaryReached(round.opened_at, 1, now);
+}
+
+async function roundMatches(roundId: string) {
+    const links = (await relations(roundId)).filter(row => row.rowKey.startsWith("match_"));
+    const matches = await Promise.all(links.map(row => get("match", row.rowKey)));
+    if (matches.some(match => !match)) throw new Error("League round is missing a match");
+    return matches as Row[];
+}
+
+// Caller holds the same league guard used by scoring and season actions.
+export async function progressLeagueRound(season: Row, renew: () => Promise<void>,
+    recoverResult: (match: Row) => Promise<void>, expectedRound?: string) {
+    const rounds = await seasonRounds(season.rowKey);
+    if (!rounds.length) return false;
+    const current = rounds.find(round => round.state === "active" || round.state === "closing");
+    if (expectedRound && current?.rowKey !== expectedRound) return false;
+    if (season.scoring_closed === true || (current?.state === "active" && !expectedRound && !roundDue(current)))
+        return false;
+
+    if (current) {
+        await client.updateEntity({ partitionKey: "round", rowKey: current.rowKey, state: "closing" }, "Merge");
+        for (const match of await roundMatches(current.rowKey)) {
+            await renew();
+            if (match.pending_league_result) await recoverResult(match);
+            else if (match.state === "active") {
+                await client.updateEntity({ partitionKey: "match", rowKey: match.rowKey, state: "incomplete" },
+                    "Merge", { etag: match.etag });
+            }
+        }
+        await client.updateEntity({ partitionKey: "round", rowKey: current.rowKey, state: "complete" }, "Merge");
+    }
+    const next = rounds.find(round => round.state === "pending");
+    if (!next) {
+        await client.updateEntity({ partitionKey: "season", rowKey: season.rowKey, scoring_closed: true, round_publish_pending: true }, "Merge");
         return true;
-    } catch (error: any) {
-        if (error?.statusCode === 404 || error?.statusCode === 412) return false;
-        throw error;
     }
-}
 
-export async function advanceLeagueMatch(client: TableClient, season: Row, match: Row, now: number) {
-    if ((match.league_points !== 1 && match.league_points !== 2) || match.pending_league_result ||
-        !["pending", "waiting", "active"].includes(String(match.state))) return false;
-    const { opened, closed } = leagueMatchWindow(season, match, now);
-    const state = closed ? "incomplete" : opened ? "active" : match.state;
-    if (state !== match.state && await update(client, match, { state })) return state;
-}
-
-export async function advanceLeagueSchedule(client: TableClient, now = Date.now(), onRelease?: (match: Row) => void) {
-    const seasons = new Map<string, Row>();
-    for await (const season of client.listEntities({
-        queryOptions: { filter: odata`PartitionKey eq 'season' and state eq 'active'` }
-    })) {
-        if (season.league_id) seasons.set(season.rowKey, season);
-    }
-    if (!seasons.size) return false;
-
-    let changed = false;
-    for (const state of ["pending", "waiting", "active"]) {
-        for await (const match of client.listEntities({
-            queryOptions: { filter: odata`PartitionKey eq 'match' and state eq ${state}` }
-        })) {
-            const season = seasons.get(String(match.season_id));
-            if (!season) continue;
-            const transition = await advanceLeagueMatch(client, season, match, now);
-            if (transition) changed = true;
-            if (transition === "active") onRelease?.(match);
+    for (const match of await roundMatches(next.rowKey)) {
+        await renew();
+        if (match.state === "pending") {
+            await client.updateEntity({ partitionKey: "match", rowKey: match.rowKey, state: "active" },
+                "Merge", { etag: match.etag });
         }
     }
-    for (const season of seasons.values()) {
-        if (season.scoring_closed !== true && leagueSeasonClosed(season, now) &&
-            await update(client, season, { scoring_closed: true })) changed = true;
-    }
-    return changed;
+    await client.updateEntity({ partitionKey: "round", rowKey: next.rowKey,
+        state: "active", opened_at: Date.now(), release_notifications_pending: true }, "Merge");
+    return true;
 }

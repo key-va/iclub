@@ -1,4 +1,4 @@
-import { advanceLeagueSchedule } from "../services/advanceLeagueSchedule";
+import { advanceDueLeagueRounds } from "./league";
 import { doCompetitorUsers } from "../services/doCompetitorUsers";
 import { app, InvocationContext, Timer } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
@@ -133,41 +133,19 @@ async function releaseCoolingPlayers(context: InvocationContext): Promise<boolea
     return released > 0;
 }
 
-async function notifyLeagueMatch(matchId: string, heading: string, context: InvocationContext) {
-    try {
-        const userIds: string[] = [];
-        for await (const row of guidsClient.listEntities({
-            queryOptions: { filter: odata`PartitionKey eq ${matchId}` }
-        })) {
-            if (row.rowKey.startsWith("user_") && (row.role === "competitor" || row.role === "participant"))
-                userIds.push(row.rowKey);
-        }
-        await doSendPush({
-            userIds, heading, content: "You're up. Your next league match is ready to play.",
-            path: `match/${matchId}`, collapseId: matchId
-        }, context);
-    } catch (error) {
-        context.warn(`Could not notify players for league match ${matchId}`, error);
-    }
-}
-
 // Hourly batch. Forfeits run first so a defender who has just lost starts cooling from this run.
 export async function batchHourly(_timer: Timer, context: InvocationContext): Promise<void> {
 
-    const releasedLeagueMatches: { id: string; name: string }[] = [];
     const changed = [
         await forfeitOverdueMatches(context, "pending"),
         await forfeitOverdueMatches(context, "active"),
         await releaseCoolingPlayers(context),
         await warnDueMatches(context, "pending"),
-        await warnDueMatches(context, "active"),
-        await advanceLeagueSchedule(guidsClient, Date.now(), match => {
-            releasedLeagueMatches.push({ id: match.rowKey, name: String(match.name) });
-        })
+        await warnDueMatches(context, "active")
     ];
 
     if (changed.some(Boolean)) await doGuidsToPrivate();
-    for (const match of releasedLeagueMatches) await notifyLeagueMatch(match.id, match.name, context);
+    await advanceDueLeagueRounds(context);
 }
 
 app.timer("batchHourly", {
