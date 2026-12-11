@@ -98,8 +98,7 @@
 							{@const replacementId = selected.rk}
 							{@const seasonId = season.rk}
 							{#key replacementId}
-								<ActionConfirmation inline navigate={false} name={`replace with ${nameOf(replacementId)}`}
-									message={`Replace ${nameOf(player.rk)} with ${nameOf(replacementId)}?`}
+								<ActionQuick inline name={`replace with ${nameOf(replacementId)}`}
 									action={() => leagueAction(id, 'replace', { user_id: player.rk, replacement_id: replacementId, season_id: seasonId })}
 									onsuccess={() => { selection = undefined; }} />
 							{/key}

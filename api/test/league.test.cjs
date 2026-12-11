@@ -48,6 +48,7 @@ const reply = (status, message, subject) => ({ status, jsonBody: { message, subj
 const original = Module._load;
 let published = 0;
 const pushes = [];
+const entityNotices = [];
 
 const client = {
     async deleteEntity(pk, rk) {
@@ -68,7 +69,11 @@ Module._load = function (id, ...args) {
     if (id.endsWith('/clubEntityRequests')) return {
         client,
         get, relations, reply,
-        signedEntityRequest: async request => ({ caller_id: request.caller, data: request.data, notify: async () => {} })
+        signedEntityRequest: async request => ({
+            caller: await get('user', request.caller), caller_id: request.caller, data: request.data,
+            notify: async (userIds, heading, content, subject) =>
+                entityNotices.push({ userIds, heading, content, subject, published })
+        })
     };
     if (id.endsWith('/findOwningClub')) return { findOwningClub: async () => clubId };
     if (id.endsWith('/doClubForOrigin')) return { doClubForOrigin: async () => ({ clubId }) };
@@ -267,15 +272,30 @@ test('mid-season replacement transfers open fixtures and lets the outgoing playe
     const season = await currentLeagueSeason(league);
     const request = { season_id: season.rowKey, user_id: outgoing, replacement_id: incoming };
     assert.equal((await run('leave', outgoing, league)).status, 409);
+    const beforeJoin = published;
     assert.equal((await run('join', incoming, league)).status, 200);
+    const joinNotices = () => entityNotices.filter(notice => notice.subject === league
+        && notice.content === `${incoming} has requested to join`);
+    assert.deepEqual(joinNotices(), [{
+        userIds: [admin], heading: 'Replacement league', content: `${incoming} has requested to join`,
+        subject: league, published: beforeJoin + 1
+    }]);
+    assert.equal((await run('join', incoming, league)).status, 200);
+    assert.equal(joinNotices().length, 1);
     assert.equal((await run('replace', outgoing, league, request)).status, 403);
     assert.equal((await run('reject', admin, league, { user_id: incoming })).status, 200);
     assert.equal((await run('replace', admin, league, request)).status, 409);
     await run('join', incoming, league);
 
     const pair = (await relations(outgoing)).find(row => row.role === 'member').rowKey;
-    const matches = await Promise.all((await relations(outgoing)).filter(row => row.rowKey.startsWith('match_'))
+    const fixtures = async () => Promise.all((await relations(outgoing)).filter(row => row.rowKey.startsWith('match_'))
         .map(row => get('match', row.rowKey)));
+    let matches = await fixtures();
+    if (!matches.some(match => match.state === 'active')) {
+        const firstRound = (await relations(season.rowKey)).find(row => row.rowKey.startsWith('round_') && row.number === 1);
+        assert.equal((await run('advance', admin, league, { round_id: firstRound.rowKey })).status, 200);
+        matches = await fixtures();
+    }
     const completed = matches.find(match => match.state === 'active' && match.league_points === 2);
     const active = matches.find(match => match.state === 'active' && match.league_points === 1);
     const scheduled = matches.find(match => match.state === 'pending' && match.league_points === 2);

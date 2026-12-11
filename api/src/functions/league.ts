@@ -196,7 +196,7 @@ export async function advanceDueLeagueRounds(context: InvocationContext) {
 export async function leagueAction(request: HttpRequest, context: InvocationContext) {
     const signed = await signedEntityRequest(request, context, "league");
     if ("status" in signed) return signed;
-    const { data, caller_id, notify } = signed;
+    const { data, caller, caller_id, notify } = signed;
     const action = request.params.action;
     const club = await doClubForOrigin(request.headers.get("origin") ?? "");
     if (!club) return reply(400, "Open your club website to manage a league");
@@ -309,6 +309,15 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
                         ? { bracket_movement: existing.bracket_movement } : {}),
                     division
                 });
+                if (action === "join" && existing?.state !== "pending") {
+                    await doGuidsToPrivate(club.clubId);
+                    const admins = (await relations(id))
+                        .filter(row => row.is_admin === true && row.rowKey.startsWith("user_"))
+                        .map(row => row.rowKey);
+                    if (admins.length)
+                        await notify(admins, String(league.name), `${caller.name || "A player"} has requested to join`, id);
+                    return reply(200, "Join requested", id);
+                }
             }
         } else if (action === "start") {
             if (season?.state === "active") {
