@@ -98,7 +98,7 @@
 				{/snippet}
 				{#key accepted}
 					<RouteLinkHiddenAction href={hrefOf(player.rk)} title={nameOf(player.rk)}
-						description={accepted ? `bracket ${bracket}` : 'join request pending'} image={imageOf(player.rk)}
+						description={accepted ? `bracket ${bracket}` : season?.state === 'active' ? 'join request pending' : 'waiting to join'} image={imageOf(player.rk)}
 						colour={accepted ? 'green' : 'orange'} children={admin && season?.state !== 'drawing' ? actions : undefined} />
 				{/key}
 			{/each}
