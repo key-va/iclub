@@ -21,6 +21,7 @@
 	import UserCompetition from '#lib/components/competitions/UserCompetition.svelte';
 	import UserMatch from '#lib/components/matches/UserMatch.svelte';
 	import { entrantLeagueMatches, isLeagueMatchPlayer } from '#lib/components/leagues/leagueMatches.ts';
+	import { leagueStandings } from '#lib/components/leagues/leagueStandings.ts';
 	import PairLadder from '#lib/components/pairs/PairLadder.svelte';
 	const id = $derived(page.params.pair_id ?? '');
 	const pair = $derived(entityOf(id));
@@ -29,6 +30,15 @@
 	const leagueLink = $derived(seasonLink && relationsOf(seasonLink.rk).find(row => typeOf(row.rk) === 'league'));
 	const league = $derived(leagueLink && entityOf(leagueLink.rk));
 	const season = $derived(seasonLink && entityOf(seasonLink.rk));
+	const leagueDescription = $derived.by(() => {
+		if (!season) return 'league';
+		if (season.state === 'complete') return 'completed season';
+		for (const { division, pairs } of leagueStandings(season)) {
+			const index = pairs.findIndex(pair => pair.rk === id);
+			if (index >= 0) return `bracket ${division} • rank ${index + 1}`;
+		}
+		return 'league';
+	});
 	const activeLeagueMatches = $derived(season?.state === 'active' ? entrantLeagueMatches(id, season) : []);
 	const comp = $derived(relatedRows.find((row) => typeOf(row.rk) === 'comp'));
 	const ladderRow = $derived(
@@ -56,7 +66,7 @@
 		</MatchRecord>
 		{#if league}
 			<div class="group">
-				<RouteLink href={hrefOf(league.rk)} title={league.name} description="league" image={imageOf(league.rk)} />
+				<RouteLink href={hrefOf(league.rk)} title={league.name} description={leagueDescription} image={imageOf(league.rk)} />
 				{#each activeLeagueMatches as { match } (match.rk)}
 					{#if isLeagueMatchPlayer(match.rk, $local.caller_id)}
 						<UserMatch {match} />

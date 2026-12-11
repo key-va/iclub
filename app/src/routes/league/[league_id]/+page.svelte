@@ -118,9 +118,6 @@
 				{/each}
 			</LeagueStandings>
 			<LeagueRounds {rounds} />
-			<HiddenOptions title="Participants">
-				{@render entrantGroup()}
-			</HiddenOptions>
 		{:else}
 			{#if admin}
 				{@render entrantGroup()}
@@ -140,6 +137,11 @@
 				{#each seasons as previous (previous.rk)}
 					<RouteLink href={hrefOf(previous.rk)} title={previous.name} description="past season" image={imageOf(id)} />
 				{/each}
+			</HiddenOptions>
+		{/if}
+		{#if season?.state === 'active'}
+			<HiddenOptions title="Participants">
+				{@render entrantGroup()}
 			</HiddenOptions>
 		{/if}
 		<EntityAdmins entityId={id} title="League Admins" />

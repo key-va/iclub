@@ -723,9 +723,14 @@ test('league pages list released fixtures and show score entry only after releas
         { pk: 'pair_two', rk: 'user_alice', role: 'member' },
         { pk: 'pair_two', rk: 'user_bob', role: 'member' }
     ];
+    rows.push(
+        { pk: 'season', rk: 'season_previous', name: 'Season 0', number: 0, state: 'complete' },
+        { pk: 'league_test', rk: 'season_previous', number: 0 },
+        { pk: 'season_previous', rk: 'league_test', number: 0 }
+    );
     const leaguePage = await output('league', 'user_alice', 'league_test', rows);
     assert.match(leaguePage, /<p class="info center description">singles and doubles • single set<\/p>/);
-    assert.match(leaguePage, /Alice vs Bob[\s\S]*Standings[\s\S]*bracket 2 • 0 points[\s\S]*Round 1[\s\S]*Round 2[\s\S]*Participants[\s\S]*Alice[\s\S]*League Admins[\s\S]*Administrator/);
+    assert.match(leaguePage, /Alice vs Bob[\s\S]*Standings[\s\S]*bracket 2 • 0 points[\s\S]*Round 1[\s\S]*Round 2[\s\S]*Past Seasons[\s\S]*Participants[\s\S]*Alice[\s\S]*League Admins[\s\S]*Administrator/);
     assert.match(leaguePage, /aria-label="Round 1"[^>]*>[\s\S]*?<article data-colour="green" data-white="true"><a href="\/match\/match_league">Alice vs Bob<\/a>[\s\S]*?<article data-white="false"><a href="\/match\/match_league_past">Earlier fixture<\/a><p>bracket 1 • incomplete<\/p>/);
     assert.match(leaguePage, /aria-label="Round 2"[^>]*>[\s\S]*?<article data-white="false"><a href="\/match\/match_league_future">Later fixture<\/a><p>bracket 1 • scheduled<\/p>/);
     assert.match(leaguePage.replaceAll(/<!--.*?-->/g, ''),
@@ -740,7 +745,7 @@ test('league pages list released fixtures and show score entry only after releas
     const released = await output('match', 'user_alice', 'match_league', rows);
     assert.match(released, /entity-header[\s\S]*?club_test\.jpg/);
     const pairPage = await output('pair', 'user_alice', 'pair_two', rows);
-    assert.match(pairPage, /0 won • lost 0[\s\S]*href="\/league\/league_test">Club League[\s\S]*data-colour="green"[^>]*><a href="\/match\/match_league_doubles">Doubles fixture<\/a><p>active match<\/p>[\s\S]*no actions[\s\S]*href="\/user\/user_alice">Alice[\s\S]*href="\/user\/user_bob">Bob[\s\S]*aria-label="Match History"/);
+    assert.match(pairPage, /0 won • lost 0[\s\S]*href="\/league\/league_test">Club League<\/a><p>bracket 2 • rank 3<\/p>[\s\S]*data-colour="green"[^>]*><a href="\/match\/match_league_doubles">Doubles fixture<\/a><p>active match<\/p>[\s\S]*no actions[\s\S]*href="\/user\/user_alice">Alice[\s\S]*href="\/user\/user_bob">Bob[\s\S]*aria-label="Match History"/);
     const visitorPair = await output('pair', 'user_visitor', 'pair_two', rows);
     assert.match(visitorPair, /<article><a href="\/match\/match_league_doubles">Doubles fixture<\/a><p>active match<\/p>/);
     assert.doesNotMatch(pairPage, /Alice vs Bob|No pending matches/);
@@ -772,8 +777,10 @@ test('league pages list released fixtures and show score entry only after releas
     assert.match(archivedLeague, /<section aria-label="Past Seasons">[\s\S]*href="\/season\/season_test">Season 1/);
     const archivedSeason = await output('season', 'user_admin', 'season_test', rows);
     assert.match(archivedSeason, /Season 1<\/strong>[\s\S]*class="description">season<\/span>[\s\S]*club_test\.jpg/);
-    assert.match(archivedSeason, /past season<\/p>[\s\S]*aria-label="help"[\s\S]*Standings[\s\S]*Round 1[\s\S]*Alice vs Bob[\s\S]*Participants[\s\S]*Alice<\/a><p>bracket 2[\s\S]*href="\/league\/league_test">Club League/);
-    assert.doesNotMatch(archivedSeason, /Past Seasons|League Admins|More Options/);
+    assert.match(archivedSeason, /completed season<\/p>[\s\S]*aria-label="help"[\s\S]*Standings[\s\S]*Round 1[\s\S]*Alice vs Bob[\s\S]*href="\/league\/league_test">Club League/);
+    assert.doesNotMatch(archivedSeason, /Participants|Past Seasons|League Admins|More Options/);
+    const archivedPair = await output('pair', 'user_alice', 'pair_two', rows);
+    assert.match(archivedPair, /href="\/league\/league_test">Club League<\/a><p>completed season<\/p>/);
 });
 
 test('league requests follow the ladder layout and pending league creations appear on the club admin home', async () => {
