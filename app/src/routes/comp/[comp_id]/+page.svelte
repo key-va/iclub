@@ -157,8 +157,8 @@
 		</div>
 
 		{#if drawReady}
-			{#each rounds as { entity: round } (round.rk)}
-				<HiddenOptions title={round.name}>
+			{#each rounds as { entity: round, position } (round.rk)}
+				<HiddenOptions title={Number.isInteger(position) && position > 0 ? `Round ${position}` : round.name}>
 					{#if roundRobin}
 						{@const bye = relationsOf(round.rk).find((row) => row.role === 'bye')}
 						{#if bye}<HiddenOptions title={nameOf(bye.rk)} description="bye" />{/if}

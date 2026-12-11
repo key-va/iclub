@@ -554,7 +554,7 @@ test('Competition rounds and user profiles show active matches and elimination s
     const comp = await output('comp', 'user_alice', undefined, rows);
     assert.match(comp, /data-colour="green"[^>]*><a [^>]*>Alice vs Administrator<\/a>[\s\S]*aria-label="Players"/);
     assert.match(comp, /data-colour="red"[^>]*><a [^>]*>Bob<\/a><p>rank 2 • eliminated/);
-    assert.match(comp, /aria-label="Club knockout Final"[\s\S]*data-white="true"[^>]*><a [^>]*>Alice vs Administrator/);
+    assert.match(comp, /aria-label="Round 2"[\s\S]*data-white="true"[^>]*><a [^>]*>Alice vs Administrator/);
     assert.match(comp, /data-white="false"[^>]*><a [^>]*>R1 Pending/);
 
     const alice = await output('user', 'user_alice', 'user_alice', rows);
@@ -626,7 +626,7 @@ test('Round Robin shows standings, scheduled fixtures and joint champions withou
     const rows = [
         ...fixture(),
         { pk: 'comp', rk: 'comp_test', name: 'Club round robin', comp_system: 'round_robin', state: 'active' },
-        { pk: 'round', rk: 'round_robin', name: 'Round 1' }
+        { pk: 'round', rk: 'round_robin', name: 'Club round robin Round 1' }
     ];
     function link(a, b, attrs = {}) { rows.push({ pk: a, rk: b, ...attrs }, { pk: b, rk: a, ...attrs }); }
     const players = ['user_alice', 'user_bob', 'user_admin'];
@@ -644,6 +644,8 @@ test('Round Robin shows standings, scheduled fixtures and joint champions withou
     const running = await output('comp', 'user_admin', undefined, rows);
     assert.match(running, /round robin • singles/);
     assert.match(running, /aria-label="Standings"/);
+    assert.match(running, /aria-label="Round 1"/);
+    assert.doesNotMatch(running, /Club round robin Round 1/);
     assert.match(running, /1 points • rank 2/);
     assert.match(running, /Fixture 0<\/a><p>scheduled/);
     assert.doesNotMatch(running, /aria-label="(?:Rank|Unrank) /);
@@ -713,6 +715,7 @@ test('league pages list released fixtures and show score entry only after releas
         { pk: 'pair_two', rk: 'user_bob', role: 'member' }
     ];
     const leaguePage = await output('league', 'user_alice', 'league_test', rows);
+    assert.match(leaguePage, /<p class="info center description">season 1 • single set<\/p>/);
     assert.match(leaguePage, /Your Matches[\s\S]*Alice vs Bob[\s\S]*Standings[\s\S]*bracket 2 • 0 points[\s\S]*Round 1[\s\S]*Round 2[\s\S]*Participants[\s\S]*Alice[\s\S]*League Admins[\s\S]*Administrator/);
     assert.match(leaguePage, /aria-label="Round 1"[^>]*>[\s\S]*?<article data-colour="green" data-white="true"><a href="\/match\/match_league">Alice vs Bob<\/a>[\s\S]*?<article data-white="false"><a href="\/match\/match_league_past">Earlier fixture<\/a><p>bracket 1 • incomplete<\/p>/);
     assert.match(leaguePage, /aria-label="Round 2"[^>]*>[\s\S]*?<article data-white="false"><a href="\/match\/match_league_future">Later fixture<\/a><p>bracket 1 • scheduled<\/p>/);

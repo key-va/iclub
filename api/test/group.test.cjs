@@ -665,8 +665,8 @@ test("Competition round names, pending slots and player forfeits follow the draw
     const id = await openElim();
     await enterElim(id, ["user_member", "user_applicant", "user_visitor", "user_otheradmin"]);
     await elimCall(id, "draw", elimAdmin);
-    assert.equal(get("round", elimBracketId("round", id, 1)).name, "Club knockout R1");
-    assert.equal(get("round", elimBracketId("round", id, 2)).name, "Club knockout Final");
+    assert.equal(get("round", elimBracketId("round", id, 1)).name, "Round 1");
+    assert.equal(get("round", elimBracketId("round", id, 2)).name, "Round 2");
 
     const firstMatch = elimBracketId("match", id, 1, 1);
     const secondMatch = elimBracketId("match", id, 1, 2);
@@ -920,6 +920,8 @@ test("Round Robin publishes fixtures, opens one round at a time and allows corre
     await enterElim(id, stock);
     assert.equal((await elimCall(id, "seed", elimAdmin, { user_id: stock[0] })).status, 409);
     assert.equal((await elimCall(id, "draw", elimAdmin)).status, 200);
+    for (const round of [1, 2, 3])
+        assert.equal(get("round", elimBracketId("round", id, round)).name, `Round ${round}`);
     const matches = Array.from({ length: 3 }, (_, i) =>
         [1, 2].map(position => elimBracketId("match", id, i + 1, position)));
     const state = matchId => get("match", matchId).state;

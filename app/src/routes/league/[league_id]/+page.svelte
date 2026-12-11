@@ -50,6 +50,10 @@
 	const canActivate = $derived(league?.state === 'pending' && !!club &&
 		relationsOf(club.rk).some(row => row.rk === $local.caller_id && row.is_admin === true));
 	const format = $derived(matchFormatSetting.values[league?.match_format as keyof typeof matchFormatSetting.values]?.label);
+	const summary = $derived([
+		league?.state === 'pending' ? 'pending club approval' : season?.name ?? 'entries open',
+		format
+	].filter(Boolean).join(' • ').toLowerCase());
 	const closed = $derived(season?.scoring_closed === true);
 
 	const rounds = $derived(season ? leagueRoundGroups(season) : []);
@@ -143,8 +147,7 @@
 {#if league}
 	<div class="page">
 		<EntityHeader entity={league} image={imageOf(id)} />
-		<SummaryHelp>
-			<p class="info center">{league.state === 'pending' ? 'pending club approval' : season?.name ?? 'entries open'} • {format}{#if season?.state === 'active'} • {#if closed}scoring closed{:else}season in progress{/if}{/if}</p>
+		<SummaryHelp {summary}>
 			{#snippet help()}<HelpText topic="feature.league" />{/snippet}
 			{#snippet actions()}
 				{#if canActivate}

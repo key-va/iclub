@@ -213,7 +213,7 @@ async function startRoundRobin(comp: Row, entrants: Row[], renewGuard: () => Pro
         const roundId = elimBracketId("round", id, number);
         const label = `Round ${number}`;
         await renewGuard();
-        await writeIfChanged("round", roundId, { name: `${comp.name} ${label}` });
+        await writeIfChanged("round", roundId, { name: label });
         if (clubId) await doUpsertRelation(roundId, clubId);
         await doUpsertRelation(id, roundId, { bracket_round: number });
         if (round.bye) await doUpsertRelation(roundId, round.bye, { role: "bye" });
@@ -245,7 +245,7 @@ export async function startDraw(elim: Row, entrants: Row[], renewGuard: () => Pr
     for (let round = 1; round <= rounds; round++) {
         const roundId = elimBracketId("round", id, round);
         const label = elimRoundName(round, rounds);
-        await writeIfChanged("round", roundId, { name: `${elim.name} ${label}` });
+        await writeIfChanged("round", roundId, { name: `Round ${round}` });
         if (clubId) await doUpsertRelation(roundId, clubId);
         await doUpsertRelation(id, roundId, { bracket_round: round });
         for (let position = 1; position <= 2 ** (rounds - round); position++) {
@@ -343,7 +343,7 @@ export async function migrateComp(elim: Row, renewGuard: () => Promise<void>) {
             if (!round) throw new Error("Competition round is missing");
             if (round.bracket_round !== undefined) {
                 await doUpsertRelation(id, round.rowKey, { bracket_round: round.bracket_round });
-                await doUpsertEntity("round", round.rowKey, { name: round.name });
+                await doUpsertEntity("round", round.rowKey, { name: `Round ${round.bracket_round}` });
             }
             for (const matchLink of await links(round.rowKey, "match")) {
                 await renewGuard();
