@@ -741,6 +741,8 @@ test('league pages list released fixtures and show score entry only after releas
     assert.match(await output('user', 'user_alice', 'user_alice', rows), /Leagues[\s\S]*Club League<\/a><p>bracket 2 • rank 3<\/p>[\s\S]*Alice vs Bob/);
     const leagueAdmin = await output('league', 'user_admin', 'league_test', rows);
     assert.equal(hasAction(leagueAdmin, 'end round'), true);
+    assert.match(leagueAdmin, /aria-label="Participants"[\s\S]*?<article><a href="\/user\/user_alice">Alice<\/a>/);
+    assert.doesNotMatch(leagueAdmin, /aria-label="(?:pending|move up a bracket|move down a bracket)"/);
     assert.equal(hasAction(leaguePage, 'end round'), false);
     const released = await output('match', 'user_alice', 'match_league', rows);
     assert.match(released, /entity-header[\s\S]*?club_test\.jpg/);
@@ -780,7 +782,7 @@ test('league pages list released fixtures and show score entry only after releas
     assert.match(archivedSeason, /completed season<\/p>[\s\S]*aria-label="help"[\s\S]*Standings[\s\S]*Round 1[\s\S]*Alice vs Bob[\s\S]*href="\/league\/league_test">Club League/);
     assert.doesNotMatch(archivedSeason, /Participants|Past Seasons|League Admins|More Options/);
     const archivedPair = await output('pair', 'user_alice', 'pair_two', rows);
-    assert.match(archivedPair, /href="\/league\/league_test">Club League<\/a><p>completed season<\/p>/);
+    assert.match(archivedPair, /href="\/season\/season_test">Club League<\/a><p>Season 1<\/p>/);
 });
 
 test('league requests follow the ladder layout and pending league creations appear on the club admin home', async () => {
@@ -797,7 +799,7 @@ test('league requests follow the ladder layout and pending league creations appe
         { pk: 'user_alice', rk: 'league_test', state: 'pending', is_participant: false }
     ];
     const admin = await output('league', 'user_admin', 'league_test', rows);
-    assert.match(admin, /data-colour="green"[^>]*><a [^>]*>Bob[\s\S]*bracket 2[\s\S]*aria-label="pending"[\s\S]*aria-label="move up a bracket"[\s\S]*aria-label="move down a bracket"[\s\S]*data-colour="orange"[^>]*><a [^>]*>Alice[\s\S]*waiting to join[\s\S]*aria-label="reject"[\s\S]*aria-label="accept"[\s\S]*aria-label="Standings" data-count="0"/);
+    assert.match(admin, /data-colour="blue"[^>]*><a [^>]*>Bob[\s\S]*bracket 2[\s\S]*aria-label="pending"[\s\S]*aria-label="move up a bracket"[\s\S]*aria-label="move down a bracket"[\s\S]*data-colour="orange"[^>]*><a [^>]*>Alice[\s\S]*waiting to join[\s\S]*aria-label="reject"[\s\S]*aria-label="accept"[\s\S]*aria-label="Standings" data-count="0"/);
     assert.doesNotMatch(admin, /Join Requests/);
     assert.match(admin, /League Admin[\s\S]*More Options[\s\S]*aria-label="start season"/);
     const applicant = (await output('league', 'user_alice', 'league_test', rows)).replaceAll(/<!--.*?-->/g, '');
@@ -810,8 +812,12 @@ test('league requests follow the ladder layout and pending league creations appe
     assert.doesNotMatch(visitor, /aria-label="move down a bracket"/);
     rows.find(row => row.pk === 'league_test' && row.rk === 'user_alice').is_participant = true;
     const accepted = await output('league', 'user_admin', 'league_test', rows);
-    assert.match(accepted, /data-colour="green"[^>]*><a [^>]*>Alice[\s\S]*bracket 1[\s\S]*aria-label="pending"[\s\S]*data-colour="green"[^>]*><a [^>]*>Bob/);
+    assert.match(accepted, /data-colour="blue"[^>]*><a [^>]*>Alice[\s\S]*bracket 1[\s\S]*aria-label="pending"[\s\S]*data-colour="blue"[^>]*><a [^>]*>Bob/);
     assert.doesNotMatch(accepted, /choose reserve player/);
+    rows.find(row => row.pk === 'league_test' && row.rk === 'user_alice').bracket_movement = 'promoted';
+    rows.find(row => row.pk === 'league_test' && row.rk === 'user_bob').bracket_movement = 'relegated';
+    const moved = await output('league', 'user_admin', 'league_test', rows);
+    assert.match(moved, /data-colour="green"[^>]*><a [^>]*>Alice[\s\S]*data-colour="red"[^>]*><a [^>]*>Bob/);
     const playerHome = await output('user', 'user_alice', 'user_alice', rows);
     assert.match(playerHome, /Club League<\/a><p>join request pending<\/p>/);
     assert.doesNotMatch(playerHome, /No pending matches/);

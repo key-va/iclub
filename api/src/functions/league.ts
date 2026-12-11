@@ -215,12 +215,14 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
         if (["join", "leave", "accept", "reject", "revert", "bracket"].includes(action)) {
             if (season?.state === "drawing") return reply(409, "The season draw is in progress");
             const review = action === "accept" || action === "reject" || action === "revert" || action === "bracket";
+            if (review && season?.state === "active")
+                return reply(409, "League entrants can be managed between seasons");
             const entrant = review ? data.user_id : caller_id;
             if (typeof entrant !== "string" || !entrant.startsWith("user_"))
                 return reply(400, "Choose a league entrant");
             const existing = review ? await get(id, entrant) : membership;
             if (action === "bracket") {
-                if (season?.state === "active" || existing?.is_participant !== true)
+                if (existing?.is_participant !== true)
                     return reply(409, "Brackets can be edited for accepted players between seasons");
                 const from = data.from;
                 const to = data.to;
@@ -256,6 +258,8 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
                 await doUpsertRelation(id, entrant, {
                     ...(existing?.is_admin === true ? { is_admin: true } : {}),
                     state, is_participant: state === "accepted",
+                    ...(state === "accepted" && existing?.is_participant === true && existing.bracket_movement
+                        ? { bracket_movement: existing.bracket_movement } : {}),
                     division
                 });
             }
@@ -403,7 +407,8 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
                         await doUpsertRelation(id, member.rowKey, {
                             is_admin: entry?.is_admin === true, is_participant: entry?.is_participant === true,
                             ...(entry?.state ? { state: entry.state } : {}),
-                            division: next
+                            division: next,
+                            ...(next !== division ? { bracket_movement: next < division ? "promoted" : "relegated" } : {})
                         });
                     }
                 }

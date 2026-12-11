@@ -121,6 +121,8 @@ test('league season handles releases, results, expiry and fresh pairs on rollove
     for (const player of roster(10).slice(6)) await run('leave', player.id, league);
     assert.equal((await run('start', admin, league)).status, 403);
     assert.equal((await run('start', creator, league)).status, 200);
+    assert.equal((await run('revert', creator, league, { user_id: entrant })).status, 409);
+    assert.equal((await get(league, entrant)).is_participant, true);
     const seasonId = (await currentLeagueSeason(league)).rowKey;
     const season = await get('season', seasonId);
     assert.equal(season.start_at, now);
@@ -234,4 +236,13 @@ test('accepted players fill brackets, and the draw pairs players only within the
         assert.equal(members.length, 2);
         for (const member of members) assert.equal((await get(league, member.rowKey)).division, pair.division);
     }
+    const rounds = (await relations(seasonId)).filter(row => row.rowKey.startsWith('round_'))
+        .sort((a, b) => a.number - b.number);
+    for (const round of rounds)
+        assert.equal((await run('advance', creator, league, { round_id: round.rowKey })).status, 200);
+    assert.equal((await run('end', creator, league)).status, 200);
+    const entrants = (await relations(league)).filter(row => row.is_participant);
+    assert.equal(entrants.filter(row => row.bracket_movement === 'promoted' && row.division === 1).length, 2);
+    assert.equal(entrants.filter(row => row.bracket_movement === 'relegated' && row.division === 2).length, 2);
+    assert.equal(entrants.filter(row => row.bracket_movement === undefined).length, 8);
 });

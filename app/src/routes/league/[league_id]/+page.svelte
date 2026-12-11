@@ -73,25 +73,31 @@
 			{#each entrants as player (player.rk)}
 				{@const accepted = player.is_participant === true}
 				{@const bracket = bracketOf(player)}
+				{@const colour = !accepted ? 'orange' : player.bracket_movement === 'promoted' ? 'green'
+					: player.bracket_movement === 'relegated' ? 'red' : 'blue'}
+				{@const description = accepted ? `bracket ${bracket}`
+					: season?.state === 'active' ? 'join request pending' : 'waiting to join'}
 				{#snippet actions()}
 					{#if accepted}
 						<ActionQuick inline name="pending" action={() => leagueAction(id, 'revert', { user_id: player.rk })} />
-						{#if season?.state !== 'active'}
-							<ActionQuick inline name="+" label="move up a bracket" disabled={bracket <= 1}
-								action={() => leagueAction(id, 'bracket', { user_id: player.rk, from: bracket, to: bracket - 1 })} />
-							<ActionQuick inline name="−" label="move down a bracket"
-								action={() => leagueAction(id, 'bracket', { user_id: player.rk, from: bracket, to: bracket + 1 })} />
-						{/if}
+						<ActionQuick inline name="+" label="move up a bracket" disabled={bracket <= 1}
+							action={() => leagueAction(id, 'bracket', { user_id: player.rk, from: bracket, to: bracket - 1 })} />
+						<ActionQuick inline name="−" label="move down a bracket"
+							action={() => leagueAction(id, 'bracket', { user_id: player.rk, from: bracket, to: bracket + 1 })} />
 					{:else}
 						<RejectJoinRequest entityId={id} userId={player.rk} />
 						<ActionQuick inline name="accept" action={() => leagueAction(id, 'accept', { user_id: player.rk })} />
 					{/if}
 				{/snippet}
-				{#key accepted}
-					<RouteLinkHiddenAction href={hrefOf(player.rk)} title={nameOf(player.rk)}
-						description={accepted ? `bracket ${bracket}` : season?.state === 'active' ? 'join request pending' : 'waiting to join'} image={imageOf(player.rk)}
-						colour={accepted ? 'green' : 'orange'} children={admin && season?.state !== 'drawing' ? actions : undefined} />
-				{/key}
+				{#if admin && season?.state !== 'active' && season?.state !== 'drawing'}
+					{#key accepted}
+						<RouteLinkHiddenAction href={hrefOf(player.rk)} title={nameOf(player.rk)}
+							{description} image={imageOf(player.rk)} {colour} children={actions} />
+					{/key}
+				{:else}
+					<RouteLink href={hrefOf(player.rk)} title={nameOf(player.rk)}
+						{description} image={imageOf(player.rk)} />
+				{/if}
 			{/each}
 		</div>
 	{/if}

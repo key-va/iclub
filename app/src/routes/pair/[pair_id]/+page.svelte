@@ -32,7 +32,7 @@
 	const season = $derived(seasonLink && entityOf(seasonLink.rk));
 	const leagueDescription = $derived.by(() => {
 		if (!season) return 'league';
-		if (season.state === 'complete') return 'completed season';
+		if (season.state === 'complete') return season.name ?? 'completed season';
 		for (const { division, pairs } of leagueStandings(season)) {
 			const index = pairs.findIndex(pair => pair.rk === id);
 			if (index >= 0) return `bracket ${division} • rank ${index + 1}`;
@@ -66,7 +66,7 @@
 		</MatchRecord>
 		{#if league}
 			<div class="group">
-				<RouteLink href={hrefOf(league.rk)} title={league.name} description={leagueDescription} image={imageOf(league.rk)} />
+				<RouteLink href={hrefOf(season?.state === 'complete' ? season.rk : league.rk)} title={league.name} description={leagueDescription} image={imageOf(league.rk)} />
 				{#each activeLeagueMatches as { match } (match.rk)}
 					{#if isLeagueMatchPlayer(match.rk, $local.caller_id)}
 						<UserMatch {match} />

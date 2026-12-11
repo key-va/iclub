@@ -14,7 +14,7 @@
 	const season = $derived(currentLeagueSeason(membership.rk));
 	const pending = $derived(membership.state === 'pending');
 	const canReview = $derived(pending && userId !== $local.caller_id && league?.state === 'active' &&
-		season?.state !== 'drawing' && relationsOf(membership.rk)
+		season?.state !== 'drawing' && season?.state !== 'active' && relationsOf(membership.rk)
 			.some(row => row.rk === $local.caller_id && row.is_admin === true));
 	const matches = $derived(season?.state === 'active' ? entrantLeagueMatches(userId, season) : []);
 	const description = $derived.by(() => {
