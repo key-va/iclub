@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
+process.env.RESOURCE_GROUP_PREFIX = 'test';
 const { drawDivisions, leagueRounds, leagueBoundaryReached } = require('../dist/src/services/leagueSchedule');
 
 const roster = count => Array.from({ length: count }, (_, index) => ({ id: `user_${index}`, division: 1 }));
@@ -48,6 +49,7 @@ const reply = (status, message, subject) => ({ status, jsonBody: { message, subj
 const original = Module._load;
 let published = 0;
 const pushes = [];
+const images = new Map();
 const entityNotices = [];
 
 const client = {
@@ -69,6 +71,7 @@ Module._load = function (id, ...args) {
     if (id.endsWith('/clubEntityRequests')) return {
         client,
         get, relations, reply,
+        entityEdits: original.call(this, id, ...args).entityEdits,
         signedEntityRequest: async request => ({
             caller: await get('user', request.caller), caller_id: request.caller, data: request.data,
             notify: async (userIds, heading, content, subject) =>
@@ -77,6 +80,7 @@ Module._load = function (id, ...args) {
     };
     if (id.endsWith('/findOwningClub')) return { findOwningClub: async () => clubId };
     if (id.endsWith('/doClubForOrigin')) return { doClubForOrigin: async () => ({ clubId }) };
+    if (id.endsWith('/doAssetToPublic')) return { doAssetToPublic: async (image, name) => { images.set(name, image); } };
     if (id.endsWith('/doSendPush')) return { doSendPush: async message => { pushes.push(message); } };
     if (id.endsWith('/doGuidsToPrivate')) return { doGuidsToPrivate: async () => { published++; } };
     if (id.endsWith('/doUpsertEntity')) return { doUpsertEntity: save };
@@ -329,4 +333,27 @@ test('mid-season replacement transfers open fixtures and lets the outgoing playe
     assert.equal((await run('leave', incoming, league)).status, 409);
     assert.equal((await run('leave', outgoing, league)).status, 200);
     assert.equal((await get(league, outgoing)).state, 'left');
+});
+
+test('league admins can edit the name and image without changing league settings', async () => {
+    const admin = 'user_league_editor';
+    await save('user', admin, { name: 'League editor' });
+    await link(clubId, admin, { is_admin: true });
+    const created = await run('create', admin, undefined, { name: 'Original', match_format: 'single_set' });
+    const league = created.jsonBody.subject;
+    assert.equal((await run('update', 'user_other', league, { name: 'Other' })).status, 403);
+    assert.equal((await run('update', admin, league, { match_format: 'super_set' })).status, 400);
+    assert.equal((await run('update', admin, league, { image: 'invalid' })).status, 400);
+    assert.equal((await run('update', admin, league, { name: 'x'.repeat(81) })).status, 400);
+    assert.equal((await run('update', admin, league, { name: 'Renamed while pending' })).status, 200);
+    assert.equal((await run('activate', admin, league)).status, 200);
+    const image = Buffer.from([255, 216, 255, 217]);
+    const updated = await run('update', admin, league, { name: '  Updated league  ', image: image.toString('base64') });
+    assert.equal(updated.jsonBody.subject, league);
+    const saved = await get('league', league);
+    assert.equal(saved.name, 'Updated league');
+    assert.equal(saved.match_format, 'single_set');
+    assert.equal(saved.state, 'active');
+    assert.ok(saved.image_updated_at > 0);
+    assert.deepEqual(images.get(`${league}.jpg`), image);
 });

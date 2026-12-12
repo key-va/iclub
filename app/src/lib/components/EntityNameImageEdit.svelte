@@ -4,7 +4,7 @@
 	import SummaryHelp from '#lib/components/SummaryHelp.svelte';
 	import { prepareSquareImage } from '#lib/components/images/prepareSquareImage.ts';
 	import ActionConfirmation from '#lib/components/ActionConfirmation.svelte';
-	import { updateComp, updateGroup } from '#lib/stores/remote.ts';
+	import { updateComp, updateGroup, updateLeague } from '#lib/stores/remote.ts';
 
 	import EntityHeader from '#lib/components/EntityHeader.svelte';
 	import { goto } from '$app/navigation';
@@ -17,9 +17,9 @@
 	} from '#lib/stores/guids.ts';
 	import { local } from '#lib/stores/local.ts';
 
-	const { id, type }: { id: string; type: 'comp' | 'group' } = $props();
+	const { id, type }: { id: string; type: 'comp' | 'group' | 'league' } = $props();
 	const entity = $derived(entityOf(id));
-	const canEdit = $derived(entity?.pk === type && (type === 'group' || entity.state === 'pending'));
+	const canEdit = $derived(entity?.pk === type && (type !== 'comp' || entity.state === 'pending'));
 
 	const admin = $derived(
 		relationsOf(id)
@@ -95,6 +95,7 @@
 					type="text"
 					placeholder={`${type} name`}
 					autocomplete="off"
+					maxlength={type === 'league' ? 80 : undefined}
 					bind:value={name}
 				/>
 				<button
@@ -139,7 +140,7 @@
 					inline
 					name="update"
 					message={updateMessage}
-					action={() => (type === 'comp' ? updateComp : updateGroup)(id, updateData)}
+					action={() => ({ comp: updateComp, group: updateGroup, league: updateLeague })[type](id, updateData)}
 					disabled={!changed}
 					onsuccess={clearForm}
 				/>

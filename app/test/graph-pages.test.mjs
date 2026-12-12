@@ -740,6 +740,8 @@ test('league pages list released fixtures and show score entry only after releas
     assert.doesNotMatch(leaguePage, /Ongoing Matches|Completed Matches|Incomplete Matches/);
     assert.match(await output('user', 'user_alice', 'user_alice', rows), /Leagues[\s\S]*Club League<\/a><p>bracket 2 • rank 3<\/p>[\s\S]*Alice vs Bob/);
     const leagueAdmin = await output('league', 'user_admin', 'league_test', rows);
+    assert.match(leagueAdmin, /href="\/league\/league_test\/edit" aria-label="edit"/);
+    assert.doesNotMatch(leaguePage, /href="\/league\/league_test\/edit"/);
     assert.equal(hasAction(leagueAdmin, 'end round'), true);
     assert.match(leagueAdmin, /aria-label="Participants"[\s\S]*?<article data-colour="blue"[^>]*><a href="\/user\/user_alice">Alice<\/a>/);
     assert.doesNotMatch(leagueAdmin, /aria-label="(?:pending|move up a bracket|move down a bracket)"/);

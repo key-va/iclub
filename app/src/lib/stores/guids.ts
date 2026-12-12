@@ -235,6 +235,11 @@ export function imageOf(id: string): string {
 	const type = typeOf(id);
 	if (type === 'club') return `${PUBLIC_URL}/${id}.jpg`;
 	if (type === 'league') {
+		const updated = entityOf(id)?.image_updated_at;
+		if (typeof updated === 'number') {
+			const url = privateBlobUrl(`${PRIVATE_URL}/${id}.jpg`);
+			return url ? `${url}${url.includes('?') ? '&' : '?'}v=${updated}` : '';
+		}
 		const club = relationsOf(id).find(row => typeOf(row.rk) === 'club');
 		if (club) return `${PUBLIC_URL}/${club.rk}.jpg`;
 	}

@@ -9,6 +9,7 @@
 	import EntityHeader from '#lib/components/EntityHeader.svelte';
 	import SummaryHelp from '#lib/components/SummaryHelp.svelte';
 	import HelpText from '#lib/components/HelpText.svelte';
+	import ActionLink from '#lib/components/ActionLink.svelte';
 	import ActionQuick from '#lib/components/ActionQuick.svelte';
 	import RejectJoinRequest from '#lib/components/RejectJoinRequest.svelte';
 	import RouteLinkHiddenAction from '#lib/components/RouteLinkHiddenAction.svelte';
@@ -185,12 +186,12 @@
 			</HiddenOptions>
 		{/if}
 		<EntityAdmins entityId={id} title="League Admins" />
-		{#if league.state === 'active' && (admin || canLeave)}
+		{#if admin || (league.state === 'active' && canLeave)}
 			<HiddenOptions inline title="More Options">
 				{#if canLeave}
 					<ActionConfirmation inline name="leave league" action={() => leagueAction(id, 'leave')} />
 				{/if}
-				{#if admin}
+				{#if admin && league.state === 'active'}
 					{#if season?.state === 'active'}
 						{#if activeRound}
 							{@const roundId = activeRound.round.rk}
@@ -206,6 +207,9 @@
 							disabled={season?.state !== 'drawing' && !validBrackets}
 							action={() => leagueAction(id, 'start')} />
 					{/if}
+				{/if}
+				{#if admin}
+					<ActionLink href={`${hrefOf(id)}/edit`} />
 				{/if}
 			</HiddenOptions>
 		{/if}

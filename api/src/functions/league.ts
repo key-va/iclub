@@ -1,6 +1,7 @@
 import { odata } from "@azure/data-tables";
 import { app, type HttpRequest, type InvocationContext } from "@azure/functions";
-import { client, get, relations, reply, signedEntityRequest } from "../services/clubEntityRequests";
+import { client, entityEdits, get, relations, reply, signedEntityRequest } from "../services/clubEntityRequests";
+import { doAssetToPublic } from "../services/doAssetToPublic";
 import { doClubForOrigin } from "../services/doClubForOrigin";
 import { findOwningClub } from "../services/findOwningClub";
 import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
@@ -223,7 +224,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
         await doGuidsToPrivate(club.clubId);
         return reply(200, "League approved", id);
     }
-    if (league.state !== "active") return reply(409, "This league is awaiting club approval");
+    if (league.state !== "active" && action !== "update") return reply(409, "This league is awaiting club approval");
     const membership = await get(id, caller_id);
     const admin = membership?.is_admin === true;
     if (!admin && !["join", "leave", "score"].includes(action))
@@ -235,6 +236,21 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
             await publishReplacement(id, pending, club.clubId, context, renew);
             if (action === "replace" && data.user_id === pending.outgoing && data.replacement_id === pending.incoming)
                 return reply(200, "League participant replaced", id);
+        }
+        if (action === "update") {
+            const edits = entityEdits(data, false);
+            if ("status" in edits) return edits;
+            const { name, image } = edits;
+            if (name && name.length > 80) return reply(400, "League name must be 80 characters or fewer");
+            if (image) await doAssetToPublic(image, `${id}.jpg`);
+            await renew();
+            await client.updateEntity({
+                partitionKey: "league", rowKey: id,
+                ...(name !== undefined ? { name } : {}),
+                ...(image ? { image_updated_at: Math.max(Date.now(), Number(league.image_updated_at ?? 0) + 1) } : {})
+            }, "Merge");
+            await doGuidsToPrivate(club.clubId);
+            return reply(200, "League updated", id);
         }
         const season = await currentLeagueSeason(id);
         if (action === "replace") {
