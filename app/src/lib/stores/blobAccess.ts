@@ -37,7 +37,7 @@ async function requestAccess(): Promise<Access> {
 		cache: 'no-store'
 	});
 	if (get(local) !== identity) throw new Error('Session changed');
-	if (response.status === 401) clearLocalData();
+	if (response.status === 401) await clearLocalData();
 	if (!response.ok) throw new Error('Could not get storage access');
 	const { data } = (await response.json()) as { data?: Access };
 	if (get(local) !== identity) throw new Error('Session changed');

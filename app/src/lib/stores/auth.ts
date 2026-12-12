@@ -7,8 +7,8 @@ import {
 } from '#lib/stores/local.ts';
 
 // Keep authentication behaviour here; local.ts owns persistence only.
-export function setSession(identity: Local): void {
-	setLocalData(identity);
+export function setSession(identity: Local): Promise<void> {
+	return setLocalData(identity);
 }
 
 export async function clearSession(): Promise<void> {
@@ -19,19 +19,19 @@ export async function clearSession(): Promise<void> {
 	} catch (error) {
 		console.error('[Web Push] logout cleanup failed', error);
 	} finally {
-		clearLocalData();
+		await clearLocalData();
 	}
 }
 
-// Fresh ECDSA P-256 key pair: the private key stays on the device (PKCS8), the public
+// Fresh ECDSA P-256 key pair: the non-exportable private key stays on the device, the public
 // key (SPKI) is registered with the API.
 export async function generateKeyPair(): Promise<{
-	privateKey: string;
+	privateKey: CryptoKey;
 	publicKey: string;
 }> {
 	const pair = await crypto.subtle.generateKey(
 		{ name: 'ECDSA', namedCurve: 'P-256' },
-		true,
+		false,
 		['sign', 'verify']
 	);
 
@@ -39,7 +39,7 @@ export async function generateKeyPair(): Promise<{
 		btoa(String.fromCharCode(...new Uint8Array(buffer)));
 
 	return {
-		privateKey: encode(await crypto.subtle.exportKey('pkcs8', pair.privateKey)),
+		privateKey: pair.privateKey,
 		publicKey: encode(await crypto.subtle.exportKey('spki', pair.publicKey))
 	};
 }
@@ -62,17 +62,9 @@ export async function signRequest(path: string): Promise<{
 		new URL(path, 'http://localhost').pathname
 	]);
 
-	const privateKey = await crypto.subtle.importKey(
-		'pkcs8',
-		Uint8Array.from(atob(connect_key), (c) => c.charCodeAt(0)),
-		{ name: 'ECDSA', namedCurve: 'P-256' },
-		false,
-		['sign']
-	);
-
 	const signature = await crypto.subtle.sign(
 		{ name: 'ECDSA', hash: { name: 'SHA-256' } },
-		privateKey,
+		connect_key,
 		new TextEncoder().encode(message)
 	);
 

@@ -67,7 +67,7 @@
 				: await loginUser(data);
 			if (!result.data?.user_id || !result.data.device_id) throw new Error('The API did not return a device session');
 			const { user_id, device_id } = result.data;
-			setSession({ caller_id: user_id, device_id, connect_key: keys.privateKey });
+			await setSession({ caller_id: user_id, device_id, connect_key: keys.privateKey });
 			await goto(hrefOf(user_id), { replaceState: true });
 		} catch (e) {
 			proof = '';

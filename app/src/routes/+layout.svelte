@@ -7,7 +7,7 @@
 	import { beforeNavigate, goto, onNavigate } from '$app/navigation';
 	import { API_URL } from '#lib/config.ts';
 	import { guids, nameOf, hrefOf, imageOf } from '#lib/stores/guids.ts';
-	import { local } from '#lib/stores/local.ts';
+	import { local, restoreLocalData } from '#lib/stores/local.ts';
 	import { startPush } from '#lib/stores/push.ts';
 	import EntityHeader from '#lib/components/EntityHeader.svelte';
 	import type { LayoutProps } from './$types';
@@ -16,6 +16,7 @@
 
 	let version = $state<string | null>(null);
 	let aboutPending = $state(true);
+	let sessionPending = $state(true);
 
 	const appOrigin = window.location.origin;
 	const manifestUrl = $derived(
@@ -56,7 +57,7 @@
 	);
 
 	$effect(() => {
-		if (!aboutPending && !isLoggedIn && !isClubPage && page.url.pathname !== '/login')
+		if (!aboutPending && !sessionPending && !isLoggedIn && !isClubPage && page.url.pathname !== '/login')
 			void goto('/login', { replaceState: true });
 	});
 
@@ -130,6 +131,9 @@
 	});
 
 	onMount(() => {
+		void restoreLocalData()
+			.catch(error => console.error('[session] could not restore device identity', error))
+			.finally(() => { sessionPending = false; });
 		loadAbout()
 			.then((result) => {
 				version = result.version ?? null;
@@ -214,7 +218,7 @@
 {/if}
 
 <div class="slot">
-	{#if aboutPending}
+	{#if aboutPending || sessionPending}
 		<div role="status"><EntityHeader title="Loading" subtitle="please wait" /></div>
 	{:else if isLoggedIn || isClubPage || page.url.pathname === '/login'}
 		{@render children()}

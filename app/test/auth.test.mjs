@@ -1,15 +1,18 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
+import { IDBFactory } from 'fake-indexeddb';
 import { get } from 'svelte/store';
 
 let server, auth, local;
+const previousIndexedDB = globalThis.indexedDB;
 const previousStorage = globalThis.localStorage;
 const stored = new Map([['local', JSON.stringify({ caller_id: 'user_existing', device_id: 'device_existing', connect_key: 'existing-key' })]]);
 before(async () => {
+    globalThis.indexedDB = new IDBFactory();
     globalThis.localStorage = {
         getItem: key => stored.get(key) ?? null,
-        setItem: (key, value) => stored.set(key, value)
+        removeItem: key => stored.delete(key)
     };
     server = await createServer({
         configFile: false, cacheDir: '/tmp/iclub-auth-test-cache',
@@ -33,23 +36,34 @@ before(async () => {
 after(async () => {
     if (previousStorage === undefined) delete globalThis.localStorage;
     else globalThis.localStorage = previousStorage;
+    if (previousIndexedDB === undefined) delete globalThis.indexedDB;
+    else globalThis.indexedDB = previousIndexedDB;
     delete globalThis.__authTestDisconnectPush;
     await server?.close();
 });
 
-test('existing saved identities load unchanged and session establishment persists on the same storage key', () => {
-    assert.equal(get(local.local).caller_id, 'user_existing');
-    const identity = { caller_id: 'user_new', device_id: 'device_new', connect_key: 'new-key' };
-    auth.setSession(identity);
-    assert.deepEqual(get(local.local), identity);
-    assert.deepEqual(JSON.parse(stored.get('local')), identity);
+test('legacy keys are cleared and a non-exportable device identity can be restored from IndexedDB', async () => {
+    await local.restoreLocalData();
+    assert.equal(get(local.local).caller_id, null);
+    assert.equal(stored.has('local'), false);
+    const { privateKey } = await auth.generateKeyPair();
+    const identity = { caller_id: 'user_new', device_id: 'device_new', connect_key: privateKey };
+    await auth.setSession(identity);
+    local.local.set({ caller_id: null, device_id: null, connect_key: null });
+    await local.restoreLocalData();
+    const restored = get(local.local);
+    assert.equal(restored.caller_id, identity.caller_id);
+    assert.equal(restored.device_id, identity.device_id);
+    assert.equal(restored.connect_key.extractable, false);
+    await assert.rejects(crypto.subtle.exportKey('pkcs8', restored.connect_key));
+    assert.ok((await auth.signRequest('/api/user/push')).signature);
 });
 
 test('P-256 signatures verify against the API caller/device/path contract and retain one identity snapshot', async () => {
     const keys = await auth.generateKeyPair();
-    auth.setSession({ caller_id: 'user_signer', device_id: 'device_signer', connect_key: keys.privateKey });
+    await auth.setSession({ caller_id: 'user_signer', device_id: 'device_signer', connect_key: keys.privateKey });
     const pending = auth.signRequest('/api/match/match_test/complete?ignored=true');
-    auth.setSession({ caller_id: 'user_other', device_id: 'device_other', connect_key: null });
+    local.local.set({ caller_id: 'user_other', device_id: 'device_other', connect_key: null });
     const signed = await pending;
     assert.equal(signed.caller_id, 'user_signer');
     assert.equal(signed.device_id, 'device_signer');
@@ -65,7 +79,7 @@ test('incomplete identities cannot sign authenticated requests', async () => {
         { caller_id: 'user', device_id: null, connect_key: 'key' },
         { caller_id: 'user', device_id: 'device', connect_key: null }
     ]) {
-        auth.setSession(identity);
+        local.local.set(identity);
         await assert.rejects(auth.signRequest('/api/user/push'), /log in first/);
     }
 });
@@ -75,7 +89,8 @@ test('session cleanup removes push while signed identity exists, then clears per
     console.error = () => {};
     try {
         for (const fails of [false, true]) {
-            auth.setSession({ caller_id: 'user_logout', device_id: 'device_logout', connect_key: 'key' });
+            const { privateKey } = await auth.generateKeyPair();
+            await auth.setSession({ caller_id: 'user_logout', device_id: 'device_logout', connect_key: privateKey });
             let disconnected = false;
             globalThis.__authTestDisconnectPush = () => {
                 assert.equal(get(local.local).caller_id, 'user_logout');
@@ -86,7 +101,8 @@ test('session cleanup removes push while signed identity exists, then clears per
             assert.equal(disconnected, true);
             const empty = { caller_id: null, device_id: null, connect_key: null };
             assert.deepEqual(get(local.local), empty);
-            assert.deepEqual(JSON.parse(stored.get('local')), empty);
+            await local.restoreLocalData();
+            assert.deepEqual(get(local.local), empty);
         }
     } finally { console.error = originalError; }
 });
