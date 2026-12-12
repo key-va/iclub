@@ -818,6 +818,8 @@ test('league requests follow the ladder layout and pending league creations appe
     rows.find(row => row.pk === 'league_test' && row.rk === 'user_alice').bracket_movement = 'promoted';
     rows.find(row => row.pk === 'league_test' && row.rk === 'user_bob').bracket_movement = 'relegated';
     const moved = await output('league', 'user_admin', 'league_test', rows);
+    assert.match(moved, /<p>promoted • bracket 1<\/p>/);
+    assert.match(moved, /<p>relegated • bracket 2<\/p>/);
     assert.match(moved, /data-colour="green"[^>]*><a [^>]*>Alice[\s\S]*data-colour="red"[^>]*><a [^>]*>Bob/);
     const playerHome = await output('user', 'user_alice', 'user_alice', rows);
     assert.match(playerHome, /Club League<\/a><p>join request pending<\/p>/);

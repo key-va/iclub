@@ -72,6 +72,13 @@
 	const canLeave = $derived((member?.is_participant === true || member?.state === 'pending') &&
 		season?.state !== 'drawing' && (season?.state !== 'active' || member?.is_participant !== true));
 
+	function bracketDescription(player: GuidRow) {
+		const bracket = `bracket ${bracketOf(player)}`;
+		const movement = player.bracket_movement;
+		return season?.state !== 'active' && (movement === 'promoted' || movement === 'relegated')
+			? `${movement} • ${bracket}` : bracket;
+	}
+
 </script>
 
 {#snippet entrantGroup()}
@@ -83,7 +90,7 @@
 				{@const colour = !accepted ? selected?.rk === player.rk ? 'green' : 'orange'
 					: season?.state === 'active' ? 'blue' : player.bracket_movement === 'promoted' ? 'green'
 					: player.bracket_movement === 'relegated' ? 'red' : 'blue'}
-				{@const description = accepted ? `bracket ${bracket}`
+				{@const description = accepted ? bracketDescription(player)
 					: season?.state === 'active' ? 'join request pending' : 'waiting to join'}
 				{#snippet actions()}
 					{#if season?.state === 'active'}
@@ -159,7 +166,7 @@
 				{#if !admin}
 					{#each entrants as player (player.rk)}
 						<RouteLink href={hrefOf(player.rk)} title={nameOf(player.rk)}
-							description={player.is_participant ? `bracket ${bracketOf(player)}` : 'join request pending'}
+							description={player.is_participant ? bracketDescription(player) : 'join request pending'}
 							image={imageOf(player.rk)} />
 					{/each}
 				{/if}
