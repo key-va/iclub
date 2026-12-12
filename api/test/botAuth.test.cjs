@@ -186,7 +186,7 @@ test('restore retries after failed deletion and keeps partition batches bounded'
 });
 test('about and manifest remain public and never expose the bot key',async()=>{
  seed('guids','club','club_next',{name:'Next Club',url:'next.intra.club',foreground:'#00BFFF',background:'#B67233',suburb:'Example',team_request_until:123});
- const about=await systemAbout({headers:new Headers()});assert.equal(about.status,200);assert.equal(about.jsonBody.data.version,'261125');assert.deepEqual(Object.keys(about.jsonBody.data).sort(),['WEB_PUSH_PUBLIC_KEY','version']);assert.equal('ONESIGNAL_APP_ID' in about.jsonBody.data,false);assert.equal(JSON.stringify(about).includes(botKey),false);
+ const about=await systemAbout({headers:new Headers()});assert.equal(about.status,200);assert.equal(about.jsonBody.data.version,'261212');assert.deepEqual(Object.keys(about.jsonBody.data).sort(),['WEB_PUSH_PUBLIC_KEY','version']);assert.equal('ONESIGNAL_APP_ID' in about.jsonBody.data,false);assert.equal(JSON.stringify(about).includes(botKey),false);
  const branded=await systemAbout({headers:new Headers({origin:'https://next.intra.club'})});
  assert.equal(branded.jsonBody.data.club.clubId,'club_next');
  assert.equal(branded.jsonBody.data.club.background,'#B67233');

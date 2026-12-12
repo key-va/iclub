@@ -17,7 +17,7 @@ export async function systemAbout(request: HttpRequest): Promise<HttpResponseIni
             success: true,
             message: "Okay, Intra Club is up and running",
             data: {
-                version: "261125",
+                version: "261212",
                 WEB_PUSH_PUBLIC_KEY: doWebPushConfig()?.publicKey ?? null,
                 ...(origin ? { club } : {})
             }
