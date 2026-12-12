@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { branding } from '#lib/stores/branding.ts';
 	import '#lib/style.css';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { beforeNavigate, goto, onNavigate } from '$app/navigation';
 	import { API_URL } from '#lib/config.ts';
 	import { guids, nameOf, hrefOf, imageOf } from '#lib/stores/guids.ts';
@@ -17,6 +17,7 @@
 	let version = $state<string | null>(null);
 	let aboutPending = $state(true);
 	let sessionPending = $state(true);
+	let startupPending = $state(true);
 
 	const appOrigin = window.location.origin;
 	const manifestUrl = $derived(
@@ -57,8 +58,9 @@
 	);
 
 	$effect(() => {
-		if (!aboutPending && !sessionPending && !isLoggedIn && !isClubPage && page.url.pathname !== '/login')
-			void goto('/login', { replaceState: true });
+		if (aboutPending || sessionPending) return;
+		if (page.url.pathname === '/' || (!isLoggedIn && !isClubPage && page.url.pathname !== '/login'))
+			void goto(homeHref, { replaceState: true });
 	});
 
 	let originX = innerWidth;
@@ -69,6 +71,7 @@
 	let wipe: Animation | undefined;
 	let fade: Animation | undefined;
 	let revealFrame = 0;
+	let startupWipeStarted = false;
 
 	function clearWipe() {
 		cancelAnimationFrame(revealFrame);
@@ -78,20 +81,8 @@
 		wipeLayer.hidden = true;
 	}
 
-	beforeNavigate((navigation) => {
-		const from = navigation.from?.url;
-		const to = navigation.to?.url;
-		if (navigation.willUnload || navigation.shallow || !from || !to ||
-			from.pathname === '/' || (from.pathname === to.pathname && from.search === to.search) ||
-			matchMedia('(prefers-reduced-motion: reduce)').matches)
-			return;
-
+	function startWipe(x: number, y: number, sweep = false) {
 		clearWipe();
-		const sweep = navigation.type === 'popstate';
-		const event = navigation.type === 'link' ? navigation.event : undefined;
-		const pointer = event instanceof MouseEvent && event.detail > 0 ? event : undefined;
-		const x = pointer?.clientX ?? originX;
-		const y = pointer?.clientY ?? originY;
 		const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) + 1;
 		wipeLayer.hidden = false;
 		wipeShape.classList.toggle('sweep', sweep);
@@ -104,6 +95,57 @@
 			{ duration: 400, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)', fill: 'forwards' }
 		);
 		wipe = animation;
+		return animation;
+	}
+
+	function revealPage(animation: Animation) {
+		if (wipe !== animation) return;
+		revealFrame = requestAnimationFrame(() => {
+			const reveal = wipeLayer.animate({ opacity: [1, 0] }, { duration: 300, fill: 'forwards' });
+			fade = reveal;
+			void reveal.finished.then(() => {
+				if (fade === reveal) clearWipe();
+			}, () => {});
+		});
+	}
+
+	async function revealStartup() {
+		if (startupWipeStarted) return;
+		startupWipeStarted = true;
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches || !wipeShape?.animate) {
+			startupPending = false;
+			return;
+		}
+		const animation = startWipe(innerWidth / 2, 0);
+		try {
+			await animation.finished;
+		} catch {
+			if (wipe === animation) clearWipe();
+		}
+		startupPending = false;
+		await tick();
+		revealPage(animation);
+	}
+
+	$effect(() => {
+		if (startupPending && !aboutPending && !sessionPending && page.url.pathname !== '/' &&
+			(isLoggedIn || isClubPage || page.url.pathname === '/login')) void revealStartup();
+	});
+
+	beforeNavigate((navigation) => {
+		const from = navigation.from?.url;
+		const to = navigation.to?.url;
+		if (startupPending || navigation.willUnload || navigation.shallow || !from || !to ||
+			from.pathname === '/' || (from.pathname === to.pathname && from.search === to.search) ||
+			matchMedia('(prefers-reduced-motion: reduce)').matches)
+			return;
+
+		const sweep = navigation.type === 'popstate';
+		const event = navigation.type === 'link' ? navigation.event : undefined;
+		const pointer = event instanceof MouseEvent && event.detail > 0 ? event : undefined;
+		const x = pointer?.clientX ?? originX;
+		const y = pointer?.clientY ?? originY;
+		const animation = startWipe(x, y, sweep);
 		void navigation.complete.catch(() => {
 			if (wipe === animation) clearWipe();
 		});
@@ -118,16 +160,7 @@
 		} catch {
 			return;
 		}
-		return () => {
-			if (wipe !== animation) return;
-			revealFrame = requestAnimationFrame(() => {
-				const reveal = wipeLayer.animate({ opacity: [1, 0] }, { duration: 300, fill: 'forwards' });
-				fade = reveal;
-				void reveal.finished.then(() => {
-					if (fade === reveal) clearWipe();
-				}, () => {});
-			});
-		};
+		return () => revealPage(animation);
 	});
 
 	onMount(() => {
@@ -218,7 +251,7 @@
 {/if}
 
 <div class="slot">
-	{#if aboutPending || sessionPending}
+	{#if startupPending}
 		<div role="status"><EntityHeader title="Loading" subtitle="please wait" /></div>
 	{:else if isLoggedIn || isClubPage || page.url.pathname === '/login'}
 		{@render children()}
