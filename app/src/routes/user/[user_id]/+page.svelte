@@ -46,7 +46,8 @@
 		relationsOf(club.rk).map(row => row.rk)
 	))]
 		.map(id => entityOf(id))
-		.filter((row): row is GuidRow => row?.state === 'pending' && reviewTypes.includes(row.pk))
+		.filter((row): row is GuidRow => row?.state === 'pending' && reviewTypes.includes(row.pk) &&
+			(row.pk !== 'team' || !relationsOf(row.rk).some(link => typeOf(link.rk) === 'group')))
 		.sort((first, second) => String(first.name).localeCompare(String(second.name))));
 	const pendingCreations = $derived(viewingOwnPage
 		? relatedRows

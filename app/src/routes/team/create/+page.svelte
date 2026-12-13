@@ -100,7 +100,7 @@
 
 <div class="page">
 	<EntityHeader
-		title="Request a Team"
+		title="Import a Team"
 		subtitle={$branding.name}
 		image={image || $branding.icon}
 		truncate={false}
@@ -256,10 +256,10 @@
 	<PageActions open={showHelp} onclick={() => (showHelp = !showHelp)}>
 		<ActionConfirmation
 			inline
-			name={manual ? 'request team' : 'request import'}
+			name={manual ? 'create team' : 'import team'}
 			message={manual
-				? `Request approval to create ${roundCount} rounds for ${group?.name}?`
-				: `Request approval to import ${teamName}?`}
+				? `Create ${roundCount} rounds for ${group?.name}?`
+				: `Import ${teamName}?`}
 			action={() =>
 				createTeam({
 					group_id: groupId,

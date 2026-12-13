@@ -96,7 +96,8 @@ test('group shows its current team rounds and links to archived seasons', async 
         ? { ...row, state: 'pending' } : row);
     const pending = await output('group', 'user_admin', 'group_test', pendingRows);
     assert.match(pending, /aria-label="Team A"/);
-    assert.ok(hasAction(pending, 'approve team'));
+    assert.equal(hasAction(pending, 'approve team'), false);
+    assert.ok(hasAction(pending, 'retry import'));
     assert.doesNotMatch(pending, /aria-label="end team"|aria-label="import team"|Future Rounds/);
     assert.equal(hasAction(await output('group', 'user_alice', 'group_test', pendingRows), 'approve team'), false);
     assert.ok(hasAction(group, 'remove'));

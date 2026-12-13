@@ -44,6 +44,7 @@ export interface Standing {
     percentage: number;
 }
 export interface CompetitionSnapshot {
+    teamName?: string;
     rounds: OfficialRound[];
     finals?: FinalsRound[];
     standings: Standing[];

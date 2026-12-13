@@ -87,6 +87,10 @@ export async function doCreateManualRounds(teamId: string, clubId: string, count
         await doUpsertRelation(id, clubId);
     }
     await doEnsureRoundUsers(teamId);
+    const team = await client.getEntity("team", teamId);
+    const group = (await teamContext(teamId)).relations.find(row => row.rowKey.startsWith("group_"));
+    if (group)
+        await client.updateEntity({ partitionKey: "group", rowKey: group.rowKey, name: team.name }, "Merge");
     await client.updateEntity({ ...identity, state: "active" }, "Merge");
     await doGuidsToPrivate(clubId);
     return { created: count, updated: 0, rounds: count };
@@ -354,15 +358,18 @@ export async function doSyncTeam(
     }
     const group = graph.relations.find(row => row.rowKey.startsWith("group_"));
     await doEnsureRoundUsers(teamId, team.state !== "importing" && !!group);
-    if (group && team.state === "importing") {
+    const name = source.teamName ?? team.name;
+    if (group && (await client.getEntity("group", group.rowKey)).name !== name) {
         await client.updateEntity({
-            partitionKey: "group", rowKey: group.rowKey, name: team.name
+            partitionKey: "group", rowKey: group.rowKey, name
         }, "Merge");
     }
     const attributes = teamAttributes(team);
-    const standing = source.standings.find((s) => s.name === team.name);
+    const standing = source.standings.find((s) => s.name === name);
     await doUpsertEntity("team", teamId, {
         ...attributes,
+        name,
+        ext_name: name,
         state: "active",
         ext_standings: JSON.stringify(source.standings),
         ext_calendar: JSON.stringify(source.calendar),

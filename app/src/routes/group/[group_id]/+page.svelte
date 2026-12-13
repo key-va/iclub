@@ -45,7 +45,7 @@
 		<GroupSummary {group} team={current?.state === 'active' ? current : undefined} />
 		{#if current}
 			{#if current.state !== 'active'}
-				<HiddenOptions title={current.name} description="pending club approval" />
+				<HiddenOptions title={current.name} description="import incomplete" />
 			{/if}
 			<TeamSummary team={teamView(current)} grouped showPrimary={current.state !== 'active'} beforeMembers={pastSeasons}
 				afterMemberList={current.state === 'active' ? messages : undefined} />

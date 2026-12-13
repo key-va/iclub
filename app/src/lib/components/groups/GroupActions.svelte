@@ -45,8 +45,8 @@
 				{@const teamId = currentTeam.rk}
 				<ActionConfirmation inline name="end team" message={`End ${currentTeam.name} and move it to past seasons?`}
 					action={() => endGroupTeam(group.rk, teamId)} />
-			{:else if !currentTeam}
-				<ActionLink href={`/team/create?group_id=${encodeURIComponent(group.rk)}`} name="import team" />
+			{:else}
+				<ActionLink href={`/team/create?group_id=${encodeURIComponent(group.rk)}`} name={currentTeam ? "retry import" : "import team"} />
 			{/if}
 		{/if}
 		<ActionLink href={`/group/${group.rk}/edit`} name="edit" />

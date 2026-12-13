@@ -534,7 +534,7 @@ export const trols: CompetitionProvider = {
         if (!standings.some((s) => s.name === team.name))
             throw Error("Team is missing from TROLS standings");
         await addVenueDetails(mapping.association, parsed.rounds);
-        return { ...parsed, finals, standings };
+        return { ...parsed, finals, standings, teamName: team.name };
     },
 };
 export function providerFor(provider: string): CompetitionProvider {

@@ -8,10 +8,10 @@ import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { doAssetToPublic } from "../services/doAssetToPublic";
 import { doClubForOrigin } from "../services/doClubForOrigin";
 import { providerFor } from "../services/trols";
-import { teamMapping } from "../services/doSyncTeam";
+import { doCreateManualRounds, doSyncTeam, teamMapping } from "../services/doSyncTeam";
 import { teamExternalFields, externalTeamKey } from "../services/competitionData";
 import { groupTeams } from "../services/groupTeams";
-import { teamContext } from "../services/teamRelations";
+import { rankedTeamMembers, teamContext } from "../services/teamRelations";
 
 async function saveTeamImage(id: string, clubId: string, image?: Buffer) {
     try {
@@ -92,30 +92,57 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
                 const teams = await groupTeams(groupId);
                 const key = mapping && externalTeamKey(mapping);
                 const current = teams.find(row => ["pending", "active", "importing"].includes(String(row.state)));
-                if (current && (key ? current.external_key === key : current.manual_round_count === roundCount)) {
+                const sameSeason = current && (key
+                    ? current.external_key === key
+                    : current.manual_round_count === roundCount);
+                if (current?.state === "active" && sameSeason) {
                     await doGuidsToPrivate(brand.clubId);
-                    return reply(200, "This team has already been requested", undefined, groupId);
+                    return reply(200, "This team has already been imported", undefined, groupId);
                 }
-                if (current)
-                    return reply(409, "Resolve the pending request or end the current team before requesting another");
+                if (current && !sameSeason)
+                    return reply(409, "Finish the current import or end the current team before importing another");
                 if (key && teams.some(row => row.state === "complete" && row.external_key === key))
                     return reply(409, "This team season has already been imported");
-                const id = doNewGuid("team");
-                await saveTeamImage(id, brand.clubId, image);
-                await doUpsertRelation(id, brand.clubId);
-                await doUpsertRelation(groupId, id);
+                let snapshot;
+                if (mapping) {
+                    try {
+                        snapshot = await providerFor(mapping.provider).snapshot(mapping);
+                    } catch (error) {
+                        context.warn("Initial team synchronisation failed", error);
+                        return reply(502, "TROLS could not be loaded. Retry the import.");
+                    }
+                }
+                const id = current?.rowKey ?? doNewGuid("team");
                 const name = mapping?.name ?? String(group.name);
-                await doUpsertEntity("team", id, {
-                    ...(mapping ? { ...teamExternalFields(mapping), external_key: key } : { manual_round_count: roundCount }),
-                    name, min_to_field: minToField, state: "pending", operation_guard: 0
+                if (!current) {
+                    await saveTeamImage(id, brand.clubId, image);
+                    await doUpsertRelation(id, brand.clubId);
+                    await doUpsertRelation(groupId, id);
+                    await doUpsertEntity("team", id, {
+                        ...(mapping ? { ...teamExternalFields(mapping), external_key: key } : { manual_round_count: roundCount }),
+                        name, min_to_field: minToField, state: "importing", operation_guard: 0
+                    });
+                }
+                return locked(id, async () => {
+                    if (current?.state === "pending")
+                        await client.updateEntity({ partitionKey: "team", rowKey: id, state: "importing" }, "Merge");
+                    const participants = members.filter(row => row.rowKey.startsWith("user_") &&
+                        row.is_participant === true && row.state !== "left");
+                    const participantIds = new Set(participants.map(row => row.rowKey));
+                    const previous = teams.find(row => row.state === "complete");
+                    const previousRanks = previous ? rankedTeamMembers(await relations(previous.rowKey))
+                        .filter(row => participantIds.has(row.rowKey)) : [];
+                    const ranks = new Map(previousRanks.map((row, index) => [row.rowKey, index + 1]));
+                    for (const member of participants)
+                        await doUpsertRelation(id, member.rowKey, {
+                            is_admin: member.is_admin === true, is_member: true,
+                            ...(ranks.has(member.rowKey) ? { rank: ranks.get(member.rowKey) } : {})
+                        });
+                    const summary = typeof roundCount === "number" && manual
+                        ? await doCreateManualRounds(id, brand.clubId, roundCount)
+                        : await doSyncTeam(id, snapshot);
+                    return reply(201, manual ? "Team created" : "Team imported", summary, groupId);
                 });
-                await doGuidsToPrivate(brand.clubId);
-                await push((await relations(brand.clubId))
-                    .filter(row => row.rowKey.startsWith("user_") && row.is_admin === true)
-                    .map(row => row.rowKey), name,
-                    `${requester.name || "A player"} has requested a team for ${group.name}`,
-                    `team/${id}`, context);
-                return reply(201, "Team requested; waiting for club approval", undefined, groupId);
             }, "group");
         }
         if (!mapping) return reply(400, "A group is required");
