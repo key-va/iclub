@@ -48,7 +48,7 @@
 			{/if}
 		{/if}
 		{#if showMembers}
-			<HiddenOptions title="Group Members" />
+			<HiddenOptions title="Group Members" badge={participants.length} />
 			{#each participants as user (user.rk)}
 				<GroupUser {group} {user} />
 			{/each}
