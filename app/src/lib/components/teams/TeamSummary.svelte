@@ -26,7 +26,7 @@
 	import RouteLink from '#lib/components/routeLink.svelte';
 
 	import HiddenOptions from '#lib/components/hiddenOptions.svelte';
-	let { team, grouped = false, beforeMembers, showPrimary = true }: { team: GuidRow; grouped?: boolean; beforeMembers?: Snippet; showPrimary?: boolean } = $props();
+	let { team, grouped = false, beforeMembers, afterMemberList, showPrimary = true }: { team: GuidRow; grouped?: boolean; beforeMembers?: Snippet; afterMemberList?: Snippet; showPrimary?: boolean } = $props();
 	const id = $derived(team.rk);
 	const groupId = $derived(grouped ? relationsOf(id).find(row => typeOf(row.rk) === 'group')?.rk : undefined);
 	const users = $derived(
@@ -133,6 +133,7 @@
 		{#each members as user, index (user.rk)}
 			<TeamUser {team} {user} {groupId} above={members[index - 1]} below={members[index + 1]} />
 		{/each}
+		{@render afterMemberList?.()}
 	</HiddenOptions>
 {/if}
 

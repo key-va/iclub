@@ -35,6 +35,10 @@
 	{/if}
 {/snippet}
 
+{#snippet messages()}
+	{#if group?.state !== 'rejected'}<MessageThread parentId={id} />{/if}
+{/snippet}
+
 <div class="page">
 	{#if group}
 		<EntityHeader entity={group} />
@@ -43,11 +47,12 @@
 			{#if current.state !== 'active'}
 				<HiddenOptions title={current.name} description="pending club approval" />
 			{/if}
-			<TeamSummary team={teamView(current)} grouped showPrimary={current.state !== 'active'} beforeMembers={pastSeasons} />
+			<TeamSummary team={teamView(current)} grouped showPrimary={current.state !== 'active'} beforeMembers={pastSeasons}
+				afterMemberList={current.state === 'active' ? messages : undefined} />
 		{/if}
 		{#if current?.state !== 'active'}{@render pastSeasons()}{/if}
 
-		{#if group.state !== 'rejected'}<MessageThread parentId={id} />{/if}
+		{#if current?.state !== 'active'}{@render messages()}{/if}
 		<EntityAdmins entityId={id} title="Group Admins" />
 		<GroupActions {group} section="options" />
 	{:else}
