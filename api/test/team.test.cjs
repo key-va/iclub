@@ -89,7 +89,7 @@ const provider = {
     }),
     resolve: async (data) => {
         if (data.team !== "TN004") throw Error("Unknown team");
-        return { ...mapping, ...(data.competition === "NEXT" ? { season: "Autumn 2027" } : {}) };
+        return { ...mapping, ...(data.competition === "NEXT" ? { season: "Autumn 2027", name: "New Lobs" } : {}) };
     },
     snapshot: async () => {
         if (failFetch) throw Error("TROLS down");
@@ -141,6 +141,7 @@ require("../dist/src/functions/groupLeave");
 require("../dist/src/functions/groupRemove");
 require("../dist/src/functions/groupEndTeam");
 require("../dist/src/functions/roundRole");
+require("../dist/src/functions/roundEnd");
 const { messageCreate } = require("../dist/src/functions/messageCreate");
 const { doSyncTeam } = require("../dist/src/services/doSyncTeam");
 const context = { log() {}, warn() {}, error() {} };
@@ -1312,9 +1313,9 @@ test('team icon editing enforces team-admin authority and rejects name changes a
  rejectSignature=true;assert.equal((await call('update',A,{image:'bad'})).status,401);assert.equal(get('team',T).name,'Lobs');
 });
 
-test("Team actions and round role each register one POST route", () => {
+test("Team and round actions each register one POST route", () => {
     const expected = [
-        "team/options", "team/create", "round/{round_id}/role",
+        "team/options", "team/create", "round/{round_id}/role", "round/{round_id}/end",
         ...["activate", "join", "accept", "sync", "update", "leave", "rank"]
             .map(action => `team/{team_id}/${action}`),
     ];
@@ -1375,11 +1376,13 @@ test("group seasons import one current team, carry ranks and preserve completed 
     assert.equal((await call("create", A, selections)).jsonBody.subject, group);
     const first = teams()[0].rowKey;
     assert.equal(get("team", first).state, "pending");
+    assert.equal(get("group", group).name, "Season players");
     assert.equal(get(first, B), undefined);
     assert.equal((await call("activate", A, {}, first)).status, 403);
     assert.equal((await call("create", A, { ...selections, competition: "NEXT" })).status, 409);
     assert.equal((await call("activate", CLUBADMIN, {}, first)).jsonBody.subject, group);
     assert.equal(get("team", first).state, "active");
+    assert.equal(get("group", group).name, "Lobs");
     assert.equal(get(first, B).is_member, true);
     assert.equal(get(first, U), undefined);
     assert.equal((await call("create", A, { ...selections, competition: "NEXT" })).status, 409);
@@ -1398,11 +1401,58 @@ test("group seasons import one current team, carry ranks and preserve completed 
     assert.equal((await call("create", A, { ...selections, competition: "NEXT" })).status, 201);
     const second = teams().find(row => row.rowKey !== first).rowKey;
     assert.equal(get("team", second).state, "pending");
+    assert.equal(get("group", group).name, "Lobs");
     assert.equal((await call("activate", CLUBADMIN, {}, second)).status, 200);
+    assert.equal(get("group", group).name, "New Lobs");
     assert.equal(get(second, B).rank, 1);
     assert.equal(get(second, U), undefined);
     assert.equal((await groupCall("leave", B)).status, 200);
     assert.equal(get(second, B).state, "left");
     assert.equal(get(first, B).rank, 1);
+    mirrored();
+});
+
+test("manual seasons need club approval and create numbered rounds without TROLS", async () => {
+    seed();
+    const group = "group_manual";
+    entity("group", group, { name: "Social Tennis", state: "active" });
+    relation(C, group);
+    relation(group, A, { is_admin: true, is_participant: true });
+    relation(group, B, { is_participant: true });
+    const requestData = { group_id: group, association: "none", round_count: 12, min_to_field: 2 };
+    failFetch = true;
+    assert.equal((await call("create", A, { ...requestData, round_count: 1.5 })).status, 400);
+    assert.equal((await call("create", B, requestData)).status, 403);
+    assert.equal((await call("create", A, requestData)).status, 201);
+    const team = [...rows.values()].find(row => row.partitionKey === group && row.rowKey.startsWith("team_")).rowKey;
+    const rounds = () => [...rows.values()].filter(row => row.partitionKey === team && row.rowKey.startsWith("round_"))
+        .map(row => get("round", row.rowKey)).sort((a, b) => a.number - b.number);
+    assert.equal(rounds().length, 0);
+    assert.equal((await call("activate", A, {}, team)).status, 403);
+    assert.equal((await call("activate", CLUBADMIN, {}, team)).status, 200);
+    assert.equal(get("team", team).name, "Social Tennis");
+    assert.equal(get("team", team).min_to_field, 2);
+    assert.deepEqual(rounds().map(row => row.name), Array.from({ length: 12 }, (_, i) => `Round ${i + 1}`));
+    for (const round of rounds()) {
+        assert.equal(round.state, "pending");
+        assert.equal(round.ext_date, undefined);
+        assert.ok(get(round.rowKey, C));
+        assert.equal(get(round.rowKey, B).role, "pending");
+    }
+    assert.equal((await role(B, B, "available", rounds()[0].rowKey)).status, 200);
+    assert.equal((await call("sync", B, {}, team)).status, 409);
+    const roundId = rounds()[0].rowKey;
+    const end = (caller, id = roundId) => routes.get("round/{round_id}/end").handler(
+        request(caller, {}, { round_id: id }), context);
+    assert.equal((await end(B)).status, 403);
+    round();
+    assert.equal((await end(A, "round_r")).status, 409);
+    assert.equal((await role(A, B, "selected", roundId)).status, 200);
+    assert.equal((await end(A)).status, 200);
+    assert.equal((await end(A)).status, 200);
+    assert.equal(get("round", roundId).state, "complete");
+    assert.equal(get(roundId, B).role, "selected");
+    assert.equal((await role(B, B, "unavailable", roundId)).status, 409);
+    assert.equal(rounds()[1].state, "pending");
     mirrored();
 });

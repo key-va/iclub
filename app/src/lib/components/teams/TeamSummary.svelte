@@ -47,7 +47,7 @@
 					String(a.date).localeCompare(String(b.date))
 			)
 	);
-	const futureRounds = $derived(rounds.filter((round) => !round.result));
+	const futureRounds = $derived(rounds.filter((round) => !round.result && round.state !== 'complete'));
 	const finalsDates = $derived(
 		jsonArray(team.ext_calendar)
 			.filter(
@@ -65,7 +65,7 @@
 	const standings = $derived(jsonArray(teamView(team).standings));
 	const nextRound = $derived(futureRounds.find((round) =>
 		round.state !== 'complete' && round.state !== 'eliminated' &&
-		typeof round.opponent === 'string' && !!round.opponent
+		(team.manual_round_count || (typeof round.opponent === 'string' && !!round.opponent))
 	));
 	const laterRounds = $derived(futureRounds.filter((round) => round.rk !== nextRound?.rk));
 </script>
@@ -122,7 +122,7 @@
 	{/if}
 
 	<HiddenOptions title="Past Rounds">
-		{#each rounds.filter((r) => r.result || team.state === 'complete') as round (round.rk)}
+		{#each rounds.filter((r) => r.result || r.state === 'complete' || team.state === 'complete') as round (round.rk)}
 			<TeamRound {team} {round} past />
 		{/each}
 	</HiddenOptions>

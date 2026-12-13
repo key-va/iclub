@@ -1,7 +1,7 @@
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { withTeam, get, locked, relations, push, reply } from "../services/teamActions";
 import { doUpsertEntity } from "../services/doUpsertEntity";
-import { doSyncTeam, teamMapping } from "../services/doSyncTeam";
+import { doCreateManualRounds, doSyncTeam, teamMapping } from "../services/doSyncTeam";
 import { providerFor } from "../services/trols";
 import { teamAttributes } from "../services/competitionData";
 import { doUpsertRelation } from "../services/doUpsertRelation";
@@ -10,10 +10,8 @@ import { migrateTeamRelations, rankedTeamMembers } from "../services/teamRelatio
 
 export async function teamActivate(request: HttpRequest, context: InvocationContext) {
     return withTeam(request, context, async ({ teamId, graph, team, caller_id }) => {
-        const clubAdmin = graph.clubId
-            ? await get(graph.clubId, caller_id)
-            : undefined;
-        if (clubAdmin?.is_admin !== true)
+        const clubId = graph.clubId;
+        if (!clubId || (await get(clubId, caller_id))?.is_admin !== true)
             return reply(
                 403,
                 "Only the associated club administrator can activate this team",
@@ -26,10 +24,14 @@ export async function teamActivate(request: HttpRequest, context: InvocationCont
             return locked(groupId, async () => {
                 if ((await get("group", groupId))?.state !== "active")
                     return reply(409, "The group must be active");
+                const manualRoundCount = team.manual_round_count;
+                const manual = typeof manualRoundCount === "number";
                 let snapshot;
                 try {
-                    const mapping = teamMapping(team);
-                    snapshot = await providerFor(mapping.provider).snapshot(mapping);
+                    if (!manual) {
+                        const mapping = teamMapping(team);
+                        snapshot = await providerFor(mapping.provider).snapshot(mapping);
+                    }
                 } catch (error) {
                     context.warn("Initial team synchronisation failed", error);
                     return reply(502, "TROLS could not be loaded. Retry approval.");
@@ -46,8 +48,11 @@ export async function teamActivate(request: HttpRequest, context: InvocationCont
                         is_admin: member.is_admin === true, is_member: true,
                         ...(ranks.has(member.rowKey) ? { rank: ranks.get(member.rowKey) } : {})
                     });
-                await doUpsertEntity("team", teamId, { ...teamAttributes(team), state: "importing" });
-                const summary = await doSyncTeam(teamId, snapshot);
+                if (!manual)
+                    await doUpsertEntity("team", teamId, { ...teamAttributes(team), state: "importing" });
+                const summary = manual
+                    ? await doCreateManualRounds(teamId, clubId, manualRoundCount)
+                    : await doSyncTeam(teamId, snapshot);
                 await push(members.filter(row => row.is_admin === true).map(row => row.rowKey),
                     String(team.name), "Your team has been accepted and is now live", `group/${groupId}`, context);
                 return reply(200, "Team activated", summary, groupId);

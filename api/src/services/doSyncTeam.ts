@@ -37,7 +37,7 @@ export const externalRoundKey = (mapping: TeamMapping, round: number | string) =
         round,
     ]);
 
-function finalsRoundId(teamId: string, key: string) {
+function stableRoundId(teamId: string, key: string) {
     const timestamp = teamId.slice("team_".length, "team_".length + 19);
     const hash = createHash("sha256").update(JSON.stringify([teamId, key])).digest("hex");
     return `round_${timestamp}_${hash.slice(0, 12)}`;
@@ -75,6 +75,21 @@ export async function doEnsureRoundUsers(teamId: string, futureOnly = false) {
                 });
         }
     }
+}
+
+export async function doCreateManualRounds(teamId: string, clubId: string, count: number) {
+    const identity = { partitionKey: "team", rowKey: teamId };
+    await client.updateEntity({ ...identity, state: "importing" }, "Merge");
+    for (let number = 1; number <= count; number++) {
+        const id = stableRoundId(teamId, `manual:${number}`);
+        await doUpsertEntity("round", id, { name: `Round ${number}`, number, state: "pending" });
+        await doUpsertRelation(teamId, id);
+        await doUpsertRelation(id, clubId);
+    }
+    await doEnsureRoundUsers(teamId);
+    await client.updateEntity({ ...identity, state: "active" }, "Merge");
+    await doGuidsToPrivate(clubId);
+    return { created: count, updated: 0, rounds: count };
 }
 
 // Preserve unrelated relationship attributes while updating the derived outcome and home flag.
@@ -246,7 +261,7 @@ export async function doSyncTeam(
         const old = existing.get(external_key);
         // A retry can reuse a finals round even if neither ownership link was written.
         const id = old?.rowKey ?? ("stage" in round
-            ? finalsRoundId(teamId, external_key)
+            ? stableRoundId(teamId, external_key)
             : doNewGuid("round"));
         const {
             entity: next,
@@ -337,7 +352,13 @@ export async function doSyncTeam(
         } else if (relationChanged(roundRelations.get(rowKey), relation))
             updated++;
     }
-    await doEnsureRoundUsers(teamId, team.state !== "importing" && graph.relations.some(row => row.rowKey.startsWith("group_")));
+    const group = graph.relations.find(row => row.rowKey.startsWith("group_"));
+    await doEnsureRoundUsers(teamId, team.state !== "importing" && !!group);
+    if (group && team.state === "importing") {
+        await client.updateEntity({
+            partitionKey: "group", rowKey: group.rowKey, name: team.name
+        }, "Merge");
+    }
     const attributes = teamAttributes(team);
     const standing = source.standings.find((s) => s.name === team.name);
     await doUpsertEntity("team", teamId, {

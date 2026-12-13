@@ -55,10 +55,10 @@
 			arrow
 			showLabel
 			name="approve team"
-			message={`Approve ${team.name} and import its rounds?`}
+			message={`Approve ${team.name} and ${team.manual_round_count ? "create" : "import"} its rounds?`}
 			action={() => activateTeam(team.rk)}
 		/>
-	{:else if team.state === 'active' && isTeamMember(mine)}
+	{:else if team.state === 'active' && isTeamMember(mine) && !team.manual_round_count}
 		<ActionConfirmation
 			inline
 			name="refresh data"

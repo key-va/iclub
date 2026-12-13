@@ -45,9 +45,11 @@ export function roundRoleLabel(role: unknown): string {
 
 export function futureRoundDescription(round: GuidRow, role: unknown): string {
 	const status = roundRoleLabel(role) || 'no status';
-	return round.ext_stage && round.is_home === undefined
-		? `${status} • ${round.date}`
-		: `${status} • ${round.is_home ? 'home' : 'away'} • ${round.date}`;
+	return [
+		status,
+		typeof round.is_home === 'boolean' ? (round.is_home ? 'home' : 'away') : '',
+		round.date
+	].filter(Boolean).join(' • ');
 }
 
 export function isTeamAdmin(relation?: Record<string, unknown>): boolean {
@@ -231,6 +233,7 @@ export function jsonArray(value: unknown): Record<string, unknown>[] {
 // Shared summary for team pages and team sections on user pages.
 export function teamDescription(team?: GuidRow): string {
 	if (!team) return '';
+	if (team.manual_round_count) return 'manual season';
 	const view = teamView(team);
 	return [
 		String(team.ext_association ?? team.association ?? '').toUpperCase(),

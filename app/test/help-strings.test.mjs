@@ -15,8 +15,8 @@ test('blob help retries, shares one request, and renders feature and option para
                 }
                 if (id.endsWith('/routes/team/create/+page.svelte')) {
                     return source.replace('let showHelp = $state(false);', 'let showHelp = $state(true);')
-                        .replace('let associations = $state<Option[]>([]);',
-                            "let associations = $state<Option[]>([{ id: 'brta', name: 'Bayside Region Tennis' }]);");
+                        .replace("let association = $state('');",
+                            "let association = $state(page.url.searchParams.get('association') ?? '');");
                 }
                 if (id.endsWith('/routes/ladder/create/+page.svelte') ||
                     id.endsWith('/components/CompetitionCreate.svelte') ||
@@ -72,8 +72,13 @@ test('blob help retries, shares one request, and renders feature and option para
         /Competition introduction[\s\S]*Singles help[\s\S]*Doubles help/);
     assert.match(render(Competition, { props: { type: 'group' }, context }).body, /Group introduction/);
     const team = render(Team, { context }).body;
-    assert.match(team, /aria-label="Association"[\s\S]*Bayside Region Tennis[\s\S]*Team introduction[\s\S]*Association help[\s\S]*BRTA help/);
-    assert.match(team, /inputmode="numeric" placeholder="Minimum to field \(4\)" aria-label="Minimum to field"/);
+    assert.match(team, /aria-label="Association"[\s\S]*>BRTA<\/option>[\s\S]*>None<\/option>[\s\S]*Team introduction[\s\S]*Association help[\s\S]*BRTA help/);
+    const manual = render(Team, {
+        context: new Map([['__request__', { page: { url: new URL('https://example.test/?association=none') } }]])
+    }).body;
+    assert.match(manual, /aria-label="Number of rounds"/);
+    assert.doesNotMatch(manual, /aria-label="Competition and season"/);
+    assert.match(manual, /inputmode="numeric" placeholder="Minimum to field \(4\)" aria-label="Minimum to field"/);
     const Club = (await server.ssrLoadModule('/src/routes/club/[club_id]/+page.svelte')).default;
     const { publicClub } = await server.ssrLoadModule('/src/lib/stores/club.ts');
     publicClub.set({ clubId: 'club_test', name: 'Test Club', entity: { pk: 'club', rk: 'club_test' } });

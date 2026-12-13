@@ -41,7 +41,7 @@
 		title={round.name}
 		description={round.result
 			? roundResultNotice(round) ?? `${round.result} • ${round.ext_points_for ?? 0} - ${round.ext_points_against ?? 0} points`
-			: `season closed • ${round.date}`}
+			: [round.state === 'complete' ? 'completed' : 'season closed', round.date].filter(Boolean).join(' • ')}
 	/>
 {:else}
 	{#snippet actions()}

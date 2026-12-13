@@ -259,6 +259,7 @@ export const leaveTeam = (id: string) => mutateWithSubject(`team/${id}/leave`);
 export const leaveGroup = (id: string) =>
 	mutateWithSubject(`group/${id}/leave`);
 
+export const endRound = (id: string) => mutate(`round/${id}/end`);
 export const confirmRoundRole = (
 	id: string,
 	role: 'available' | 'unavailable'

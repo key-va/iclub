@@ -16,15 +16,20 @@
 	import EntityHeader from '#lib/components/EntityHeader.svelte';
 	type Option = { id: string; name: string };
 	const groupId = $derived(page.url.searchParams.get('group_id') ?? '');
-	const canImport = $derived(entityOf(groupId)?.state === 'active' &&
+	const group = $derived(entityOf(groupId));
+	const canImport = $derived(group?.state === 'active' &&
 		relationsOf(groupId).some(row => row.rk === $local.caller_id && row.is_admin === true && row.state !== 'left'));
 	let minToField = $state<number | undefined>();
 	const validMinimum = $derived(minToField === undefined || (Number.isSafeInteger(minToField) && minToField >= 1));
 	let association = $state('');
+	let roundCount = $state<number | undefined>();
+	const manual = $derived(association === 'none');
+	const validRounds = $derived(typeof roundCount === 'number' &&
+		Number.isSafeInteger(roundCount) && roundCount >= 1 && roundCount <= 100);
+	const associations = [{ id: 'brta', name: 'BRTA' }, { id: 'none', name: 'None' }];
 	let competition = $state('');
 	let section = $state('');
 	let team = $state('');
-	let associations = $state<Option[]>([]);
 	let competitions = $state<Option[]>([]);
 	let sections = $state<Option[]>([]);
 	let teams = $state<Option[]>([]);
@@ -47,7 +52,7 @@
 			imageError = 'That image could not be read';
 		}
 	}
-	async function load(level: 'catalogue' | 'association' | 'competition' | 'section') {
+	async function load(level: 'association' | 'competition' | 'section') {
 		const current = ++sequence;
 		error = '';
 		if (level === 'association') {
@@ -61,7 +66,7 @@
 		team = '';
 		teams = [];
 		if (
-			(level !== 'catalogue' && !association) ||
+			(!association || association === 'none') ||
 			(level === 'competition' && !competition) ||
 			(level === 'section' && !section)
 		) {
@@ -76,9 +81,7 @@
 				...(section ? { section } : {})
 			});
 			if (current !== sequence) return;
-			if (response.data?.kind === 'associations')
-				associations = response.data.options;
-			else if (response.data?.kind === 'competitions')
+			if (response.data?.kind === 'competitions')
 				competitions = response.data.options;
 			else if (response.data?.kind === 'sections')
 				sections = response.data.options;
@@ -92,7 +95,6 @@
 	}
 	onMount(() => {
 		if (!$local.caller_id) void goto('/login', { replaceState: true });
-		else void load('catalogue');
 	});
 </script>
 
@@ -112,7 +114,6 @@
 				aria-label="Association"
 				bind:value={association}
 				onchange={() => load('association')}
-				disabled={!associations.length}
 			>
 				<option value="">Select association</option>
 				{#each associations as option (option.id)}
@@ -157,7 +158,7 @@
 			<SettingHelp setting="association" label="association" options={associations} />
 			<SettingHelp setting="image" label="image" />
 		{/if}
-		{#if association}<div class="row right">
+		{#if association && !manual}<div class="row right">
 				<select
 					aria-label="Competition and season"
 					bind:value={competition}
@@ -207,6 +208,21 @@
 				<SettingHelp setting="team" label="team" options={teams} />
 			{/if}
 		{/if}
+		{#if manual}
+			<div class="row right">
+				<input
+					type="number"
+					inputmode="numeric"
+					placeholder="Number of rounds"
+					aria-label="Number of rounds"
+					min="1"
+					max="100"
+					step="1"
+					bind:value={roundCount}
+				/>
+			</div>
+		{/if}
+		{#if manual || team}
 		<div class="row right">
 			<input
 				type="number"
@@ -219,6 +235,7 @@
 			/>
 		</div>
 		{#if showHelp}<SettingHelp setting="team.min_to_field" label="Minimum to field" />{/if}
+		{/if}
 		{#if loading}<div class="row right">
 				<p role="status">Loading options…</p>
 			</div>{/if}
@@ -228,7 +245,7 @@
 					class="blue"
 					onclick={() =>
 						load(
-							section ? 'section' : competition ? 'competition' : association ? 'association' : 'catalogue'
+							section ? 'section' : competition ? 'competition' : 'association'
 						)}
 				>
 					Retry
@@ -239,19 +256,19 @@
 	<PageActions open={showHelp} onclick={() => (showHelp = !showHelp)}>
 		<ActionConfirmation
 			inline
-			name="request import"
-			message={`Request approval to import ${teamName}?`}
+			name={manual ? 'request team' : 'request import'}
+			message={manual
+				? `Request approval to create ${roundCount} rounds for ${group?.name}?`
+				: `Request approval to import ${teamName}?`}
 			action={() =>
 				createTeam({
 					group_id: groupId,
 					association,
-					competition,
-					section,
-					team,
+					...(manual ? { round_count: roundCount } : { competition, section, team }),
 					min_to_field: minToField,
 					...(image ? { image } : {})
 				})}
-			disabled={!canImport || !team || !validMinimum || loading || !$branding.clubId}
+			disabled={!canImport || (manual ? !validRounds : !team) || !validMinimum || loading || !$branding.clubId}
 		/>
 	</PageActions>
 </div>

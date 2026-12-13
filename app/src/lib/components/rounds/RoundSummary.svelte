@@ -7,7 +7,7 @@
 	import RoundActions from './RoundActions.svelte';
 	import { roundResultNotice } from './roundRules.ts';
 
-	import { nameOf, type GuidRow } from '#lib/stores/guids.ts';
+	import { entityOf, nameOf, type GuidRow } from '#lib/stores/guids.ts';
 
 	let { round, team }: { round: GuidRow; team: GuidRow } = $props();
 	const complete = $derived(round.state === 'complete');
@@ -70,7 +70,9 @@
 	{#if complete}
 		<p class="info center"><strong>{fixtureName}</strong></p>
 		<p class="info center">
-			{#if resultNotice}
+			{#if !round.result && entityOf(team.rk)?.manual_round_count}
+				<span class="description">completed</span>
+			{:else if resultNotice}
 				<span class="description">{resultNotice}</span>
 			{:else if round.result === 'bye' || round.result === 'washout'}
 				{result.name}<br />

@@ -31,7 +31,13 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
             ? await get("user", caller_id)
             : undefined;
         if (!requester) return reply(403, "A user account is required");
-        if (
+        const manual = data.association === "none";
+        const roundCount = data.round_count;
+        if (manual && data.group_id === undefined) return reply(400, "A group is required");
+        if (manual && (typeof roundCount !== "number" || !Number.isSafeInteger(roundCount) ||
+            roundCount < 1 || roundCount > 100))
+            return reply(400, "Number of rounds must be a whole number from 1 to 100");
+        if (!manual &&
             ["association", "competition", "section", "team"].some(
                 (k) => typeof data[k] !== "string" || !data[k],
             )
@@ -47,7 +53,7 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
             return reply(400, "Open your club website to request a team");
         let mapping;
         try {
-            mapping = await providerFor("trols").resolve(data);
+            mapping = manual ? undefined : await providerFor("trols").resolve(data);
         } catch (error) {
             context.warn("TROLS selection validation failed", error);
             return reply(
@@ -84,33 +90,35 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
                     return reply(403, "Only a group admin can import a team");
                 if (group?.state !== "active") return reply(409, "The group must be active");
                 const teams = await groupTeams(groupId);
-                const key = externalTeamKey(mapping);
+                const key = mapping && externalTeamKey(mapping);
                 const current = teams.find(row => ["pending", "active", "importing"].includes(String(row.state)));
-                if (current?.external_key === key) {
+                if (current && (key ? current.external_key === key : current.manual_round_count === roundCount)) {
                     await doGuidsToPrivate(brand.clubId);
                     return reply(200, "This team has already been requested", undefined, groupId);
                 }
                 if (current)
                     return reply(409, "Resolve the pending request or end the current team before requesting another");
-                if (teams.some(row => row.state === "complete" && row.external_key === key))
+                if (key && teams.some(row => row.state === "complete" && row.external_key === key))
                     return reply(409, "This team season has already been imported");
                 const id = doNewGuid("team");
                 await saveTeamImage(id, brand.clubId, image);
                 await doUpsertRelation(id, brand.clubId);
                 await doUpsertRelation(groupId, id);
+                const name = mapping?.name ?? String(group.name);
                 await doUpsertEntity("team", id, {
-                    ...teamExternalFields(mapping), name: mapping.name, min_to_field: minToField,
-                    external_key: key, state: "pending", operation_guard: 0
+                    ...(mapping ? { ...teamExternalFields(mapping), external_key: key } : { manual_round_count: roundCount }),
+                    name, min_to_field: minToField, state: "pending", operation_guard: 0
                 });
                 await doGuidsToPrivate(brand.clubId);
                 await push((await relations(brand.clubId))
                     .filter(row => row.rowKey.startsWith("user_") && row.is_admin === true)
-                    .map(row => row.rowKey), mapping.name,
+                    .map(row => row.rowKey), name,
                     `${requester.name || "A player"} has requested a team for ${group.name}`,
                     `team/${id}`, context);
                 return reply(201, "Team requested; waiting for club approval", undefined, groupId);
             }, "group");
         }
+        if (!mapping) return reply(400, "A group is required");
         // A short club-entity lease protects duplicate checks across independent API instances.
         const club = await client.getEntity("club", brand.clubId);
         if (Number(club.team_request_until) > Date.now())
@@ -145,7 +153,7 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
                 },
             })) {
                 if (
-                    old.state !== "rejected" &&
+                    old.state !== "rejected" && old.manual_round_count === undefined &&
                     (await teamContext(old.rowKey)).clubId ===
                         brand.clubId &&
                     [

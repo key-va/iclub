@@ -77,7 +77,7 @@
 			action={() => joinGroup(group.rk)}
 			disabled={!$local.caller_id || mine?.state === 'pending'} />
 	{/if}
-	{#if team && isTeamMember(relationsOf(team.rk).find(row => row.rk === $local.caller_id && row.state !== 'left'))}
+	{#if team && !team.manual_round_count && isTeamMember(relationsOf(team.rk).find(row => row.rk === $local.caller_id && row.state !== 'left'))}
 		{@const teamId = team.rk}
 		<ActionConfirmation inline navigate={false} name="refresh data"
 			message={`refresh the ${team.name} schedules, results and standings?`}
