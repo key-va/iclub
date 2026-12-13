@@ -40,7 +40,9 @@
 	<RouteLink
 		href={hrefOf(round.rk)}
 		title={round.name}
-		description={roundResultNotice(round) ?? `${round.result} • ${round.ext_points_for ?? 0} - ${round.ext_points_against ?? 0} points`}
+		description={round.result
+			? roundResultNotice(round) ?? `${round.result} • ${round.ext_points_for ?? 0} - ${round.ext_points_against ?? 0} points`
+			: `season closed • ${round.date}`}
 	/>
 {:else}
 	{#snippet actions()}

@@ -32,7 +32,8 @@
 	);
 	const players = $derived(
 		relationsOf(id).filter(
-			(row) => typeOf(row.rk) === 'user' && entityOf(row.rk)
+			(row) => typeOf(row.rk) === 'user' && entityOf(row.rk) &&
+				(round?.state === 'complete' || !team || teamMembers.get(row.rk)?.state !== 'left')
 		)
 	);
 	const teamMembers = $derived(new Map(
@@ -58,6 +59,9 @@
 		teamRankOrder(teamMembers.get(first.rk)) - teamRankOrder(teamMembers.get(second.rk)) ||
 		nameOf(first.rk).localeCompare(nameOf(second.rk))
 	));
+	const groupLink = $derived(team && entityOf(team.rk)?.state === 'active'
+		? relationsOf(team.rk).find(row => typeOf(row.rk) === 'group') : undefined);
+
 </script>
 
 <div class="page">
@@ -76,7 +80,7 @@
 		<MessageThread parentId={id} />
 
 		<RouteLink
-			href={hrefOf(team.rk)}
+			href={hrefOf(groupLink?.rk ?? team.rk)}
 			title={nameOf(team.rk)}
 			description={typeOf(team.rk)}
 			image={imageOf(team.rk)}

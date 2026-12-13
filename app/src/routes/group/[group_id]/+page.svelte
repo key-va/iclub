@@ -7,17 +7,39 @@
 	import MessageThread from '#lib/components/messages/MessageThread.svelte';
 
 	import { page } from '$app/state';
-	import { entityOf } from '#lib/stores/guids.ts';
+	import { entityOf, hrefOf, imageOf, relationsOf } from '#lib/stores/guids.ts';
 
+	import HiddenOptions from '#lib/components/hiddenOptions.svelte';
+	import RouteLink from '#lib/components/routeLink.svelte';
+	import TeamSummary from '#lib/components/teams/TeamSummary.svelte';
+	import { teamView } from '#lib/components/rounds/roundRules.ts';
 	import EntityHeader from '#lib/components/EntityHeader.svelte';
 	const id = $derived(page.params.group_id ?? '');
 	const group = $derived(entityOf(id));
+	const teams = $derived(relationsOf(id).filter(row => row.rk.startsWith('team_'))
+		.flatMap(row => entityOf(row.rk) ?? []));
+	const current = $derived(teams.find(team => team.state === 'active'));
+	const past = $derived(teams.filter(team => team.state === 'complete')
+		.sort((a, b) => String(b.completed_at ?? b.rk).localeCompare(String(a.completed_at ?? a.rk))));
+
 </script>
 
 <div class="page">
 	{#if group}
 		<EntityHeader entity={group} />
 		<GroupSummary {group} />
+		{#if current}
+			<HiddenOptions title={current.name} description="current season" />
+			<TeamSummary team={teamView(current)} grouped />
+		{/if}
+		{#if past.length}
+			<HiddenOptions title="Past Seasons">
+				{#each past as team (team.rk)}
+					<RouteLink href={hrefOf(team.rk)} title={team.name}
+						description={String(team.ext_season ?? 'completed season')} image={imageOf(team.rk)} />
+				{/each}
+			</HiddenOptions>
+		{/if}
 
 		{#if group.state !== 'rejected'}<MessageThread parentId={id} />{/if}
 		<EntityAdmins entityId={id} title="Group Admins" />

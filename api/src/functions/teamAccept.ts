@@ -6,7 +6,9 @@ import { doEnsureRoundUsers } from "../services/doSyncTeam";
 import { isTeamAdmin } from "../services/teamRelations";
 
 export async function teamAccept(request: HttpRequest, context: InvocationContext) {
-    return withTeam(request, context, async ({ teamId, team, mine, data }) => {
+    return withTeam(request, context, async ({ teamId, team, mine, data, graph }) => {
+        if (graph.relations.some(row => row.rowKey.startsWith("group_")))
+            return reply(409, "Manage membership on the group page");
         if (team.state !== "active") return reply(409, "The team must be active");
         if (!isTeamAdmin(mine)) return reply(403, "Only a team administrator can do this");
         const user = data.user_id;

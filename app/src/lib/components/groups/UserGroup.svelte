@@ -10,6 +10,7 @@
 		type GuidRow
 	} from '#lib/stores/guids.ts';
 	import { acceptGroupMember } from '#lib/stores/remote.ts';
+	import UserTeam from '../teams/UserTeam.svelte';
 	import RouteLink from '../routeLink.svelte';
 	let { user, group }: { user: GuidRow; group: GuidRow } = $props();
 	const entity = $derived(entityOf(group.rk));
@@ -28,9 +29,15 @@
 				? 'group'
 				: 'pending'
 	);
+	const teamMembership = $derived(group.is_participant === true && relationsOf(group.rk)
+		.filter(row => row.rk.startsWith('team_') && entityOf(row.rk)?.state === 'active')
+		.flatMap(row => relationsOf(user.rk).filter(member => member.rk === row.rk && member.state !== 'left'))[0]);
+
 </script>
 
-{#if group.is_participant === true || group.state === 'pending'}
+{#if teamMembership && entity}
+	<UserTeam {user} team={teamMembership} group={entity} />
+{:else if group.is_participant === true || group.state === 'pending'}
 	<div class="group">
 		<RouteLink href={hrefOf(group.rk)} title={nameOf(group.rk)}
 			{description} image={imageOf(group.rk)} />

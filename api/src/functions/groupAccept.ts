@@ -1,10 +1,13 @@
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { client, get, reply, withGroup } from "../services/clubEntityRequests";
+import { locked, runTeamOperation } from "../services/teamActions";
+import { addCurrentTeamMember, groupTeams } from "../services/groupTeams";
 import { pendingApplicant, updateIfCurrent } from "../services/joinRejection";
 import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 
 export async function groupAccept(request: HttpRequest, context: InvocationContext) {
-    return withGroup(request, context, async ({ id, group, mine, links, data, notify }) => {
+    return withGroup(request, context, ({ id, group, caller_id, data, notify }) => runTeamOperation(context, () => locked(id, async () => {
+        const mine = await get(id, caller_id);
         if (group.state !== "active") return reply(409, "The group must be active");
         if (mine?.is_admin !== true)
             return reply(403, "Only a group admin can accept a player");
@@ -15,7 +18,18 @@ export async function groupAccept(request: HttpRequest, context: InvocationConte
             !(await get("user", userId))
         )
             return reply(400, "A valid user_id is required");
-        const applicant = links.find((row) => row.rowKey === userId);
+        const applicant = await get(id, userId);
+        if (applicant?.is_participant === true && applicant.state !== "left") {
+            const inverse = await get(userId, id);
+            const team = (await groupTeams(id)).find(row => row.state === "active" || row.state === "importing");
+            if (inverse?.is_participant === true && !team)
+                return reply(409, "This player has no pending request");
+            const { partitionKey, rowKey, timestamp, etag, ...attributes } = applicant;
+            await client.upsertEntity({ partitionKey: userId, rowKey: id, ...attributes }, "Replace");
+            await addCurrentTeamMember(id, userId, applicant.is_admin === true);
+            await doGuidsToPrivate();
+            return reply(200, "Player accepted");
+        }
         if (!pendingApplicant(applicant))
             return reply(409, "This player has no pending request");
         const { partitionKey, rowKey, etag, timestamp, state, ...attributes } =
@@ -24,6 +38,7 @@ export async function groupAccept(request: HttpRequest, context: InvocationConte
         if (!(await updateIfCurrent(applicant, membership, "Replace")))
             return reply(409, "This join request has already changed");
         await client.upsertEntity({ partitionKey: userId, rowKey: id, ...membership }, "Replace");
+        await addCurrentTeamMember(id, userId, applicant.is_admin === true);
         await doGuidsToPrivate();
         await notify(
             [userId],
@@ -32,7 +47,7 @@ export async function groupAccept(request: HttpRequest, context: InvocationConte
             id,
         );
         return reply(200, "Player accepted");
-    });
+    }, "group")));
 }
 
 app.http("groupAccept", {

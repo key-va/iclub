@@ -5,7 +5,9 @@ import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { isTeamAdmin } from "../services/teamRelations";
 
 export async function teamJoin(request: HttpRequest, context: InvocationContext) {
-    return withTeam(request, context, async ({ teamId, team, caller_id, mine }) => {
+    return withTeam(request, context, async ({ teamId, team, caller_id, mine, graph }) => {
+        if (graph.relations.some(row => row.rowKey.startsWith("group_")))
+            return reply(409, "Manage membership on the group page");
         if (team.state !== "active") return reply(409, "The team must be active");
         const requester = caller_id.startsWith("user_")
             ? await get("user", caller_id)

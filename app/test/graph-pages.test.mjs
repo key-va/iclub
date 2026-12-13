@@ -78,6 +78,26 @@ async function output(type, caller = 'user_admin', viewedId, items = fixture(), 
 }
 function hasAction(html, name) { return html.includes(`aria-label="${name}"`); }
 
+test('group shows its current team rounds and links to archived seasons', async () => {
+    const rows = [
+        ...fixture(),
+        { pk: 'group_test', rk: 'team_test' }, { pk: 'team_test', rk: 'group_test' },
+        { pk: 'team', rk: 'team_archived', name: 'Previous team', state: 'complete', ext_season: 'Spring 2026' },
+        { pk: 'group_test', rk: 'team_archived' }, { pk: 'team_archived', rk: 'group_test' }
+    ];
+    const group = await output('group', 'user_admin', 'group_test', rows);
+    assert.match(group, /Team A[\s\S]*Round 1[\s\S]*Past Seasons[\s\S]*href="\/team\/team_archived">Previous team/);
+    assert.ok(hasAction(group, 'end team'));
+    assert.ok(hasAction(group, 'remove'));
+    assert.doesNotMatch(group, /aria-label="leave team"|aria-label="Team Admins"/);
+    const profile = await output('user', 'user_alice', 'user_alice', rows);
+    assert.match(profile, /href="\/group\/group_test">Social group[\s\S]*Round 1/);
+    assert.doesNotMatch(profile, /href="\/team\/team_test"/);
+    const archived = await output('team', 'user_admin', 'team_archived', rows);
+    assert.match(archived, /Past Rounds[\s\S]*href="\/group\/group_test">Social group/);
+    assert.doesNotMatch(archived, /aria-label="refresh data"|aria-label="leave team"/);
+});
+
 test('pending creations are visible to their creator and club approvals only to the reviewing admin', async () => {
     const rows = fixture();
     rows.push(
@@ -413,7 +433,7 @@ test('Club details are public and the signed-in directory lists browsable entiti
     assert.match(signedIn, /Active draw/);
     assert.doesNotMatch(signedIn, /Pending team|Pending group|Pending comp|Finished draw/);
     const directory = signedIn.replaceAll(/<!--.*?-->/g, '');
-    assert.match(directory, /<section aria-label="Ladders and Leagues" data-count="2"><\/section>\s*<div class="group">[\s\S]*?Open ladder[\s\S]*?Open league<\/a><p>league<\/p><\/article>\s*<\/div>\s*<article><a href="\/ladder\/create">New Ladder[\s\S]*?<a href="\/league\/create">New League[\s\S]*?<section aria-label="Competitions" data-count="2"><\/section>\s*<div class="group">[\s\S]*?Open entries<\/a><p>comp<\/p><\/article>\s*<\/div>\s*<article><a href="\/comp\/create">New Competition[\s\S]*?<section aria-label="Teams and Groups" data-count="0"[\s\S]*?<a href="\/team\/create">New Team[\s\S]*?<a href="\/group\/create">New Group[\s\S]*?<section aria-label="Users"/);
+    assert.match(directory, /<section aria-label="Ladders and Leagues" data-count="2"><\/section>\s*<div class="group">[\s\S]*?Open ladder[\s\S]*?Open league<\/a><p>league<\/p><\/article>\s*<\/div>\s*<article><a href="\/ladder\/create">New Ladder[\s\S]*?<a href="\/league\/create">New League[\s\S]*?<section aria-label="Competitions" data-count="2"><\/section>\s*<div class="group">[\s\S]*?Open entries<\/a><p>comp<\/p><\/article>\s*<\/div>\s*<article><a href="\/comp\/create">New Competition[\s\S]*?<section aria-label="Teams and Groups" data-count="0"[\s\S]*?<a href="\/group\/create">New Group[\s\S]*?<section aria-label="Users"/);
     assert.match(signedIn, /<section aria-label="Users">[\s\S]*href="\/user\/user_alice">Alice[\s\S]*href="\/user\/user_bob">Bob[\s\S]*?<\/section>/);
     assert.doesNotMatch(signedIn, /aria-label="More Options"/);
     assert.doesNotMatch(html, /href="\/(?:ladder|league|comp|team|group)\/create"/);

@@ -25,7 +25,7 @@
 	import RouteLink from '#lib/components/routeLink.svelte';
 
 	import HiddenOptions from '#lib/components/hiddenOptions.svelte';
-	let { team }: { team: GuidRow } = $props();
+	let { team, grouped = false }: { team: GuidRow; grouped?: boolean } = $props();
 	const id = $derived(team.rk);
 	const users = $derived(
 		relationsOf(id).filter(
@@ -68,8 +68,8 @@
 	const laterRounds = $derived(futureRounds.filter((round) => round.rk !== nextRound?.rk));
 </script>
 
-<TeamActions {team} section="primary" />
-{#if team.state === 'active'}
+<TeamActions {team} {grouped} section="primary" />
+{#if team.state === 'active' || team.state === 'complete'}
 	{#if admin && pending.length}
 		<div class="group">
 			{#each pending as user (user.rk)}
@@ -89,7 +89,7 @@
 		</div>
 	{/if}
 
-	{#if nextRound}<TeamRound {team} round={nextRound} featured />{/if}
+	{#if team.state === 'active' && nextRound}<TeamRound {team} round={nextRound} featured />{/if}
 	{#if standings.length}
 		<div class="group">
 			<HiddenOptions title="Leaderboard" badge={standings.length} />
@@ -103,6 +103,7 @@
 		</div>
 	{/if}
 
+	{#if team.state === 'active'}
 	<div class="group">
 		<HiddenOptions title="Future Rounds" badge={laterRounds.length + finalsDates.length} />
 		{#each laterRounds as round (round.rk)}
@@ -118,8 +119,10 @@
 		{/each}
 	</div>
 
+	{/if}
+
 	<HiddenOptions title="Past Rounds">
-		{#each rounds.filter((r) => r.result) as round (round.rk)}
+		{#each rounds.filter((r) => r.result || team.state === 'complete') as round (round.rk)}
 			<TeamRound {team} {round} past />
 		{/each}
 	</HiddenOptions>
@@ -131,5 +134,7 @@
 	</HiddenOptions>
 {/if}
 
-<EntityAdmins entityId={id} title="Team Admins" isAdmin={isTeamAdmin} />
-<TeamActions {team} section="options" />
+{#if !grouped}
+	<EntityAdmins entityId={id} title="Team Admins" isAdmin={isTeamAdmin} />
+	<TeamActions {team} section="options" />
+{/if}

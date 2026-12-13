@@ -38,7 +38,6 @@
 		{ type: 'ladder', title: 'Ladders', createTitle: 'New Ladder', createDescription: 'create a new ladder' },
 		{ type: 'comp', title: 'Competitions', createTitle: 'New Competition', createDescription: 'create a new competition' },
 		{ type: 'group', title: 'Groups', createTitle: 'New Group', createDescription: 'create a new group' },
-		{ type: 'team', title: 'Teams', createTitle: 'New Team', createDescription: 'create a new team' },
 		{ type: 'league', title: 'Leagues', createTitle: 'New League', createDescription: 'create a new league' }
 	];
 	const search = $derived(filter.trim());
@@ -137,7 +136,7 @@
 				{/if}
 				{#each section.types.flatMap(type => sections.filter(option => option.type === type)) as option (option.type)}
 					<RouteLink
-						href={`/${option.type}/create${option.type === 'team' ? '' : nameQuery}`}
+						href={`/${option.type}/create${nameQuery}`}
 						title={option.createTitle}
 						description={option.createDescription}
 					/>

@@ -15,7 +15,7 @@
 	import ActionQuick from '../ActionQuick.svelte';
 	let { team, user, above, below }: { team: GuidRow; user: GuidRow; above?: GuidRow; below?: GuidRow } = $props();
 	const admin = $derived(
-		isTeamAdmin(relationsOf(team.rk).find((row) => row.rk === $local.caller_id))
+		team.state === 'active' && isTeamAdmin(relationsOf(team.rk).find((row) => row.rk === $local.caller_id))
 	);
 	const pending = $derived(user.state === 'pending');
 	const rank = $derived(teamRankOrder(user));

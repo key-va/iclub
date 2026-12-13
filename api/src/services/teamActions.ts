@@ -56,21 +56,21 @@ export async function push(
 }
 // Serialize mutations to the same team/round across function instances using the existing entity's ETag.
 // A crashed invocation's lease expires; no new storage row or entity type is introduced.
-export async function locked<T>(teamId: string, action: () => Promise<T>): Promise<T> {
-    const row = await client.getEntity("team", teamId);
+export async function locked<T>(teamId: string, action: () => Promise<T>, type: "team" | "group" = "team"): Promise<T> {
+    const row = await client.getEntity(type, teamId);
     if (
         Math.max(
             Number(row.operation_guard) || 0,
             Number(row.operation_until) || 0,
         ) > Date.now()
     )
-        throw Object.assign(Error("Team update in progress; please retry"), {
+        throw Object.assign(Error("Update in progress; please retry"), {
             statusCode: 409,
         });
     try {
         await client.updateEntity(
             {
-                partitionKey: "team",
+                partitionKey: type,
                 rowKey: teamId,
                 operation_guard: Date.now() + 180000,
             },
@@ -80,7 +80,7 @@ export async function locked<T>(teamId: string, action: () => Promise<T>): Promi
     } catch (e: any) {
         if (e.statusCode === 412)
             throw Object.assign(
-                Error("Team update in progress; please retry"),
+                Error("Update in progress; please retry"),
                 { statusCode: 409 },
             );
         throw e;
@@ -90,7 +90,7 @@ export async function locked<T>(teamId: string, action: () => Promise<T>): Promi
     } finally {
         try {
             await client.updateEntity(
-                { partitionKey: "team", rowKey: teamId, operation_guard: 0 },
+                { partitionKey: type, rowKey: teamId, operation_guard: 0 },
                 "Merge",
             );
         } catch (error: any) {

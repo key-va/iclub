@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { local } from '#lib/stores/local.ts';
 	import {
-		relationsOf,
+		entityOf, relationsOf,
 		nameOf,
 		hrefOf,
 		imageOf,
@@ -14,7 +14,7 @@
 		$props();
 	const membership = $derived(relationsOf(team.rk).find((row) => row.rk === $local.caller_id));
 	const admin = $derived(isTeamAdmin(membership));
-	const openRound = $derived(!['complete', 'eliminated'].includes(String(round.state)));
+	const openRound = $derived(entityOf(team.rk)?.state !== 'complete' && !['complete', 'eliminated'].includes(String(round.state)));
 	const canEditOwn = $derived(openRound && user.rk === $local.caller_id && isTeamMember(membership));
 	const canManage = $derived(openRound && admin);
 </script>

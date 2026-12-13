@@ -6,6 +6,8 @@
 	import ActionConfirmation from '#lib/components/ActionConfirmation.svelte';
 
 	import { onMount } from 'svelte';
+	import { page } from '$app/state';
+	import { entityOf, relationsOf } from '#lib/stores/guids.ts';
 	import { goto } from '$app/navigation';
 	import { local } from '#lib/stores/local.ts';
 	import { branding } from '#lib/stores/branding.ts';
@@ -13,6 +15,9 @@
 
 	import EntityHeader from '#lib/components/EntityHeader.svelte';
 	type Option = { id: string; name: string };
+	const groupId = $derived(page.url.searchParams.get('group_id') ?? '');
+	const canImport = $derived(entityOf(groupId)?.state === 'active' &&
+		relationsOf(groupId).some(row => row.rk === $local.caller_id && row.is_admin === true && row.state !== 'left'));
 	let minToField = $state<number | undefined>();
 	const validMinimum = $derived(minToField === undefined || (Number.isSafeInteger(minToField) && minToField >= 1));
 	let association = $state('');
@@ -234,10 +239,11 @@
 	<PageActions open={showHelp} onclick={() => (showHelp = !showHelp)}>
 		<ActionConfirmation
 			inline
-			name="request team"
-			message={`create team ${teamName}?`}
+			name="import team"
+			message={`Import ${teamName} into this group?`}
 			action={() =>
 				createTeam({
+					group_id: groupId,
 					association,
 					competition,
 					section,
@@ -245,7 +251,7 @@
 					min_to_field: minToField,
 					...(image ? { image } : {})
 				})}
-			disabled={!team || !validMinimum || loading || !$branding.clubId}
+			disabled={!canImport || !team || !validMinimum || loading || !$branding.clubId}
 		/>
 	</PageActions>
 </div>

@@ -283,6 +283,7 @@ export const activitySections = [
 
 export function isBrowsableEntity(entity: GuidRow | undefined): entity is GuidRow {
 	return !!entity && ['ladder', 'team', 'group', 'comp', 'league'].includes(entity.pk) &&
+		(entity.pk !== 'team' || !relationsOf(entity.rk).some(row => row.rk.startsWith('group_'))) &&
 		(entity.state === 'active' || (entity.pk === 'comp' && entity.state === 'open'));
 }
 

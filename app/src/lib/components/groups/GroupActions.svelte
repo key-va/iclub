@@ -5,8 +5,8 @@
 	import EntityActions from '../EntityActions.svelte';
 	import ActionConfirmation from '../ActionConfirmation.svelte';
 	import { local } from '#lib/stores/local.ts';
-	import { relationsOf, type GuidRow } from '#lib/stores/guids.ts';
-	import { joinGroup, leaveGroup, activateGroup } from '#lib/stores/remote.ts';
+	import { entityOf, relationsOf, type GuidRow } from '#lib/stores/guids.ts';
+	import { joinGroup, leaveGroup, activateGroup, endGroupTeam } from '#lib/stores/remote.ts';
 	let {
 		group,
 		summary,
@@ -26,6 +26,9 @@
 				(row) => row.rk === $local.caller_id && row.is_admin === true
 			)
 	);
+	const currentTeam = $derived(relationsOf(group.rk).filter(row => row.rk.startsWith('team_'))
+		.map(row => entityOf(row.rk)).find(team => team?.state === 'active' || team?.state === 'importing'));
+
 </script>
 
 {#snippet membershipOptions()}
@@ -34,6 +37,16 @@
 			action={() => leaveGroup(group.rk)} />
 	{/if}
 	{#if mine?.is_admin === true}
+		{#if group.state === 'active'}
+			{#if currentTeam?.state === 'active'}
+				{@const teamId = currentTeam.rk}
+				<ActionConfirmation inline name="end team" message={`End ${currentTeam.name} and move it to past seasons?`}
+					action={() => endGroupTeam(group.rk, teamId)} />
+			{:else}
+				<ActionLink href={`/team/create?group_id=${encodeURIComponent(group.rk)}`}
+					name={currentTeam ? 'resume import' : 'import team'} />
+			{/if}
+		{/if}
 		<ActionLink href={`/group/${group.rk}/edit`} name="edit" />
 	{/if}
 {/snippet}

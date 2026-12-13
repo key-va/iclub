@@ -113,11 +113,12 @@ Module._load = function (id) {
         };
     return original.apply(this, arguments);
 };
-const groupActions = ["create", "activate", "join", "accept", "update", "leave"];
+const groupActions = ["create", "activate", "join", "accept", "update", "leave", "remove"];
 const compActions = ["create", "activate", "join", "accept", "leave", "seed", "unseed", "draw", "score", "correct", "forfeit"];
 for (const [type, actions] of [["group", groupActions], ["comp", compActions]]) {
     for (const action of actions) require(`../dist/src/functions/${type}${action[0].toUpperCase()}${action.slice(1)}`);
 }
+require("../dist/src/functions/groupEndTeam");
 const { messageCreate } = require("../dist/src/functions/messageCreate");
 const context = { log() {}, warn() {} };
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0x01]);
@@ -754,7 +755,9 @@ test("An interrupted legacy competition result migrates and resumes without losi
 test("Groups and competitions register one named POST endpoint per action", () => {
     for (const [type, actions] of [["group", groupActions], ["comp", compActions]]) {
         const registered = [...routes.keys()].filter(route => route.startsWith(`${type}/`));
-        assert.deepEqual(registered.sort(), actions.map(action => routeFor(type, action)).sort());
+        const expected = actions.map(action => routeFor(type, action));
+        if (type === "group") expected.push("group/{group_id}/end-team");
+        assert.deepEqual(registered.sort(), expected.sort());
         for (const action of actions) {
             const endpoint = routes.get(routeFor(type, action));
             assert.equal(endpoint.name, `${type}${action[0].toUpperCase()}${action.slice(1)}`);

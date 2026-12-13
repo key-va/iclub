@@ -244,6 +244,11 @@ export function navigationHref(subject: string): string {
 	return hrefOf(subject);
 }
 
+export const removeGroupMember = (id: string, userId: string) =>
+	mutateWithSubject(`group/${id}/remove`, { user_id: userId });
+export const endGroupTeam = (id: string, teamId: string) =>
+	mutateWithSubject(`group/${id}/end-team`, { team_id: teamId });
+
 export const awayLadder = (id: string) =>
 	mutateWithSubject(`ladder/${id}/away`);
 export const returnLadder = (id: string) =>

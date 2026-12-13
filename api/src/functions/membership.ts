@@ -14,6 +14,7 @@ import { doGuidsToPrivate } from '../services/doGuidsToPrivate';
 import { doCompleteMatch } from '../services/doCompleteMatch';
 import { doCompetitorUsers } from '../services/doCompetitorUsers';
 import { doSendPush } from '../services/doSendPush';
+import { removeCurrentTeamMember } from '../services/groupTeams';
 import { rankedTeamMembers, saveTeamRankOrder } from '../services/teamRelations';
 
 const client = new TableClient(
@@ -55,7 +56,8 @@ export async function membershipAction(
 	request: HttpRequest,
 	context: InvocationContext,
 	type: 'ladder' | 'team' | 'group',
-	action: 'away' | 'return' | 'leave'
+	action: 'away' | 'return' | 'leave',
+	removeMember = false
 ): Promise<HttpResponseInit> {
 	const id = request.params[`${type}_id`];
 	let body;
@@ -83,9 +85,16 @@ export async function membershipAction(
 	} catch (error) {
 		return reply(401, error instanceof Error ? error.message : 'Unauthorised');
 	}
+	const target = removeMember ? body?.data?.user_id : caller_id;
+	if (typeof target !== 'string' || !target.startsWith('user_')) return reply(400, 'A valid member is required');
+	if (removeMember && (await get(id, caller_id))?.is_admin !== true)
+		return reply(403, 'Only a group admin can remove a member');
+	if (type === 'team' && (await links(id)).some(row => row.rowKey.startsWith('group_')))
+		return reply(409, 'Manage membership on the group page');
+
 	const entity = await get(type, id);
 	if (!entity) return reply(404, `${type} not found`);
-	const mine = await get(id, caller_id);
+	const mine = await get(id, target);
 	if (mine?.state === 'rejecting') return reply(409, 'Your request is being cleared');
 	if (!mine || mine.state === 'left')
 		return reply(409, `You are not associated with this ${type}`);
@@ -108,19 +117,22 @@ export async function membershipAction(
 		throw error;
 	}
 	try {
-		const current = await get(id, caller_id);
+		if (removeMember && (await get(id, caller_id))?.is_admin !== true)
+			return reply(403, 'Only a group admin can remove a member');
+		const current = await get(id, target);
 		if (current?.state === 'rejecting') return reply(409, 'Your request is being cleared');
 		if (!current || current.state === 'left')
 			return reply(409, `You are not associated with this ${type}`);
-		return await changeMembership(
+		const response = await changeMembership(
 			id,
 			context,
 			type,
 			action,
 			entity,
 			current,
-			caller_id
+			target
 		);
+		return removeMember && response.status === 200 ? reply(200, 'Member removed', id) : response;
 	} finally {
 		try {
 			await client.updateEntity(
@@ -211,6 +223,7 @@ async function changeMembership(
 		}
 	}
 	if (action === 'leave') {
+		if (type === 'group') await removeCurrentTeamMember(id, caller_id);
 		if (type === 'ladder') {
 			const current = attrs((await get(id, competitor)) ?? {});
 			delete current.rank;

@@ -20,7 +20,7 @@
 	import UserRound from '../rounds/UserRound.svelte';
 	import RouteLink from '../routeLink.svelte';
 	import HiddenOptions from '../hiddenOptions.svelte';
-	let { user, team }: { user: GuidRow; team: GuidRow } = $props();
+	let { user, team, group }: { user: GuidRow; team: GuidRow; group?: GuidRow } = $props();
 	const entity = $derived(entityOf(team.rk));
 	const member = $derived(isTeamMember(team));
 	const rank = $derived(teamRankOrder(team));
@@ -45,11 +45,11 @@
 
 <div class="group">
 	<RouteLink
-		href={hrefOf(team.rk)}
-		title={nameOf(team.rk)}
+		href={hrefOf(group?.rk ?? team.rk)}
+		title={group?.name ?? nameOf(team.rk)}
 		{description}
 		detail={member && Number.isFinite(rank) ? rankDetail : undefined}
-		image={imageOf(team.rk)}
+		image={imageOf(group?.rk ?? team.rk)}
 	/>
 	{#if canReview}
 		<ProfileJoinActions entityId={team.rk} userId={user.rk}

@@ -32,7 +32,7 @@ const dependencies: Record<string, ReadonlySet<string>> = {
     ladder: new Set(["user", "pair", "match", "message"]),
     comp: new Set(["user", "pair", "round", "match", "message"]),
     team: new Set(["user", "round", "match", "message"]),
-    group: new Set(["user", "message"]),
+    group: new Set(["user", "message", "team"]),
     round: new Set(["user", "pair", "match", "message"]),
     match: new Set(["user", "pair", "message"]),
     pair: new Set(["user"]),

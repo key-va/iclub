@@ -44,7 +44,7 @@ function finalsRoundId(teamId: string, key: string) {
 }
 
 // Repair missing links as well as populating new members/rounds. Existing roles are never replaced.
-export async function doEnsureRoundUsers(teamId: string) {
+export async function doEnsureRoundUsers(teamId: string, futureOnly = false) {
     const relations = [];
     for await (const row of client.listEntities({
         queryOptions: { filter: odata`PartitionKey eq ${teamId}` },
@@ -53,7 +53,8 @@ export async function doEnsureRoundUsers(teamId: string) {
     const members = relations.filter(
         (r) => r.rowKey.startsWith("user_") && isTeamMember(r),
     );
-    for (const round of relations.filter((r) => r.rowKey.startsWith("round_")))
+    for (const round of relations.filter((r) => r.rowKey.startsWith("round_"))) {
+        if (futureOnly && (await client.getEntity("round", round.rowKey)).state === "complete") continue;
         for (const user of members) {
             let existing;
             try {
@@ -73,6 +74,7 @@ export async function doEnsureRoundUsers(teamId: string) {
                     role: existing?.role ?? inverse?.role ?? "pending",
                 });
         }
+    }
 }
 
 // Preserve unrelated relationship attributes while updating the derived outcome and home flag.
@@ -116,7 +118,7 @@ export async function doSyncTeam(
 ) {
     const graph = await teamContext(teamId);
     const team = graph.team;
-    if (team.state !== "active")
+    if (team.state !== "active" && team.state !== "importing")
         throw Error("Only an active team can be synchronised");
     const mapping = teamMapping(team);
     const source =
@@ -335,11 +337,12 @@ export async function doSyncTeam(
         } else if (relationChanged(roundRelations.get(rowKey), relation))
             updated++;
     }
-    await doEnsureRoundUsers(teamId);
+    await doEnsureRoundUsers(teamId, team.state !== "importing" && graph.relations.some(row => row.rowKey.startsWith("group_")));
     const attributes = teamAttributes(team);
     const standing = source.standings.find((s) => s.name === team.name);
     await doUpsertEntity("team", teamId, {
         ...attributes,
+        state: "active",
         ext_standings: JSON.stringify(source.standings),
         ext_calendar: JSON.stringify(source.calendar),
         ...(standing

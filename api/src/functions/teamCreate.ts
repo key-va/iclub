@@ -1,6 +1,6 @@
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { odata } from "@azure/data-tables";
-import { client, get, push, relations, reply, runTeamOperation, teamRequest } from "../services/teamActions";
+import { client, get, locked, push, relations, reply, runTeamOperation, teamRequest } from "../services/teamActions";
 import { doNewGuid } from "../services/doNewGuid";
 import { doUpsertEntity } from "../services/doUpsertEntity";
 import { doUpsertRelation } from "../services/doUpsertRelation";
@@ -8,9 +8,19 @@ import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { doAssetToPublic } from "../services/doAssetToPublic";
 import { doClubForOrigin } from "../services/doClubForOrigin";
 import { providerFor } from "../services/trols";
-import { teamMapping } from "../services/doSyncTeam";
+import { doSyncTeam, teamMapping } from "../services/doSyncTeam";
 import { teamExternalFields, externalTeamKey } from "../services/competitionData";
-import { teamContext } from "../services/teamRelations";
+import { groupTeams } from "../services/groupTeams";
+import { rankedTeamMembers, teamContext } from "../services/teamRelations";
+
+async function saveTeamImage(id: string, clubId: string, image?: Buffer) {
+    try {
+        await doAssetToPublic(image ?? { publicName: `${clubId}.jpg` }, `${id}.jpg`);
+    } catch (error: any) {
+        if (image || error?.statusCode !== 404) throw error;
+        await doAssetToPublic("icon-00.jpg", `${id}.jpg`);
+    }
+}
 
 export async function teamCreate(request: HttpRequest, context: InvocationContext) {
     const input = await teamRequest(request, context);
@@ -60,6 +70,56 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
                 image[2] !== 255
             )
                 return reply(400, "Image must be a JPEG of 1MB or less");
+        }
+        if (data.group_id !== undefined) {
+            const groupId = data.group_id;
+            if (typeof groupId !== "string" || !groupId.startsWith("group_"))
+                return reply(400, "A group is required");
+            if (!await get("group", groupId) || !await get(brand.clubId, groupId))
+                return reply(404, "Group not found in this club");
+            return locked(groupId, async () => {
+                const group = await get("group", groupId);
+                const members = await relations(groupId);
+                if (!members.some(row => row.rowKey === caller_id && row.is_admin === true && row.state !== "left"))
+                    return reply(403, "Only a group admin can import a team");
+                if (group?.state !== "active") return reply(409, "The group must be active");
+                const teams = await groupTeams(groupId);
+                const key = externalTeamKey(mapping);
+                const current = teams.find(row => row.state === "active" || row.state === "importing");
+                if (current?.state === "active" && current.external_key === key)
+                    return reply(200, "Team already imported", undefined, groupId);
+                if (current && (current.state !== "importing" || current.external_key !== key))
+                    return reply(409, "End the current team before importing another");
+                if (teams.some(row => row.state === "complete" && row.external_key === key))
+                    return reply(409, "This team season has already been imported");
+                const snapshot = await providerFor("trols").snapshot(mapping);
+                const id = current?.rowKey ?? doNewGuid("team");
+                const previous = teams.find(row => row.state === "complete");
+                const participants = members.filter(row => row.rowKey.startsWith("user_") &&
+                    row.is_participant === true && row.state !== "left");
+                const memberIds = new Set(participants.map(row => row.rowKey));
+                const previousRank = previous ? rankedTeamMembers(await relations(previous.rowKey))
+                    .filter(row => memberIds.has(row.rowKey)) : [];
+                const ranks = new Map(previousRank.map((row, index) => [row.rowKey, index + 1]));
+                if (!current) {
+                    await saveTeamImage(id, brand.clubId, image);
+                    await doUpsertRelation(id, brand.clubId);
+                    await doUpsertRelation(groupId, id);
+                    await doUpsertEntity("team", id, {
+                        ...teamExternalFields(mapping), name: mapping.name, min_to_field: minToField,
+                        external_key: key, state: "importing", operation_guard: 0
+                    });
+                }
+                await locked(id, async () => {
+                    for (const member of participants)
+                        await doUpsertRelation(id, member.rowKey, {
+                            is_member: true, is_admin: member.is_admin === true,
+                            ...(ranks.has(member.rowKey) ? { rank: ranks.get(member.rowKey) } : {})
+                        });
+                    await doSyncTeam(id, snapshot);
+                });
+                return reply(201, "Team imported", undefined, groupId);
+            }, "group");
         }
         // A short club-entity lease protects duplicate checks across independent API instances.
         const club = await client.getEntity("club", brand.clubId);
@@ -115,16 +175,7 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
                 }
             }
             const id = doNewGuid("team");
-            try {
-                await doAssetToPublic(
-                    image ?? { publicName: `${brand.clubId}.jpg` },
-                    `${id}.jpg`,
-                );
-            } catch (e: any) {
-                if (!image && e.statusCode === 404)
-                    await doAssetToPublic("icon-00.jpg", `${id}.jpg`);
-                else throw e;
-            }
+            await saveTeamImage(id, brand.clubId, image);
             await doUpsertRelation(id, brand.clubId);
             await doUpsertRelation(id, caller_id, {
                 is_admin: true,

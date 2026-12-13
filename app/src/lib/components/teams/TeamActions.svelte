@@ -10,8 +10,8 @@
 	import { joinTeam, leaveTeam, activateTeam, syncTeam } from '#lib/stores/remote.ts';
 	let {
 		team,
-		section = 'all'
-	}: { team: GuidRow; section?: 'all' | 'primary' | 'options' } = $props();
+		section = 'all', grouped = false
+	}: { team: GuidRow; grouped?: boolean; section?: 'all' | 'primary' | 'options' } = $props();
 	let syncMessage = $state('');
 	const mine = $derived(
 		relationsOf(team.rk).find(
@@ -41,7 +41,7 @@
 
 <EntityActions
 	{section}
-	options={(team.state === 'active' && mine) || (team.state === 'pending' && isTeamAdmin(mine)) ? membershipOptions : undefined}
+	options={!grouped && ((team.state === 'active' && mine) || (team.state === 'pending' && isTeamAdmin(mine))) ? membershipOptions : undefined}
 	summary={teamDescription(team)}
 >
 	{#snippet help()}<HelpText topic="feature.team" />{/snippet}
@@ -67,7 +67,7 @@
 			action={() => syncTeam(team.rk)}
 			onsuccess={(result) => { syncMessage = result.message; }}
 		/>
-	{:else if team.state === 'active' && (!mine || mine.state === 'pending')}
+	{:else if !grouped && team.state === 'active' && (!mine || mine.state === 'pending')}
 		<ActionConfirmation inline arrow showLabel name="request to join" message={`request to join ${team.name}?`}
 			action={() => joinTeam(team.rk)}
 			disabled={!$local.caller_id || mine?.state === 'pending'} />
