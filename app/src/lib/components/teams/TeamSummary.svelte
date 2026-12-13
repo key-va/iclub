@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import EntityAdmins from '#lib/components/EntityAdmins.svelte';
 	import TeamActions from './TeamActions.svelte';
 	import TeamRound from '#lib/components/teams/TeamRound.svelte';
@@ -25,8 +26,9 @@
 	import RouteLink from '#lib/components/routeLink.svelte';
 
 	import HiddenOptions from '#lib/components/hiddenOptions.svelte';
-	let { team, grouped = false }: { team: GuidRow; grouped?: boolean } = $props();
+	let { team, grouped = false, beforeMembers, showPrimary = true }: { team: GuidRow; grouped?: boolean; beforeMembers?: Snippet; showPrimary?: boolean } = $props();
 	const id = $derived(team.rk);
+	const groupId = $derived(grouped ? relationsOf(id).find(row => typeOf(row.rk) === 'group')?.rk : undefined);
 	const users = $derived(
 		relationsOf(id).filter(
 			(row) =>
@@ -68,7 +70,7 @@
 	const laterRounds = $derived(futureRounds.filter((round) => round.rk !== nextRound?.rk));
 </script>
 
-<TeamActions {team} {grouped} section="primary" />
+{#if showPrimary}<TeamActions {team} {grouped} section="primary" />{/if}
 {#if team.state === 'active' || team.state === 'complete'}
 	{#if admin && pending.length}
 		<div class="group">
@@ -89,36 +91,34 @@
 		</div>
 	{/if}
 
-	{#if team.state === 'active' && nextRound}<TeamRound {team} round={nextRound} featured />{/if}
-	{#if standings.length}
+	{#if team.state === 'active' || standings.length}
 		<div class="group">
-			<HiddenOptions title="Leaderboard" badge={standings.length} />
-			{#each standings as standing (String(standing.name))}
-				<HiddenOptions
-					title={String(standing.name)}
-					description={`${standing.points} points • ${standing.wins} wins`}
-					badge={String(standing.rank)}
-				></HiddenOptions>
-			{/each}
-		</div>
-	{/if}
-
-	{#if team.state === 'active'}
-	<div class="group">
-		<HiddenOptions title="Future Rounds" badge={laterRounds.length + finalsDates.length} />
-		{#each laterRounds as round (round.rk)}
-			{#if round.state === 'eliminated'}
-				<HiddenOptions title={round.name} description={`eliminated • ${round.date}`} />
-			{:else}
-				<TeamRound {team} {round} />
+			{#if team.state === 'active' && nextRound}
+				<TeamRound {team} round={nextRound} />
 			{/if}
-		{/each}
-
-		{#each finalsDates as final}
-			<HiddenOptions title={final.name} description={`pending • ${final.date}`} />
-		{/each}
-	</div>
-
+			{#if standings.length}
+				<HiddenOptions title="Standings" badge={standings.length} />
+				{#each standings as standing (String(standing.name))}
+					<HiddenOptions
+						title={String(standing.name)}
+						description={`${standing.points} points • ${standing.wins} wins`}
+						badge={String(standing.rank)}
+					/>
+				{/each}
+			{/if}
+			{#if team.state === 'active'}
+				{#each laterRounds as round (round.rk)}
+					{#if round.state === 'eliminated'}
+						<HiddenOptions title={round.name} description={`eliminated • ${round.date}`} />
+					{:else}
+						<TeamRound {team} {round} />
+					{/if}
+				{/each}
+				{#each finalsDates as final}
+					<HiddenOptions title={final.name} description={`pending • ${final.date}`} />
+				{/each}
+			{/if}
+		</div>
 	{/if}
 
 	<HiddenOptions title="Past Rounds">
@@ -127,9 +127,11 @@
 		{/each}
 	</HiddenOptions>
 
+	{@render beforeMembers?.()}
+
 	<HiddenOptions title="Team Members">
 		{#each members as user, index (user.rk)}
-			<TeamUser {team} {user} above={members[index - 1]} below={members[index + 1]} />
+			<TeamUser {team} {user} {groupId} above={members[index - 1]} below={members[index + 1]} />
 		{/each}
 	</HiddenOptions>
 {/if}

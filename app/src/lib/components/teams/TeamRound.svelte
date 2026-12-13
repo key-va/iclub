@@ -16,9 +16,8 @@
 	let {
 		team,
 		round,
-		past = false,
-		featured = false
-	}: { team: GuidRow; round: GuidRow; past?: boolean; featured?: boolean } = $props();
+		past = false
+	}: { team: GuidRow; round: GuidRow; past?: boolean } = $props();
 	const mine = $derived(
 		relationsOf(team.rk).find((row) => row.rk === $local.caller_id)
 	);
@@ -54,7 +53,6 @@
 		{description}
 		{colour}
 		dotLabel={roundAvailabilityLabel[colour]}
-		isWhite={featured}
 		children={actions}
 	/>
 {/if}

@@ -24,22 +24,28 @@
 
 </script>
 
+{#snippet pastSeasons()}
+	{#if past.length}
+		<HiddenOptions title="Past Seasons">
+			{#each past as team (team.rk)}
+				<RouteLink href={hrefOf(team.rk)} title={team.name}
+					description={String(team.ext_season ?? 'completed season')} image={imageOf(team.rk)} />
+			{/each}
+		</HiddenOptions>
+	{/if}
+{/snippet}
+
 <div class="page">
 	{#if group}
 		<EntityHeader entity={group} />
-		<GroupSummary {group} />
+		<GroupSummary {group} team={current?.state === 'active' ? current : undefined} />
 		{#if current}
-			<HiddenOptions title={current.name} description={current.state === 'active' ? 'current season' : 'pending club approval'} />
-			<TeamSummary team={teamView(current)} grouped />
+			{#if current.state !== 'active'}
+				<HiddenOptions title={current.name} description="pending club approval" />
+			{/if}
+			<TeamSummary team={teamView(current)} grouped showPrimary={current.state !== 'active'} beforeMembers={pastSeasons} />
 		{/if}
-		{#if past.length}
-			<HiddenOptions title="Past Seasons">
-				{#each past as team (team.rk)}
-					<RouteLink href={hrefOf(team.rk)} title={team.name}
-						description={String(team.ext_season ?? 'completed season')} image={imageOf(team.rk)} />
-				{/each}
-			</HiddenOptions>
-		{/if}
+		{#if current?.state !== 'active'}{@render pastSeasons()}{/if}
 
 		{#if group.state !== 'rejected'}<MessageThread parentId={id} />{/if}
 		<EntityAdmins entityId={id} title="Group Admins" />

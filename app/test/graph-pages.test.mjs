@@ -80,14 +80,18 @@ function hasAction(html, name) { return html.includes(`aria-label="${name}"`); }
 
 test('group shows its current team rounds and links to archived seasons', async () => {
     const rows = [
-        ...fixture(),
+        ...fixture().map(row => row.pk === 'team' ? { ...row, ext_association: 'brta' } : row),
         { pk: 'group_test', rk: 'team_test' }, { pk: 'team_test', rk: 'group_test' },
         { pk: 'team', rk: 'team_archived', name: 'Previous team', state: 'complete', ext_season: 'Spring 2026' },
         { pk: 'group_test', rk: 'team_archived' }, { pk: 'team_archived', rk: 'group_test' }
     ];
     const group = await output('group', 'user_admin', 'group_test', rows);
-    assert.match(group, /Team A[\s\S]*Round 1[\s\S]*Past Seasons[\s\S]*href="\/team\/team_archived">Previous team/);
+    assert.match(group, /<strong>Social group<\/strong>[\s\S]*BRTA • Division One[\s\S]*Round 1[\s\S]*Past Rounds[\s\S]*Past Seasons[\s\S]*href="\/team\/team_archived">Previous team[\s\S]*Team Members[\s\S]*Group Admins/);
+    assert.doesNotMatch(group, /1 member • 1 message|aria-label="Team A"/);
     assert.ok(hasAction(group, 'end team'));
+    const withoutTeam = await output('group', 'user_admin', 'group_test', fixture());
+    assert.match(withoutTeam.replaceAll(/<!--.*?-->/g, ''),
+        /Bob<\/a><p>waiting to join[\s\S]*<section aria-label="Group Members"><\/section>\s*<article[^>]*><a [^>]*>Alice/);
     const pendingRows = rows.map(row => row.pk === 'team' && row.rk === 'team_test'
         ? { ...row, state: 'pending' } : row);
     const pending = await output('group', 'user_admin', 'group_test', pendingRows);
@@ -96,7 +100,7 @@ test('group shows its current team rounds and links to archived seasons', async 
     assert.doesNotMatch(pending, /aria-label="end team"|aria-label="import team"|Future Rounds/);
     assert.equal(hasAction(await output('group', 'user_alice', 'group_test', pendingRows), 'approve team'), false);
     assert.ok(hasAction(group, 'remove'));
-    assert.doesNotMatch(group, /aria-label="leave team"|aria-label="Team Admins"/);
+    assert.doesNotMatch(group, /aria-label="leave team"|aria-label="Team Admins"|aria-label="Group Members"/);
     const profile = await output('user', 'user_alice', 'user_alice', rows);
     assert.match(profile, /href="\/group\/group_test">Social group[\s\S]*Round 1/);
     assert.doesNotMatch(profile, /href="\/team\/team_test"/);
@@ -174,8 +178,11 @@ test('team member roles and derived round details survive raw relation lookups',
     const html = await output('team', 'user_admin', undefined, items);
     assert.match(html, /Team A/);
     assert.doesNotMatch(html, /Division One • rank 2/);
-    assert.match(html, /data-colour="red" data-white="true"[^>]*><a href="\/round\/round_test">Round 1<\/a><p>no status • away • 2026-11-20/);
-    assert.match(html, /aria-label="refresh data"[\s\S]*no status • away • 2026-11-20[\s\S]*aria-label="Leaderboard"[\s\S]*aria-label="Future Rounds"[\s\S]*Round 2[\s\S]*aria-label="Past Rounds"[\s\S]*aria-label="Team Members"/);
+    assert.match(html, /data-colour="red"[^>]*><a href="\/round\/round_test">Round 1<\/a><p>no status • away • 2026-11-20/);
+    assert.match(html, /aria-label="refresh data"[\s\S]*no status • away • 2026-11-20[\s\S]*aria-label="Standings"[\s\S]*Round 2[\s\S]*aria-label="Past Rounds"[\s\S]*aria-label="Team Members"/);
+    assert.doesNotMatch(html, /aria-label="(?:Leaderboard|Future Rounds)"/);
+    assert.match(html.replaceAll(/<!--.*?-->/g, ''),
+        /<div class="group">\s*<article[^>]*><a href="\/round\/round_test">Round 1[\s\S]*?aria-label="Standings"[\s\S]*?Round 2[\s\S]*?<\/article>\s*<\/div>\s*<section aria-label="Past Rounds"/);
     assert.match(html, /Round 1/);
     assert.match(html, /2026-11-27/);
     assert.equal((html.match(/href="\/round\/round_test"/g) ?? []).length, 1);
@@ -187,7 +194,7 @@ test('team member roles and derived round details survive raw relation lookups',
         { pk: 'round_test', rk: 'user_waiting', role: 'pending' }
     ];
     const waiting = await output('team', 'user_admin', undefined, pendingRows);
-    assert.match(waiting, /data-colour="orange" data-white="true"[^>]*><a href="\/round\/round_test">Round 1<\/a>/);
+    assert.match(waiting, /data-colour="orange"[^>]*><a href="\/round\/round_test">Round 1<\/a>/);
     const member = await output('team', 'user_alice');
     assert.equal(hasAction(member, 'refresh data'), true);
     assert.equal(hasAction(await output('team', 'user_bob'), 'refresh data'), false);

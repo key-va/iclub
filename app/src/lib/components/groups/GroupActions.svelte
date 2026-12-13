@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isTeamMember } from '../rounds/roundRules.ts';
 	import HelpText from '#lib/components/HelpText.svelte';
 	import RejectCreationRequest from '#lib/components/RejectCreationRequest.svelte';
 	import ActionLink from '../ActionLink.svelte';
@@ -6,12 +7,14 @@
 	import ActionConfirmation from '../ActionConfirmation.svelte';
 	import { local } from '#lib/stores/local.ts';
 	import { entityOf, relationsOf, type GuidRow } from '#lib/stores/guids.ts';
-	import { joinGroup, leaveGroup, activateGroup, endGroupTeam } from '#lib/stores/remote.ts';
+	import { joinGroup, leaveGroup, activateGroup, endGroupTeam, syncTeam } from '#lib/stores/remote.ts';
 	let {
 		group,
+		team,
 		summary,
 		section = 'all'
-	}: { group: GuidRow; summary?: string; section?: 'all' | 'primary' | 'options' } = $props();
+	}: { group: GuidRow; team?: GuidRow; summary?: string; section?: 'all' | 'primary' | 'options' } = $props();
+	let syncMessage = $state('');
 	const mine = $derived(
 		relationsOf(group.rk).find(
 			(row) => row.rk === $local.caller_id && row.state !== 'left'
@@ -74,4 +77,15 @@
 			action={() => joinGroup(group.rk)}
 			disabled={!$local.caller_id || mine?.state === 'pending'} />
 	{/if}
+	{#if team && isTeamMember(relationsOf(team.rk).find(row => row.rk === $local.caller_id && row.state !== 'left'))}
+		{@const teamId = team.rk}
+		<ActionConfirmation inline navigate={false} name="refresh data"
+			message={`refresh the ${team.name} schedules, results and standings?`}
+			action={() => syncTeam(teamId)} onsuccess={result => { syncMessage = result.message; }} />
+	{/if}
 </EntityActions>
+
+
+{#if section !== 'options' && syncMessage}
+	<div class="row right"><p role="status">{syncMessage}</p></div>
+{/if}
