@@ -1374,6 +1374,11 @@ test("group seasons import one current team, carry ranks and preserve completed 
     assert.equal((await call("create", B, selections)).status, 403);
     assert.equal((await call("create", A, selections)).jsonBody.subject, group);
     const first = teams()[0].rowKey;
+    assert.equal(get("team", first).state, "pending");
+    assert.equal(get(first, B), undefined);
+    assert.equal((await call("activate", A, {}, first)).status, 403);
+    assert.equal((await call("create", A, { ...selections, competition: "NEXT" })).status, 409);
+    assert.equal((await call("activate", CLUBADMIN, {}, first)).jsonBody.subject, group);
     assert.equal(get("team", first).state, "active");
     assert.equal(get(first, B).is_member, true);
     assert.equal(get(first, U), undefined);
@@ -1392,6 +1397,8 @@ test("group seasons import one current team, carry ranks and preserve completed 
     assert.equal(get("team", first).state, "complete");
     assert.equal((await call("create", A, { ...selections, competition: "NEXT" })).status, 201);
     const second = teams().find(row => row.rowKey !== first).rowKey;
+    assert.equal(get("team", second).state, "pending");
+    assert.equal((await call("activate", CLUBADMIN, {}, second)).status, 200);
     assert.equal(get(second, B).rank, 1);
     assert.equal(get(second, U), undefined);
     assert.equal((await groupCall("leave", B)).status, 200);

@@ -88,6 +88,13 @@ test('group shows its current team rounds and links to archived seasons', async 
     const group = await output('group', 'user_admin', 'group_test', rows);
     assert.match(group, /Team A[\s\S]*Round 1[\s\S]*Past Seasons[\s\S]*href="\/team\/team_archived">Previous team/);
     assert.ok(hasAction(group, 'end team'));
+    const pendingRows = rows.map(row => row.pk === 'team' && row.rk === 'team_test'
+        ? { ...row, state: 'pending' } : row);
+    const pending = await output('group', 'user_admin', 'group_test', pendingRows);
+    assert.match(pending, /aria-label="Team A"/);
+    assert.ok(hasAction(pending, 'approve team'));
+    assert.doesNotMatch(pending, /aria-label="end team"|aria-label="import team"|Future Rounds/);
+    assert.equal(hasAction(await output('group', 'user_alice', 'group_test', pendingRows), 'approve team'), false);
     assert.ok(hasAction(group, 'remove'));
     assert.doesNotMatch(group, /aria-label="leave team"|aria-label="Team Admins"/);
     const profile = await output('user', 'user_alice', 'user_alice', rows);

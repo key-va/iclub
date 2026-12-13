@@ -239,8 +239,8 @@
 	<PageActions open={showHelp} onclick={() => (showHelp = !showHelp)}>
 		<ActionConfirmation
 			inline
-			name="import team"
-			message={`Import ${teamName} into this group?`}
+			name="request import"
+			message={`Request approval to import ${teamName}?`}
 			action={() =>
 				createTeam({
 					group_id: groupId,

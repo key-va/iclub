@@ -1,10 +1,12 @@
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { withTeam, get, push, reply } from "../services/teamActions";
+import { withTeam, get, locked, relations, push, reply } from "../services/teamActions";
 import { doUpsertEntity } from "../services/doUpsertEntity";
 import { doSyncTeam, teamMapping } from "../services/doSyncTeam";
 import { providerFor } from "../services/trols";
 import { teamAttributes } from "../services/competitionData";
-import { migrateTeamRelations } from "../services/teamRelations";
+import { doUpsertRelation } from "../services/doUpsertRelation";
+import { groupTeams } from "../services/groupTeams";
+import { migrateTeamRelations, rankedTeamMembers } from "../services/teamRelations";
 
 export async function teamActivate(request: HttpRequest, context: InvocationContext) {
     return withTeam(request, context, async ({ teamId, graph, team, caller_id }) => {
@@ -16,6 +18,41 @@ export async function teamActivate(request: HttpRequest, context: InvocationCont
                 403,
                 "Only the associated club administrator can activate this team",
             );
+        const groupLink = graph.relations.find(row => row.rowKey.startsWith("group_"));
+        if (groupLink) {
+            if (team.state !== "pending" && team.state !== "importing")
+                return reply(409, "Only a pending team can be activated");
+            const groupId = groupLink.rowKey;
+            return locked(groupId, async () => {
+                if ((await get("group", groupId))?.state !== "active")
+                    return reply(409, "The group must be active");
+                let snapshot;
+                try {
+                    const mapping = teamMapping(team);
+                    snapshot = await providerFor(mapping.provider).snapshot(mapping);
+                } catch (error) {
+                    context.warn("Initial team synchronisation failed", error);
+                    return reply(502, "TROLS could not be loaded. Retry approval.");
+                }
+                const members = (await relations(groupId)).filter(row => row.rowKey.startsWith("user_") &&
+                    row.is_participant === true && row.state !== "left");
+                const memberIds = new Set(members.map(row => row.rowKey));
+                const previous = (await groupTeams(groupId)).find(row => row.state === "complete");
+                const previousRanks = previous ? rankedTeamMembers(await relations(previous.rowKey))
+                    .filter(row => memberIds.has(row.rowKey)) : [];
+                const ranks = new Map(previousRanks.map((row, index) => [row.rowKey, index + 1]));
+                for (const member of members)
+                    await doUpsertRelation(teamId, member.rowKey, {
+                        is_admin: member.is_admin === true, is_member: true,
+                        ...(ranks.has(member.rowKey) ? { rank: ranks.get(member.rowKey) } : {})
+                    });
+                await doUpsertEntity("team", teamId, { ...teamAttributes(team), state: "importing" });
+                const summary = await doSyncTeam(teamId, snapshot);
+                await push(members.filter(row => row.is_admin === true).map(row => row.rowKey),
+                    String(team.name), "Your team has been accepted and is now live", `group/${groupId}`, context);
+                return reply(200, "Team activated", summary, groupId);
+            }, "group");
+        }
         if (
             team.state !== "pending" &&
             !(team.state === "active" && !team.last_synced)

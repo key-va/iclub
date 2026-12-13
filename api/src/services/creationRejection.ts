@@ -47,8 +47,14 @@ async function reject(
 
 export async function rejectCreation(request: HttpRequest, context: InvocationContext, type: EntityType) {
     if (type === "team") {
-        return withTeam(request, context, async ({ teamId, team, graph, caller_id }) =>
-            reject(type, teamId, team, graph.clubId, graph.administrators, caller_id, context));
+        return withTeam(request, context, async ({ teamId, team, graph, caller_id }) => {
+            const group = graph.relations.find(row => row.rowKey.startsWith("group_"));
+            const admins = group
+                ? (await relations(group.rowKey)).filter(row =>
+                    row.rowKey.startsWith("user_") && row.is_admin === true && row.state !== "left").map(row => row.rowKey)
+                : graph.administrators;
+            return reject(type, teamId, team, graph.clubId, admins, caller_id, context);
+        });
     }
 
     const signed = await signedEntityRequest(request, context, type);

@@ -27,7 +27,7 @@
 			)
 	);
 	const currentTeam = $derived(relationsOf(group.rk).filter(row => row.rk.startsWith('team_'))
-		.map(row => entityOf(row.rk)).find(team => team?.state === 'active' || team?.state === 'importing'));
+		.map(row => entityOf(row.rk)).find(team => team?.state === 'active' || team?.state === 'pending' || team?.state === 'importing'));
 
 </script>
 
@@ -42,9 +42,8 @@
 				{@const teamId = currentTeam.rk}
 				<ActionConfirmation inline name="end team" message={`End ${currentTeam.name} and move it to past seasons?`}
 					action={() => endGroupTeam(group.rk, teamId)} />
-			{:else}
-				<ActionLink href={`/team/create?group_id=${encodeURIComponent(group.rk)}`}
-					name={currentTeam ? 'resume import' : 'import team'} />
+			{:else if !currentTeam}
+				<ActionLink href={`/team/create?group_id=${encodeURIComponent(group.rk)}`} name="import team" />
 			{/if}
 		{/if}
 		<ActionLink href={`/group/${group.rk}/edit`} name="edit" />

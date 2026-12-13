@@ -18,7 +18,7 @@
 	const group = $derived(entityOf(id));
 	const teams = $derived(relationsOf(id).filter(row => row.rk.startsWith('team_'))
 		.flatMap(row => entityOf(row.rk) ?? []));
-	const current = $derived(teams.find(team => team.state === 'active'));
+	const current = $derived(teams.find(team => team.state === 'active' || team.state === 'pending' || team.state === 'importing'));
 	const past = $derived(teams.filter(team => team.state === 'complete')
 		.sort((a, b) => String(b.completed_at ?? b.rk).localeCompare(String(a.completed_at ?? a.rk))));
 
@@ -29,7 +29,7 @@
 		<EntityHeader entity={group} />
 		<GroupSummary {group} />
 		{#if current}
-			<HiddenOptions title={current.name} description="current season" />
+			<HiddenOptions title={current.name} description={current.state === 'active' ? 'current season' : 'pending club approval'} />
 			<TeamSummary team={teamView(current)} grouped />
 		{/if}
 		{#if past.length}

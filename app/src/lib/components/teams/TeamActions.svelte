@@ -48,8 +48,8 @@
 	{#if team.state === 'rejected'}
 		<p class="description">creation request rejected</p>
 		{#if clubAdmin && team.rejection_club}<RejectCreationRequest id={team.rk} resuming />{/if}
-	{:else if team.state === 'pending' && clubAdmin}
-		<RejectCreationRequest id={team.rk} />
+	{:else if (team.state === 'pending' || (grouped && team.state === 'importing')) && clubAdmin}
+		{#if team.state === 'pending'}<RejectCreationRequest id={team.rk} />{/if}
 		<ActionConfirmation
 			inline
 			arrow
