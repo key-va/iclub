@@ -69,15 +69,15 @@
 		<EntityHeader entity={round} image={imageOf(team.rk)} />
 		<RoundSummary {round} {team} />
 
+		<HiddenOptions title="Lineup" badge={displayPlayers.length} />
 		<div class="group">
-			<HiddenOptions title="Lineup" badge={displayPlayers.length} />
 			{#each displayPlayers as player (player.rk)}
 				<RoundUser {round} {team} user={player} played={playedByPlayer.get(player.rk) ?? 0}
 					rank={showRanks ? teamRankOrder(teamMembers.get(player.rk)) : undefined} />
 			{/each}
 		</div>
 
-		<MessageThread parentId={id} />
+		<MessageThread parentId={id} hideHeading />
 
 		<RouteLink
 			href={hrefOf(groupLink?.rk ?? team.rk)}
