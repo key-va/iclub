@@ -7,7 +7,7 @@ const authOrigin = "https://auth-play.tennis.com.au";
 const venueName = "HurlinghamParkTennisClub";
 const bookingPath = `/${venueName}/Booking`;
 const bookingPage = `${bookingPath}/BookByDate`;
-const reviewDate = "2026-12-18";
+const reviewDate = "2026-12-19";
 const reviewStart = 1080;
 const reviewEnd = 1170;
 
@@ -148,22 +148,24 @@ async function checkLogin(email: string, password: string) {
 
     const profile = await navigate("profile", new URL(`${bookingPath}/GetCurrentProfile`, venueOrigin));
     const current = await navigate("account", new URL("/v2/User/GetCurrentUser", venueOrigin));
+    const venueContact = await navigate("venue-contact", new URL(
+        `/v1/VenueContacts/${venueName}/GetCurrentVenueContact`, venueOrigin
+    ));
     const profileData = profile.status === 200 ? JSON.parse(profile.html) : {};
     const currentData = current.status === 200 ? JSON.parse(current.html) : {};
-    const firstName = profileData.FirstName || currentData.FirstName;
-    const lastName = profileData.LastName || currentData.LastName;
+    const contactData = venueContact.status === 200 ? JSON.parse(venueContact.html) : {};
+    const firstName = profileData.FirstName || contactData?.FirstName || currentData.FirstName;
+    const lastName = profileData.LastName || contactData?.LastName || currentData.LastName;
     if (typeof firstName !== "string" || typeof lastName !== "string")
         return report({ signedIn, stage: "profile", providerStatus: profile.status, profileResolved: false });
 
     const { court, session } = selected;
     const book = new URL(`${bookingPath}/Book`, venueOrigin);
     book.search = new URLSearchParams({
-        "Contacts[0].VenueContactID": "",
+        ...(typeof contactData?.ID === "string" && contactData.ID ? { "Contacts[0].VenueContactID": contactData.ID } : {}),
         "Contacts[0].VenueContactName": `${firstName} ${lastName}`.trim(),
         "Contacts[0].IsPrimary": "true",
         "Contacts[0].IsMember": "true",
-        "Contacts[0].FirstName": "",
-        "Contacts[0].LastName": "",
         ResourceID: court.ID,
         ResourceGroupID: court.ResourceGroupID,
         VenueID: "c310a650-faf0-4995-9577-0e37c2b92e7c",
@@ -185,6 +187,9 @@ async function checkLogin(email: string, password: string) {
         Number(fields.get("StartTime")) === reviewStart && Number(fields.get("EndTime")) === reviewEnd;
     return report({
         signedIn, stage: "review", providerStatus: preview.status,
+        reviewLanding: preview.url.origin === venueOrigin &&
+            [`${bookingPath}/Book`, bookingPage, bookingPath].includes(preview.url.pathname)
+            ? preview.url.pathname.split("/").at(-1) : "other",
         court: court.Name, date: reviewDate, start: reviewStart, end: reviewEnd,
         confirmationForm: Boolean(confirmForm), slotVerified,
         tokenPresent: Boolean(fields.get("__RequestVerificationToken")),
@@ -195,7 +200,7 @@ async function checkLogin(email: string, password: string) {
 
 app.http("systemCourtVaultProbe", {
     methods: ["POST"],
-    route: "system/court-review-probe",
+    route: "system/court-saturday-review-probe",
     authLevel: "admin",
     handler: async () => {
         if (process.env.RESOURCE_GROUP_PREFIX !== "next") return { status: 404 };

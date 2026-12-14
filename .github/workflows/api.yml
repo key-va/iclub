@@ -128,9 +128,9 @@ jobs:
           result=$(mktemp)
           trap 'rm -f -- "$result"' EXIT
           for attempt in {1..12}; do
-            status=$(curl -sS --max-time 55 -o "$result" -w '%{http_code}'               -H "x-functions-key: $key" -X POST               'https://nextxfa.azurewebsites.net/api/system/court-review-probe')
+            status=$(curl -sS --max-time 55 -o "$result" -w '%{http_code}'               -H "x-functions-key: $key" -X POST               'https://nextxfa.azurewebsites.net/api/system/court-saturday-review-probe')
             if [[ "$status" == 200 ]] && jq -e '.vaultRead == true' "$result" >/dev/null; then
-              jq -c '{vaultRead, signedIn, stage, providerStatus, court, date, start, end, confirmationForm, slotVerified, tokenPresent, contactPresent, totalCost, trace}' "$result"
+              jq -c '{vaultRead, signedIn, stage, providerStatus, reviewLanding, court, date, start, end, confirmationForm, slotVerified, tokenPresent, contactPresent, totalCost, trace}' "$result"
               jq -e '.signedIn == true and .confirmationForm == true and .slotVerified == true and .tokenPresent == true and .totalCost != null' "$result" >/dev/null
               exit $?
             fi
