@@ -61,7 +61,8 @@ export async function doFindDueMatches(
         if (!ladderId || !challengerId || !defenderId) continue;
 
         const ladder = await guidsClient.getEntity("ladder", ladderId).catch(() => undefined);
-        const since = Date.parse(String(match.timestamp));
+        const since = Date.parse(String(match.court_booking_match_state === state
+            ? match.court_booking_state_since ?? match.timestamp : match.timestamp));
 
         if (!ladder || Number.isNaN(since)) continue;
 

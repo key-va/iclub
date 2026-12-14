@@ -1,0 +1,82 @@
+import type { HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
+import { client, get, relations, reply, runTeamOperation, teamRequest } from "./teamActions";
+import { findOwningClub } from "./findOwningClub";
+import type { VenueCourt } from "./playTennisBooking";
+
+type Session = VenueCourt["Days"][number]["Sessions"][number];
+type Match = NonNullable<Awaited<ReturnType<typeof get>>>;
+
+export function isSlotAvailable(sessions: Session[], start: number) {
+    const end = start + 90;
+    const overlapping = sessions.filter(session => session.StartTime < end && session.EndTime > start);
+    if (overlapping.some(session => session.Category !== 0)) return false;
+    let covered = start;
+    for (const session of overlapping.sort((a, b) => a.StartTime - b.StartTime)) {
+        if (session.StartTime > covered) break;
+        covered = Math.max(covered, session.EndTime);
+    }
+    return covered >= end;
+}
+
+export async function withMatchCourt(
+    request: HttpRequest, context: InvocationContext,
+    action: (input: { id: string; match: Match; clubId: string; venue: string; date: string;
+        starts: number[]; data: Record<string, unknown> }) => Promise<HttpResponseInit>
+) {
+    const input = await teamRequest(request, context);
+    if ("status" in input) return input;
+    const id = request.params.match_id;
+    const date = input.data.date;
+    const parsedDate = typeof date === "string" ? Date.parse(date) : NaN;
+    if (!id?.startsWith("match_") || typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+        !Number.isFinite(parsedDate) || new Date(parsedDate).toISOString().slice(0, 10) !== date)
+        return reply(400, "A match and a valid date are required");
+
+    return runTeamOperation(context, async () => {
+        const match = await get("match", id);
+        if (!match) return reply(404, "Match not found");
+        if (match.state !== "pending" && match.state !== "active")
+            return reply(409, "Only pending and active matches can check courts");
+        const links = await relations(id);
+        const owner = links.find(row => /^(ladder|comp|league)_/.test(row.rowKey));
+        const player = links.some(row => row.rowKey === input.caller_id &&
+            ["challenger", "defender", "participant", "competitor"].includes(String(row.role)));
+        const admin = owner && (await get(owner.rowKey, input.caller_id))?.is_admin === true;
+        if (!player && !admin) return reply(403, "Only match players and activity admins can check courts");
+        const clubId = await findOwningClub(client, id);
+        const club = clubId ? await get("club", clubId) : undefined;
+        const venue = club?.play_tennis_venue;
+        if (!clubId || typeof venue !== "string" || !/^[a-z\d-]+$/i.test(venue))
+            return reply(409, "Court bookings are unavailable for this club");
+
+        const clock = new Intl.DateTimeFormat("sv-SE", {
+            timeZone: "Australia/Melbourne", year: "numeric", month: "2-digit", day: "2-digit",
+            hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+        });
+        const now = Date.now();
+        const [today, localTime] = clock.format(now).split(" ");
+        const [hour, minute] = localTime.split(":").map(Number);
+        const ladder = owner?.rowKey.startsWith("ladder_") ? await get("ladder", owner.rowKey) : undefined;
+        const playPeriod = Number(ladder?.play_period ?? 9);
+        const accepted = new Date(String(match.court_booking_match_state === match.state ? match.court_booking_state_since ?? match.timestamp : match.timestamp)).getTime();
+        const deadline = match.state === "active" && ladder && Number.isFinite(accepted) ? accepted + playPeriod * 86_400_000 : undefined;
+        const [lastDay, lastTime] = deadline === undefined ? [] : clock.format(deadline).split(" ");
+        if (date < today || (lastDay ? date > lastDay : parsedDate - Date.parse(today) > playPeriod * 86_400_000))
+            return reply(400, "Date is outside the match booking window");
+
+        const [endHour, endMinute] = lastTime?.split(":").map(Number) ?? [];
+        const starts = Array.from({ length: 12 }, (_, index) => (8 + index) * 60)
+            .filter(start => (date !== today || start > hour * 60 + minute) &&
+                (date !== lastDay || start + 90 <= endHour * 60 + endMinute));
+        return action({ id, match, clubId, venue, date, starts, data: input.data });
+    });
+}
+
+export async function playTennisCourts(venue: string, date: string) {
+    const url = new URL(`https://play.tennis.com.au/v0/VenueBooking/${venue}/GetVenueSessions`);
+    url.search = new URLSearchParams({ resourceID: "", startDate: date, endDate: date, roleId: "" }).toString();
+    const response = await fetch(url, { signal: AbortSignal.timeout(8000), cache: "no-store" });
+    if (!response.ok) throw new Error("Play Tennis availability is unavailable");
+    const schedule = await response.json() as { Resources: VenueCourt[] };
+    return schedule.Resources.filter(court => !/^kids\s+court\b/i.test(court.Name.trim()));
+}

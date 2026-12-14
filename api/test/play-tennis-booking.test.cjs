@@ -1,0 +1,144 @@
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+const Module = require("node:module");
+
+const originalLoad = Module._load;
+Module._load = function (name, ...args) {
+    if (name === "@azure/identity")
+        return { DefaultAzureCredential: class { async getToken() { return { token: "vault-token" }; } } };
+    return originalLoad.call(this, name, ...args);
+};
+const { preparePlayTennisBooking } = require("../dist/src/services/playTennisBooking");
+Module._load = originalLoad;
+
+const venue = "https://play.tennis.com.au";
+const auth = "https://auth-play.tennis.com.au";
+const booking = "/HurlinghamParkTennisClub/Booking";
+const club = "club_0000-00-00_00-00-00_bootstrap00n";
+const reference = "7ab8705c-8f25-4316-8a51-001122334455";
+
+test("uses the signed-in review form to confirm only the verified free court booking", async (t) => {
+    const previous = process.env.PLAY_TENNIS_PROBE_EMAIL;
+    const previousPrefix = process.env.RESOURCE_GROUP_PREFIX;
+    process.env.PLAY_TENNIS_PROBE_EMAIL = "fixture@example.test";
+    process.env.RESOURCE_GROUP_PREFIX = "next";
+    t.after(() => {
+        if (previous === undefined) delete process.env.PLAY_TENNIS_PROBE_EMAIL;
+        else process.env.PLAY_TENNIS_PROBE_EMAIL = previous;
+        if (previousPrefix === undefined) delete process.env.RESOURCE_GROUP_PREFIX;
+        else process.env.RESOURCE_GROUP_PREFIX = previousPrefix;
+    });
+
+    let total = "0.00";
+    let confirmations = 0;
+    t.mock.method(global, "fetch", async (input, options) => {
+        const url = new URL(input);
+        if (url.hostname === "nextxkv.vault.azure.net")
+            return Response.json({ value: "fixture-password" });
+        if (url.pathname.endsWith("/Account/SignIn"))
+            return Response.redirect(auth + "/account/signin");
+        if (url.origin === auth && options.method === "GET")
+            return new Response('<form action="/account/signin"><input name="Password"><input name="__RequestVerificationToken" value="login-token"></form>');
+        if (url.origin === auth) {
+            assert.equal(options.body.get("Password"), "fixture-password");
+            return new Response(`<form action='${venue}/'><input name=wresult value='handoff'></form>`);
+        }
+        if (url.pathname === "/")
+            return new Response("Club page", { headers: { "Set-Cookie": "session=venue-session; Secure" } });
+        assert.equal(options.headers.Cookie, "session=venue-session");
+        if (url.pathname.endsWith("/settings.js"))
+            return new Response("CurrentVenueID = '11111111-2222-3333-4444-555555555555';");
+        if (url.pathname.endsWith("/GetCurrentProfile"))
+            return Response.json({ FirstName: "Test", LastName: "Player" });
+        if (url.pathname.endsWith("/GetCurrentUser")) return Response.json({});
+        if (url.pathname.endsWith("/GetCurrentVenueContact")) return Response.json({ ID: "contact" });
+        if (url.pathname === booking + "/Book") {
+            assert.equal(options.method, "GET");
+            assert.equal(url.searchParams.get("SessionID"), "court-session");
+            assert.equal(url.searchParams.get("Contacts[0].VenueContactID"), "contact");
+            return new Response(`<form action="${booking}/ConfirmBooking" method="post">
+                <input name=ResourceID value=court><input name=Date value=2026-12-19>
+                <input name=StartTime value=1080><input name=EndTime value=1170>
+                <input name=TotalCost value=${total}><input name=__RequestVerificationToken value=confirm-token>
+                <input type=checkbox name=SendSMS value=true>
+            </form>`);
+        }
+        assert.equal(url.pathname, booking + "/ConfirmBooking");
+        assert.equal(options.method, "POST");
+        assert.equal(options.redirect, "manual");
+        assert.equal(options.body.get("__RequestVerificationToken"), "confirm-token");
+        assert.equal(options.body.has("SendSMS"), false);
+        confirmations++;
+        return Response.redirect(venue + booking + "/BookingConfirmation/" + reference);
+    });
+
+    const prepare = () => preparePlayTennisBooking(club, "HurlinghamParkTennisClub", "2026-12-19", 1080,
+        { ID: "court", Name: "Court 1", ResourceGroupID: "group", Days: [] }, "court-session");
+    const confirm = await prepare();
+    assert.equal(confirmations, 0);
+    assert.equal(await confirm(), reference);
+    total = "5.00";
+    await assert.rejects(prepare, /Only free Play Tennis bookings/);
+    assert.equal(confirmations, 1);
+});
+
+test("records the provider reference and republishes it on a repeat without booking twice", async () => {
+    const match = { state: "active", etag: "match-etag", timestamp: "2026-12-14T01:00:00Z" };
+    const id = "match_fixture";
+    let bookingRow;
+    let confirmations = 0;
+    let publishes = 0;
+    const court = { ID: "fixture", Name: "Court 1", Days: [{ Date: "2026-12-19", Sessions: [
+        { ID: "slot", Category: 0, StartTime: 1080, EndTime: 1170 }
+    ] }] };
+    Module._load = function (name, ...args) {
+        if (name === "@azure/functions") return { app: { http() {} } };
+        if (name === "@azure/identity") return { DefaultAzureCredential: class {} };
+        if (name === "@azure/data-tables") return { TableClient: class {
+            async createEntity(row) {
+                if (bookingRow) throw Object.assign(new Error("Conflict"), { statusCode: 409 });
+                bookingRow = row;
+            }
+            async getEntity() { return { ...bookingRow, etag: "booking-etag" }; }
+            async updateEntity(row) { Object.assign(bookingRow, row); }
+        } };
+        if (name.endsWith("/teamActions")) return {
+            get: async () => match,
+            client: { updateEntity: async (row, mode) => { assert.equal(mode, "Merge"); Object.assign(match, row); } },
+            reply: (status, message, data) => ({ status, message, data })
+        };
+        if (name.endsWith("/matchCourts")) return {
+            withMatchCourt: async (_request, _context, callback) => callback({
+                id, match, clubId: club, venue: "HurlinghamParkTennisClub",
+                date: "2026-12-19", starts: [1080], data: { court_id: court.ID, start: 1080 }
+            }),
+            playTennisCourts: async () => [court],
+            isSlotAvailable: () => true
+        };
+        if (name.endsWith("/playTennisBooking")) return {
+            playTennisBookingEmail: () => "fixture@example.test",
+            preparePlayTennisBooking: async () => async () => { confirmations++; return reference; }
+        };
+        if (name.endsWith("/doGuidsToPrivate")) return {
+            doGuidsToPrivate: async clubId => { assert.equal(clubId, club); publishes++; }
+        };
+        if (name.endsWith("/resourceNames")) return {
+            resourceName: () => "nextxsa", resourceSuffix: { storageAccount: "xsa" }
+        };
+        return originalLoad.call(this, name, ...args);
+    };
+    let matchCourtBook;
+    try {
+        ({ matchCourtBook } = require("../dist/src/functions/matchCourtBook"));
+    } finally {
+        Module._load = originalLoad;
+    }
+
+    assert.equal((await matchCourtBook({}, {})).status, 200);
+    assert.equal(match.court_booking_reference, reference);
+    assert.equal(match.court_booking_summary, "Court 1 • 2026-12-19 • 18:00");
+    assert.equal(match.court_booking_state_since, match.timestamp);
+    assert.equal((await matchCourtBook({}, {})).status, 200);
+    assert.equal(confirmations, 1);
+    assert.equal(publishes, 2);
+});

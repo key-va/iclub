@@ -1,0 +1,106 @@
+import { randomUUID } from "node:crypto";
+import { app, HttpRequest, InvocationContext } from "@azure/functions";
+import { TableClient } from "@azure/data-tables";
+import { DefaultAzureCredential } from "@azure/identity";
+import { resourceName, resourceSuffix } from "../stores/resourceNames";
+import { client, get, reply } from "../services/teamActions";
+import { isSlotAvailable, playTennisCourts, withMatchCourt } from "../services/matchCourts";
+import { playTennisBookingEmail, preparePlayTennisBooking } from "../services/playTennisBooking";
+import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
+
+const bookings = new TableClient(
+    `https://${resourceName(resourceSuffix.storageAccount)}.table.core.windows.net`, "auths", new DefaultAzureCredential()
+);
+const partition = "court_booking";
+
+export function matchCourtBook(request: HttpRequest, context: InvocationContext) {
+    return withMatchCourt(request, context, async ({ id, match, clubId, venue, date, starts, data }) => {
+        const { court_id: courtId, start } = data;
+        if (typeof start !== "number" || !starts.includes(start) || typeof courtId !== "string" || !courtId)
+            return reply(400, "Choose a court and time within the match booking window");
+        if (!playTennisBookingEmail(clubId)) return reply(409, "Court booking is unavailable for this club");
+
+        async function publish(reference: string, summary: string) {
+            const match = await get("match", id);
+            if (!match) return reply(409, "The court was booked, but the match no longer exists", { reference });
+            const originalTimestamp = match.court_booking_match_state === match.state
+                ? match.court_booking_state_since ?? match.timestamp : match.timestamp;
+            if (match.court_booking_reference !== reference) {
+                await client.updateEntity({
+                    partitionKey: "match", rowKey: id,
+                    court_booking_reference: reference, court_booking_summary: summary,
+                    ...(originalTimestamp ? { court_booking_state_since: String(originalTimestamp), court_booking_match_state: match.state } : {})
+                }, "Merge", { etag: match.etag });
+            }
+            await doGuidsToPrivate(clubId);
+            return reply(200, "Court booked", { reference, summary }, id);
+        }
+
+        if (typeof match.court_booking_reference === "string" && typeof match.court_booking_summary === "string")
+            return publish(match.court_booking_reference, match.court_booking_summary);
+        const identity = { partitionKey: partition, rowKey: id };
+        const claim = randomUUID();
+        const preparation = { ...identity, status: "preparing", claim, expiresAt: Date.now() + 120_000 };
+        try {
+            await bookings.createEntity(preparation);
+        } catch (error: any) {
+            if (error.statusCode !== 409) throw error;
+            const existing = await bookings.getEntity(partition, id);
+            if (typeof existing.reference === "string" && typeof existing.summary === "string")
+                return publish(existing.reference, existing.summary);
+            if (existing.status === "submitted")
+                return reply(409, "Play Tennis may have booked this court. Check the provider before trying again.");
+            if (existing.status !== "preparing" || Number(existing.expiresAt) > Date.now())
+                return reply(409, "A court booking is already in progress for this match");
+            await bookings.updateEntity(preparation, "Merge", { etag: existing.etag });
+        }
+
+        let submitted = false;
+        try {
+            const court = (await playTennisCourts(venue, date)).find(row => row.ID === courtId);
+            const sessions = court?.Days.find(day => day.Date.slice(0, 10) === date)?.Sessions;
+            const session = sessions?.find(row => row.Category === 0 && row.StartTime <= start && row.EndTime > start);
+            if (!court || !sessions || !session || !isSlotAvailable(sessions, start))
+                return reply(409, "This court is no longer available at that time");
+            const confirm = await preparePlayTennisBooking(clubId, venue, date, start, court, session.ID);
+            const match = await get("match", id);
+            if (!match || match.court_booking_reference || !["pending", "active"].includes(String(match.state)))
+                return reply(409, "The match can no longer be booked");
+            const currentClaim = await bookings.getEntity(partition, id);
+            if (currentClaim.claim !== claim || currentClaim.status !== "preparing")
+                return reply(409, "Another request is preparing this court booking");
+            await bookings.updateEntity({ ...identity, status: "submitted" }, "Merge", { etag: currentClaim.etag });
+            submitted = true;
+            const reference = await confirm();
+            if (!reference)
+                return reply(502, "Play Tennis did not return a booking reference. Check the provider before trying again.");
+            const time = `${String(Math.floor(start / 60)).padStart(2, "0")}:${String(start % 60).padStart(2, "0")}`;
+            const summary = `${court.Name} • ${date} • ${time}`;
+            await bookings.updateEntity({ ...identity, status: "confirmed", reference, summary }, "Merge");
+            return await publish(reference, summary);
+        } catch (error) {
+            if (submitted)
+                return reply(502, "The booking may have succeeded. Refresh the match and check Play Tennis before trying again.");
+            const message = error instanceof Error && error.message === "Only free Play Tennis bookings can be confirmed in Intra Club"
+                ? error.message : "Play Tennis could not prepare this court booking";
+            return reply(502, message);
+        } finally {
+            if (!submitted) {
+                try {
+                    const currentClaim = await bookings.getEntity(partition, id);
+                    if (currentClaim.claim === claim && currentClaim.status === "preparing")
+                        await bookings.deleteEntity(partition, id, { etag: currentClaim.etag });
+                } catch {
+                    context.warn("Could not clear the Play Tennis preparation lease");
+                }
+            }
+        }
+    });
+}
+
+app.http("matchCourtBook", {
+    methods: ["POST"],
+    route: "match/{match_id}/court/book",
+    authLevel: "anonymous",
+    handler: matchCourtBook
+});

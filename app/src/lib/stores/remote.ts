@@ -314,6 +314,3 @@ export const checkMatchCourt = (matchId: string, date: string) =>
 
 export const bookMatchCourt = (matchId: string, date: string, slot: CourtSlot) =>
 	mutate(`match/${matchId}/court/book`, { date, court_id: slot.court_id, start: slot.start });
-
-export const cancelMatchCourt = (matchId: string) =>
-	mutate(`match/${matchId}/court/cancel`);

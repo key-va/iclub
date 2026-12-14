@@ -1,10 +1,10 @@
 <script lang="ts">
 	import ActionQuick from '../ActionQuick.svelte';
 	import ActionConfirmation from '../ActionConfirmation.svelte';
-	import { bookMatchCourt, cancelMatchCourt, checkMatchCourt, type CourtAvailability } from '#lib/stores/remote.ts';
+	import { bookMatchCourt, checkMatchCourt, type CourtAvailability } from '#lib/stores/remote.ts';
 	import type { GuidRow } from '#lib/stores/guids.ts';
 
-	let { match, ladder, canManage }: { match: GuidRow; ladder?: GuidRow; canManage: boolean } = $props();
+	let { match, ladder }: { match: GuidRow; ladder?: GuidRow } = $props();
 	const hours = Array.from({ length: 12 }, (_, index) => index + 8);
 	const dayMs = 86_400_000;
 	const localClock = new Intl.DateTimeFormat('en-GB', {
@@ -25,7 +25,8 @@
 		const today = dateKey(current);
 		const configuredDays = Number(ladder?.play_period);
 		const playPeriod = Number.isSafeInteger(configuredDays) && configuredDays > 0 ? configuredDays : 9;
-		const accepted = Date.parse(String(match.ts ?? ''));
+		const accepted = Date.parse(String(match.court_booking_match_state === match.state
+			? match.court_booking_state_since ?? match.ts : match.ts));
 		const deadline = match.state === 'active' && ladder && Number.isFinite(accepted) ? accepted + playPeriod * dayMs : Infinity;
 		const limit = Number.isFinite(deadline) ? localParts(deadline) : undefined;
 		const lastDay = limit ? dateKey(limit) : today + playPeriod * dayMs;
@@ -55,11 +56,11 @@
 
 {#if match.court_booking_summary}
 	<div class="row right">
-		<p><strong>Court booked</strong><br /><span class="description">{match.court_booking_summary}</span></p>
-		{#if canManage}<ActionConfirmation inline name="cancel" showLabel navigate={false}
-			message="Cancel this court booking?"
-			action={() => cancelMatchCourt(match.rk)}
-			onsuccess={() => { availability = {}; }} />{/if}
+		<p>
+			<strong>Court booked</strong><br />
+			<span class="description">{match.court_booking_summary}</span>
+			{#if match.court_booking_reference}<br />Reference {match.court_booking_reference}{/if}
+		</p>
 	</div>
 {:else}
 	{#each days as day (day.date)}
