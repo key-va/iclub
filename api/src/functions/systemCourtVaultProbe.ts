@@ -7,8 +7,7 @@ const authOrigin = "https://auth-play.tennis.com.au";
 const bookingPage = "/HurlinghamParkTennisClub/Booking/BookByDate";
 
 function attribute(tag: string, name: string) {
-    const match = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i").exec(tag);
-    const value = match?.[1] ?? match?.[2] ?? match?.[3];
+    const value = new RegExp(`\\s${name}="([^"]*)"`, "i").exec(tag)?.[1];
     return value?.replace(/&#(x[0-9a-f]+|[0-9]+);|&(amp|quot|apos|lt|gt);/gi,
         (entity, number: string | undefined, named: string | undefined) => {
             if (number) return String.fromCodePoint(number.startsWith("x")
@@ -20,7 +19,7 @@ function attribute(tag: string, name: string) {
 }
 
 function formFields(html: string) {
-    return new URLSearchParams([...html.matchAll(/<input\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)].flatMap(([input]) => {
+    return new URLSearchParams([...html.matchAll(/<input\b[^>]*>/gi)].flatMap(([input]) => {
         const name = attribute(input, "name");
         const value = attribute(input, "value");
         return name && value !== undefined ? [[name, value]] : [];
@@ -95,7 +94,7 @@ async function checkLogin(email: string, password: string) {
 
     let result = await navigate("login-form", action, form, prompt.url.origin);
     const handoff = [...result.html.matchAll(/(<form\b[^>]*>)([\s\S]*?)<\/form>/gi)]
-        .find(([, , body]) => [...formFields(body).keys()].some(key => key.toLowerCase() === "wresult"));
+        .find(([, , body]) => formFields(body).has("wresult"));
     const handoffAction = handoff && attribute(handoff[1], "action");
     if (handoff && handoffAction) {
         const target = new URL(handoffAction, result.url);
@@ -104,9 +103,7 @@ async function checkLogin(email: string, password: string) {
         result = await navigate("venue-handoff", target, formFields(handoff[2]), result.url.origin);
     }
     if (result.url.origin !== venueOrigin)
-        return report({ signedIn: false, stage: "sign-in", providerStatus: result.status,
-            handoffForm: Boolean(handoff), handoffAction: Boolean(handoffAction),
-            loginFormReturned: /name=["']Password["']/i.test(result.html) });
+        return report({ signedIn: false, stage: "sign-in", providerStatus: result.status });
 
     const review = await navigate("booking-page", new URL(bookingPage, venueOrigin));
     const guestNavigation = /data-testid="sign-in-link"|href="[^"]*\/Account\/SignIn\b/i.test(review.html);
@@ -119,7 +116,7 @@ async function checkLogin(email: string, password: string) {
 
 app.http("systemCourtVaultProbe", {
     methods: ["POST"],
-    route: "system/court-handoff-probe",
+    route: "system/court-session-probe",
     authLevel: "admin",
     handler: async () => {
         if (process.env.RESOURCE_GROUP_PREFIX !== "next") return { status: 404 };
