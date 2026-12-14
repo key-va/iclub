@@ -18,36 +18,50 @@ export function isSlotAvailable(sessions: Session[], start: number) {
     return covered >= end;
 }
 
-export async function withMatchCourt(
+type CourtMatchContext = {
+    id: string; match: Match; clubId: string; venue: string; ownerId?: string; data: Record<string, unknown>;
+};
+
+export async function withCourtMatch(
     request: HttpRequest, context: InvocationContext,
-    action: (input: { id: string; match: Match; clubId: string; venue: string; date: string;
-        starts: number[]; data: Record<string, unknown> }) => Promise<HttpResponseInit>
+    action: (input: CourtMatchContext) => Promise<HttpResponseInit>
 ) {
     const input = await teamRequest(request, context);
     if ("status" in input) return input;
     const id = request.params.match_id;
-    const date = input.data.date;
-    const parsedDate = typeof date === "string" ? Date.parse(date) : NaN;
-    if (!id?.startsWith("match_") || typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
-        !Number.isFinite(parsedDate) || new Date(parsedDate).toISOString().slice(0, 10) !== date)
-        return reply(400, "A match and a valid date are required");
-
+    if (!id?.startsWith("match_")) return reply(400, "A match is required");
     return runTeamOperation(context, async () => {
         const match = await get("match", id);
         if (!match) return reply(404, "Match not found");
-        if (match.state !== "pending" && match.state !== "active")
-            return reply(409, "Only pending and active matches can check courts");
         const links = await relations(id);
         const owner = links.find(row => /^(ladder|comp|league)_/.test(row.rowKey));
         const player = links.some(row => row.rowKey === input.caller_id &&
             ["challenger", "defender", "participant", "competitor"].includes(String(row.role)));
         const admin = owner && (await get(owner.rowKey, input.caller_id))?.is_admin === true;
-        if (!player && !admin) return reply(403, "Only match players and activity admins can check courts");
+        if (!player && !admin) return reply(403, "Only match players and activity admins can manage courts");
         const clubId = await findOwningClub(client, id);
         const club = clubId ? await get("club", clubId) : undefined;
         const venue = club?.play_tennis_venue;
         if (!clubId || typeof venue !== "string" || !/^[a-z\d-]+$/i.test(venue))
             return reply(409, "Court bookings are unavailable for this club");
+
+        return action({ id, match, clubId, venue, ownerId: owner?.rowKey, data: input.data });
+    });
+}
+
+export function withMatchCourt(
+    request: HttpRequest, context: InvocationContext,
+    action: (input: CourtMatchContext & { date: string; starts: number[] }) => Promise<HttpResponseInit>
+) {
+    return withCourtMatch(request, context, async (input) => {
+        const { match, ownerId } = input;
+        if (match.state !== "pending" && match.state !== "active")
+            return reply(409, "Only pending and active matches can check courts");
+        const date = input.data.date;
+        const parsedDate = typeof date === "string" ? Date.parse(date) : NaN;
+        if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+            !Number.isFinite(parsedDate) || new Date(parsedDate).toISOString().slice(0, 10) !== date)
+            return reply(400, "A valid date is required");
 
         const clock = new Intl.DateTimeFormat("sv-SE", {
             timeZone: "Australia/Melbourne", year: "numeric", month: "2-digit", day: "2-digit",
@@ -56,7 +70,7 @@ export async function withMatchCourt(
         const now = Date.now();
         const [today, localTime] = clock.format(now).split(" ");
         const [hour, minute] = localTime.split(":").map(Number);
-        const ladder = owner?.rowKey.startsWith("ladder_") ? await get("ladder", owner.rowKey) : undefined;
+        const ladder = ownerId?.startsWith("ladder_") ? await get("ladder", ownerId) : undefined;
         const playPeriod = Number(ladder?.play_period ?? 9);
         const accepted = new Date(String(match.court_booking_match_state === match.state ? match.court_booking_state_since ?? match.timestamp : match.timestamp)).getTime();
         const deadline = match.state === "active" && ladder && Number.isFinite(accepted) ? accepted + playPeriod * 86_400_000 : undefined;
@@ -68,7 +82,7 @@ export async function withMatchCourt(
         const starts = Array.from({ length: 12 }, (_, index) => (8 + index) * 60)
             .filter(start => (date !== today || start > hour * 60 + minute) &&
                 (date !== lastDay || start + 90 <= endHour * 60 + endMinute));
-        return action({ id, match, clubId, venue, date, starts, data: input.data });
+        return action({ ...input, date, starts });
     });
 }
 

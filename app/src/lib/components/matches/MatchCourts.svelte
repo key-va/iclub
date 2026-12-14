@@ -1,10 +1,10 @@
 <script lang="ts">
 	import ActionQuick from '../ActionQuick.svelte';
 	import ActionConfirmation from '../ActionConfirmation.svelte';
-	import { bookMatchCourt, checkMatchCourt, type CourtAvailability } from '#lib/stores/remote.ts';
+	import { bookMatchCourt, cancelMatchCourt, checkMatchCourt, type CourtAvailability } from '#lib/stores/remote.ts';
 	import type { GuidRow } from '#lib/stores/guids.ts';
 
-	let { match, ladder }: { match: GuidRow; ladder?: GuidRow } = $props();
+	let { match, ladder, canManage }: { match: GuidRow; ladder?: GuidRow; canManage: boolean } = $props();
 	const hours = Array.from({ length: 12 }, (_, index) => index + 8);
 	const dayMs = 86_400_000;
 	const localClock = new Intl.DateTimeFormat('en-GB', {
@@ -55,12 +55,18 @@
 </script>
 
 {#if match.court_booking_summary}
+	{@const reference = match.court_booking_reference}
 	<div class="row right">
-		<p>
-			<strong>Court booked</strong><br />
-			<span class="description">{match.court_booking_summary}</span>
-			{#if match.court_booking_reference}<br />Reference {match.court_booking_reference}{/if}
+		<p class="truncate">
+			<strong>Court Booked</strong><br />
+			<span class="description row-description">{match.court_booking_summary}</span>
 		</p>
+		{#if canManage && typeof reference === 'string' && reference}
+			<ActionConfirmation inline hideArrow name="×" label="Cancel court booking" navigate={false}
+				message={`Cancel the booking for ${match.court_booking_summary}?`}
+				action={() => cancelMatchCourt(match.rk, reference)}
+				onsuccess={() => { availability = {}; }} />
+		{/if}
 	</div>
 {:else}
 	{#each days as day (day.date)}

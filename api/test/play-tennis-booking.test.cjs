@@ -8,7 +8,7 @@ Module._load = function (name, ...args) {
         return { DefaultAzureCredential: class { async getToken() { return { token: "vault-token" }; } } };
     return originalLoad.call(this, name, ...args);
 };
-const { preparePlayTennisBooking } = require("../dist/src/services/playTennisBooking");
+const { cancelPlayTennisBooking, preparePlayTennisBooking } = require("../dist/src/services/playTennisBooking");
 Module._load = originalLoad;
 
 const venue = "https://play.tennis.com.au";
@@ -141,4 +141,53 @@ test("records the provider reference and republishes it on a repeat without book
     assert.equal((await matchCourtBook({}, {})).status, 200);
     assert.equal(confirmations, 1);
     assert.equal(publishes, 2);
+});
+
+test("cancels the account’s verified Play Tennis booking and checks its updated state", async (t) => {
+    const previousEmail = process.env.PLAY_TENNIS_PROBE_EMAIL;
+    const previousPrefix = process.env.RESOURCE_GROUP_PREFIX;
+    process.env.PLAY_TENNIS_PROBE_EMAIL = "fixture@example.test";
+    process.env.RESOURCE_GROUP_PREFIX = "next";
+    t.after(() => {
+        if (previousEmail === undefined) delete process.env.PLAY_TENNIS_PROBE_EMAIL;
+        else process.env.PLAY_TENNIS_PROBE_EMAIL = previousEmail;
+        if (previousPrefix === undefined) delete process.env.RESOURCE_GROUP_PREFIX;
+        else process.env.RESOURCE_GROUP_PREFIX = previousPrefix;
+    });
+    const sessionId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+    let cancelled = false;
+    let requests = 0;
+    let sessionChecks = 0;
+    t.mock.method(global, "fetch", async (input, options) => {
+        const url = new URL(input);
+        if (url.hostname === "nextxkv.vault.azure.net") return Response.json({ value: "fixture-password" });
+        if (url.pathname.endsWith("/Account/SignIn")) return Response.redirect(auth + "/account/signin");
+        if (url.origin === auth && options.method === "GET")
+            return new Response('<form action="/account/signin"><input name="Password"><input name="__RequestVerificationToken" value="login-token"></form>');
+        if (url.origin === auth)
+            return new Response(`<form action='${venue}/'><input name=wresult value='handoff'></form>`);
+        if (url.pathname === "/")
+            return new Response("Venue page", { headers: { "Set-Cookie": "session=venue-session; Secure" } });
+        assert.equal(options.headers.Cookie, "session=venue-session");
+        if (url.pathname === booking + "/SessionBookingDetails/" + reference)
+            return new Response(`AppSettings.authTokenEndpointUrl = "/Auth/Token";
+                AppSettings.authClientId = "test-client"; AppSettings.sessionId = "${sessionId}";`);
+        if (url.pathname === "/Auth/Token") {
+            assert.equal(url.searchParams.get("clientId"), "test-client");
+            return new Response("", { headers: { "x-api-token": "fixture-api-token" } });
+        }
+        assert.equal(options.headers.Authorization, "ClubSpark-Auth fixture-api-token");
+        if (url.pathname === "/v0/Booking/GetUserSession/" + sessionId) {
+            sessionChecks++;
+            return Response.json({ Sessions: [{ ID: sessionId, CanCancel: !cancelled, IsCancelled: cancelled }] });
+        }
+        assert.equal(url.pathname, "/v0/Booking/CancelUserSession/" + sessionId);
+        requests++;
+        cancelled = true;
+        return Response.json({});
+    });
+    await cancelPlayTennisBooking(club, "HurlinghamParkTennisClub", reference);
+    await cancelPlayTennisBooking(club, "HurlinghamParkTennisClub", reference);
+    assert.equal(requests, 1);
+    assert.equal(sessionChecks, 3);
 });

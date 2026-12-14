@@ -342,7 +342,7 @@
 {#if !elim || challenger && defender}
 	<MessageThread parentId={matchId} showTime>
 		{#if match.court_booking_summary || (hasCourtVenue && (match.state === 'pending' || match.state === 'active') && canManageCourts)}
-			<MatchCourts {match} {ladder} />
+			<MatchCourts {match} {ladder} canManage={canManageCourts} />
 		{/if}
 	</MessageThread>
 {/if}

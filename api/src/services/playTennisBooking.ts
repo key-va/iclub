@@ -55,9 +55,7 @@ async function bookingPassword(clubId: string) {
     return value;
 }
 
-export async function preparePlayTennisBooking(
-    clubId: string, venueName: string, date: string, start: number, court: VenueCourt, sessionId: string
-) {
+async function signInToPlayTennis(clubId: string, venueName: string) {
     const email = playTennisBookingEmail(clubId);
     if (!email) throw new Error("Play Tennis bookings are unavailable for this club");
     const password = await bookingPassword(clubId);
@@ -99,7 +97,7 @@ export async function preparePlayTennisBooking(
                 form = undefined;
                 continue;
             }
-            return { url, status: response.status, html: await response.text() };
+            return { url, status: response.status, headers: response.headers, html: await response.text() };
         }
         throw new Error("Play Tennis sent too many redirects");
     }
@@ -133,6 +131,15 @@ export async function preparePlayTennisBooking(
     }
     if (result.url.origin !== venueOrigin) throw new Error("Play Tennis sign-in could not be verified");
 
+    const venueCookie = () => [...(cookies.get(venueOrigin) ?? [])]
+        .map(([key, value]) => `${key}=${value}`).join("; ");
+    return { navigate, bookingPath, venueCookie };
+}
+
+export async function preparePlayTennisBooking(
+    clubId: string, venueName: string, date: string, start: number, court: VenueCourt, sessionId: string
+) {
+    const { navigate, bookingPath, venueCookie } = await signInToPlayTennis(clubId, venueName);
     const settings = await navigate(new URL(`/${venueName}/settings.js`, venueOrigin));
     const venueId = /CurrentVenueID\s*=\s*['"]([a-f0-9-]{36})['"]/i.exec(settings.html)?.[1];
     if (!venueId) throw new Error("Play Tennis venue details are unavailable");
@@ -185,7 +192,7 @@ export async function preparePlayTennisBooking(
 
     // The provider POST runs once. A connection failure after submission is ambiguous.
     return async function confirm() {
-        const cookie = [...(cookies.get(venueOrigin) ?? [])].map(([key, value]) => `${key}=${value}`).join("; ");
+        const cookie = venueCookie();
         const response = await fetch(target, {
             method: "POST", body: fields, redirect: "manual", signal: AbortSignal.timeout(12000),
             headers: { Cookie: cookie, Origin: venueOrigin, Referer: preview.url.toString() }
@@ -200,4 +207,56 @@ export async function preparePlayTennisBooking(
         const reference = confirmation.pathname.slice(prefix.length);
         return /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(reference) ? reference : undefined;
     };
+}
+
+function pageSetting(html: string, key: string) {
+    const value = new RegExp(`\\b${key}["']?\\s*[:=]\\s*["']([^"']+)["']`, "i").exec(html)?.[1];
+    return value?.replace(/&amp;/g, "&");
+}
+
+export async function cancelPlayTennisBooking(clubId: string, venueName: string, reference: string) {
+    const validId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+    if (!validId.test(reference)) throw new Error("Invalid Play Tennis booking reference");
+    const { navigate, bookingPath, venueCookie } = await signInToPlayTennis(clubId, venueName);
+    const detailsUrl = new URL(`${bookingPath}/SessionBookingDetails/${reference}`, venueOrigin);
+    const details = await navigate(detailsUrl);
+    const tokenEndpoint = pageSetting(details.html, "authTokenEndpointUrl");
+    const clientId = pageSetting(details.html, "authClientId");
+    const sessionId = pageSetting(details.html, "sessionId");
+    const contactId = pageSetting(details.html, "currentVenueContactID");
+    if (details.status !== 200 || details.url.origin !== venueOrigin || !tokenEndpoint || !clientId ||
+        !sessionId || !validId.test(sessionId))
+        throw new Error("Play Tennis booking details are unavailable");
+
+    const tokenUrl = new URL(tokenEndpoint, details.url);
+    if (tokenUrl.origin !== venueOrigin && tokenUrl.origin !== authOrigin)
+        throw new Error("Unexpected Play Tennis token endpoint");
+    tokenUrl.searchParams.set("clientId", clientId);
+    // Let the session request select cookies for its own origin.
+    const tokenResponse = await navigate(tokenUrl);
+    const token = tokenResponse.headers.get("x-api-token");
+    if (tokenResponse.status !== 200 || !token) throw new Error("Play Tennis could not authorize cancellation");
+    const headers = { Authorization: `ClubSpark-Auth ${token}`, Cookie: venueCookie() };
+    const query = contactId && validId.test(contactId) ? `?currentVenueContactID=${contactId}` : "";
+    const sessionUrl = `${venueOrigin}/v0/Booking/GetUserSession/${sessionId}${query}`;
+    async function getSession() {
+        const response = await fetch(sessionUrl, { headers, redirect: "error", signal: AbortSignal.timeout(8000) });
+        if (response.status === 404) return undefined;
+        if (!response.ok) throw new Error("Play Tennis could not verify this booking");
+        const body = await response.json() as { Sessions?: { ID?: string; CanCancel?: boolean; Cancelled?: boolean; IsCancelled?: boolean }[] };
+        if (!Array.isArray(body.Sessions)) throw new Error("Play Tennis returned an unexpected booking status");
+        return body.Sessions.find(session => session.ID?.toLowerCase() === sessionId!.toLowerCase());
+    }
+
+    const session = await getSession();
+    if (session?.Cancelled === true || session?.IsCancelled === true) return;
+    if (session?.CanCancel !== true) throw new Error("Play Tennis does not allow this booking to be cancelled");
+    const response = await fetch(`${venueOrigin}/v0/Booking/CancelUserSession/${sessionId}${query}`, {
+        headers, redirect: "error", signal: AbortSignal.timeout(8000)
+    });
+    await response.body?.cancel();
+    if (!response.ok) throw new Error("Play Tennis did not confirm cancellation");
+    const remaining = await getSession();
+    if (remaining && remaining.CanCancel !== false && remaining.Cancelled !== true && remaining.IsCancelled !== true)
+        throw new Error("Play Tennis still shows this booking as active");
 }
