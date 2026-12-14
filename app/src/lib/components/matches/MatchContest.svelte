@@ -369,7 +369,7 @@
 {/if}
 
 {#if !elim || challenger && defender}
-	<MessageThread parentId={matchId} showTime hideEmptyHeading intercept={interceptMessage}>
+	<MessageThread parentId={matchId} showTime hideHeading intercept={interceptMessage}>
 		<MatchCourts {match} canManage={canManageMatch} search={courtSearch}
 			onBookingChanged={() => { courtSearch = undefined; }} />
 	</MessageThread>

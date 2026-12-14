@@ -284,6 +284,7 @@ test('active match spectators see progress and empty match chat has no heading',
 
 test('match defender permissions, competitor names and messages survive the lookup migration', async () => {
     const html = await output('match', 'user_bob');
+    assert.doesNotMatch(html, /aria-label="Messages"/);
     assert.match(html, /Alice versus Bob/);
     assert.match(html, /See you on court/);
     assert.match(html, /waiting for <strong>Bob/);

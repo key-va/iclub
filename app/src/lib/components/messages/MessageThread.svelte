@@ -13,8 +13,8 @@
 	import RouteLink from '../routeLink.svelte';
 	import HiddenOptions from '../hiddenOptions.svelte';
 	import ActionQuick from '../ActionQuick.svelte';
-	let { parentId, showTime = false, hideEmptyHeading = false, children, intercept }: {
-		parentId: string; showTime?: boolean; hideEmptyHeading?: boolean; children?: Snippet;
+	let { parentId, showTime = false, hideHeading = false, children, intercept }: {
+		parentId: string; showTime?: boolean; hideHeading?: boolean; children?: Snippet;
 		intercept?: (message: string) => Promise<ApiResponse> | undefined;
 	} = $props();
 	const relatedRows = $derived(relationsOf(parentId));
@@ -44,7 +44,7 @@
 </script>
 
 <div class="group">
-	{#if !hideEmptyHeading || messages.length}<HiddenOptions title="Messages" badge={messages.length} />{/if}
+	{#if !hideHeading}<HiddenOptions title="Messages" badge={messages.length} />{/if}
 	{#each messages as message (message.rk)}
 		{@const sender = senderOf(message.rk)}
 		<RouteLink
