@@ -64,12 +64,13 @@
 		</div>
 	</div>
 {:else}
-	{#each days as day (day.date)}
-		{@const result = availability[day.date]}
-		<div class="group">
+	<div class="group">
+		<div class="row right"><p><strong>Court Availability</strong></p></div>
+		{#each days as day (day.date)}
+			{@const result = availability[day.date]}
 			<div class="row right">
 				<p><strong>{day.label}</strong><br /><span class="description">{day.date}</span></p>
-				<ActionQuick inline name="check" label={`Check courts for ${day.label}`}
+				<ActionQuick inline name="?" label={`Check courts for ${day.label}`}
 					action={async () => {
 						const response = await checkMatchCourt(match.rk, day.date);
 						if (!Array.isArray(response.data?.slots))
@@ -82,7 +83,7 @@
 				{#each result.slots.filter(slot => day.slots.includes(slot.start / 60)) as slot (`${slot.court_id}:${slot.start}`)}
 					{@const time = timeLabel(slot.start / 60)}
 					<div class="row right">
-						<p><strong>{time} • {slot.court_name}</strong></p>
+						<p><strong>{slot.court_name}</strong><br /><span class="description">available • {time}</span></p>
 						<ActionConfirmation inline arrow navigate={false} disabled={!result.booking_enabled}
 							label={`Book ${slot.court_name} for ${day.label} at ${time}`}
 							message={`Book ${slot.court_name} for 90 minutes at ${time} on ${day.date}?`}
@@ -95,6 +96,6 @@
 					<p class="info center">Online booking is unavailable.</p>
 				{/if}
 			{/if}
-		</div>
-	{/each}
+		{/each}
+	</div>
 {/if}
