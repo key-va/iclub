@@ -9,12 +9,14 @@
 		hrefOf,
 		imageOf
 	} from '#lib/stores/guids.ts';
-	import { createMessage } from '#lib/stores/remote.ts';
+	import { createMessage, type ApiResponse } from '#lib/stores/remote.ts';
 	import RouteLink from '../routeLink.svelte';
 	import HiddenOptions from '../hiddenOptions.svelte';
 	import ActionQuick from '../ActionQuick.svelte';
-	let { parentId, showTime = false, children }: { parentId: string; showTime?: boolean; children?: Snippet } =
-		$props();
+	let { parentId, showTime = false, hideEmptyHeading = false, children, intercept }: {
+		parentId: string; showTime?: boolean; hideEmptyHeading?: boolean; children?: Snippet;
+		intercept?: (message: string) => Promise<ApiResponse> | undefined;
+	} = $props();
 	const relatedRows = $derived(relationsOf(parentId));
 	const messages = $derived(
 		relatedRows
@@ -42,7 +44,7 @@
 </script>
 
 <div class="group">
-	<HiddenOptions title="Messages" badge={messages.length} />
+	{#if !hideEmptyHeading || messages.length}<HiddenOptions title="Messages" badge={messages.length} />{/if}
 	{#each messages as message (message.rk)}
 		{@const sender = senderOf(message.rk)}
 		<RouteLink
@@ -57,7 +59,7 @@
 		<ActionQuick
 			name="send"
 			arrow
-			action={() => createMessage(parentId, text.trim())}
+			action={() => intercept?.(text.trim()) ?? createMessage(parentId, text.trim())}
 			disabled={!valid}
 			onsuccess={() => {
 				text = '';

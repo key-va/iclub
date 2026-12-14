@@ -83,23 +83,26 @@
 		<LadderActions {ladder} section="primary" />
 		<LadderRequests {ladder} />
 
-		<div class="group">
-			{#if isPending}
+		{#if isPending}
+			<div class="group">
 				<RouteLink
 					title={nameOf(caller_id ?? '')}
 					description="join request pending"
 					href={hrefOf(caller_id ?? '')}
 					image={imageOf(caller_id ?? '')}
 				/>
-			{/if}
+			</div>
+		{/if}
+		{#if yourMatches.length}
+			<div class="group">
+				{#each yourMatches as match (match.rk)}
+					<UserMatch match={entityOf(match.rk)!} />
+				{/each}
+			</div>
+		{/if}
 
-			{#each yourMatches as match (match.rk)}<UserMatch
-					match={entityOf(match.rk)!}
-				/>{/each}
-
-			<HiddenOptions title="Leaderboard" badge={leaderboard.length}
-			></HiddenOptions>
-
+		<HiddenOptions title="Leaderboard" badge={leaderboard.length} />
+		<div class="group">
 			{#each leaderboard as player (player.rk)}
 				{#if ladder.format === 'doubles'}
 					<LadderPair {ladder} pair={player} />

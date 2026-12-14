@@ -7,13 +7,14 @@
 	import { matchSideName } from './matchRules.ts';
 	import MatchActions from './MatchActions.svelte';
 	import MatchCourts from './MatchCourts.svelte';
+	import { isCourtCheckCommand, parseCourtCheckCommand } from './courtCheckCommand.ts';
 	import { publicClub } from '#lib/stores/club.ts';
 	import MessageThread from '#lib/components/messages/MessageThread.svelte';
 	import ActionConfirmation from '#lib/components/ActionConfirmation.svelte';
 	import { trackActions } from '#lib/components/actionActivity.ts';
 
 	import EntityActions from '#lib/components/EntityActions.svelte';
-	import { completeMatch, recordElimResult, recordLeagueResult } from '#lib/stores/remote.ts';
+	import { checkMatchCourt, completeMatch, recordElimResult, recordLeagueResult, type CourtAvailability } from '#lib/stores/remote.ts';
 
 	import { local } from '#lib/stores/local.ts';
 	import {
@@ -80,11 +81,37 @@
 	);
 	const courtVenue = $derived($publicClub?.entity.play_tennis_venue);
 	const hasCourtVenue = $derived(typeof courtVenue === 'string' && /^[a-z\d-]+$/i.test(courtVenue));
-	const canManageCourts = $derived(isPlayer || isLadderAdmin || isElimAdmin || isLeagueAdmin);
+	const canManageMatch = $derived(isPlayer || isLadderAdmin || isElimAdmin || isLeagueAdmin);
+	let courtSearch = $state<{ date: string; availability: CourtAvailability }>();
+	async function checkCourts(message: string) {
+		courtSearch = undefined;
+		if (!hasCourtVenue || !canManageMatch || !['pending', 'active'].includes(String(match.state)))
+			throw new Error('Court checks are unavailable for this match.');
+		if (match.court_booking_reference) throw new Error('This match already has a court booking.');
+		const search = parseCourtCheckCommand(message);
+		if (!search) throw new Error('Try Bot-please-check Friday after 6 or Bot-please-check Saturday 6pm.');
+		const response = await checkMatchCourt(matchId, search.date);
+		if (!Array.isArray(response.data?.slots)) throw new Error('Court availability could not be verified.');
+		courtSearch = {
+			date: search.date,
+			availability: {
+				...response.data,
+				slots: response.data.slots.filter(slot =>
+					!/^kids\s+court\b/i.test(slot.court_name.trim()) &&
+					(search.after ? slot.start >= search.start : slot.start === search.start)
+				)
+			}
+		};
+		return response;
+	}
+
+	function interceptMessage(message: string) {
+		if (isCourtCheckCommand(message)) return checkCourts(message);
+	}
+
 	const showScores = $derived(
-		(league ? season?.state === 'active' && match.state !== 'complete' &&
-			!scoreClosed && (isLeagueAdmin || isPlayer) : match.state === 'active') ||
-		(canCorrect && correcting)
+		(canManageMatch && (league ? season?.state === 'active' && match.state !== 'complete' &&
+			!scoreClosed : match.state === 'active')) || (canCorrect && correcting)
 	);
 	// One row of inputs per set, labelled by match format
 	const setLabels: Record<string, string[]> = {
@@ -263,7 +290,9 @@
 	{/if}
 </SummaryHelp>
 
-{#if challenger && defender}
+{#if match.state === 'active' && !canManageMatch}
+	<div class="group"><p class="info center">This match is in progress.</p></div>
+{:else if challenger && defender}
 	{#if showScores}
 		<div class="group">
 			{#each labels as label, i (label)}
@@ -340,10 +369,9 @@
 {/if}
 
 {#if !elim || challenger && defender}
-	<MessageThread parentId={matchId} showTime>
-		{#if match.court_booking_summary || (hasCourtVenue && (match.state === 'pending' || match.state === 'active') && canManageCourts)}
-			<MatchCourts {match} {ladder} canManage={canManageCourts} />
-		{/if}
+	<MessageThread parentId={matchId} showTime hideEmptyHeading intercept={interceptMessage}>
+		<MatchCourts {match} canManage={canManageMatch} search={courtSearch}
+			onBookingChanged={() => { courtSearch = undefined; }} />
 	</MessageThread>
 {/if}
 <RouteLink

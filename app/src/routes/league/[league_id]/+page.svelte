@@ -153,25 +153,28 @@
 			{/snippet}
 		</SummaryHelp>
 		{#if season?.state === 'active'}
-			<LeagueStandings {season} {matches} leagueId={id}>
-				{#each personalMatches as { match, round } (match.rk)}
-					<LeagueMatchRow {match} roundName={round.name} />
-				{/each}
-			</LeagueStandings>
+			{#if personalMatches.length}
+				<div class="group">
+					{#each personalMatches as { match, round } (match.rk)}
+						<LeagueMatchRow {match} roundName={round.name} />
+					{/each}
+				</div>
+			{/if}
+			<LeagueStandings {season} {matches} leagueId={id} />
 			<LeagueRounds {rounds} />
 		{:else}
 			{#if admin}
 				{@render entrantGroup()}
-			{/if}
-			<LeagueStandings {matches} leagueId={id}>
-				{#if !admin}
+			{:else if entrants.length}
+				<div class="group">
 					{#each entrants as player (player.rk)}
 						<RouteLink href={hrefOf(player.rk)} title={nameOf(player.rk)}
 							description={player.is_participant ? bracketDescription(player) : 'join request pending'}
 							image={imageOf(player.rk)} />
 					{/each}
-				{/if}
-			</LeagueStandings>
+				</div>
+			{/if}
+			<LeagueStandings {matches} leagueId={id} />
 		{/if}
 		{#if seasons.length}
 			<HiddenOptions title="Past Seasons">

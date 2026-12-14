@@ -180,10 +180,10 @@ test('team member roles and derived round details survive raw relation lookups',
     assert.match(html, /Team A/);
     assert.doesNotMatch(html, /Division One • rank 2/);
     assert.match(html, /data-colour="red"[^>]*><a href="\/round\/round_test">Round 1<\/a><p>no status • away • 2026-11-20/);
-    assert.match(html, /aria-label="refresh data"[\s\S]*no status • away • 2026-11-20[\s\S]*aria-label="Standings"[\s\S]*Round 2[\s\S]*aria-label="Past Rounds"[\s\S]*aria-label="Team Members"/);
-    assert.doesNotMatch(html, /aria-label="(?:Leaderboard|Future Rounds)"/);
+    assert.match(html, /aria-label="refresh data"[\s\S]*aria-label="Standings"[\s\S]*aria-label="Future Rounds" data-count="2"[\s\S]*Round 1[\s\S]*Round 2[\s\S]*aria-label="Past Rounds"[\s\S]*aria-label="Team Members"/);
+    assert.doesNotMatch(html, /aria-label="Leaderboard"/);
     assert.match(html.replaceAll(/<!--.*?-->/g, ''),
-        /<div class="group">\s*<article[^>]*><a href="\/round\/round_test">Round 1[\s\S]*?aria-label="Standings"[\s\S]*?Round 2[\s\S]*?<\/article>\s*<\/div>\s*<section aria-label="Past Rounds"/);
+        /<section aria-label="Standings"[^>]*><\/section>\s*<div class="group">\s*<section aria-label="Team A"[^>]*><\/section>\s*<\/div>\s*<section aria-label="Future Rounds"[^>]*><\/section>\s*<div class="group">\s*<article[^>]*><a href="\/round\/round_test">Round 1[\s\S]*?Round 2[\s\S]*?<\/article>\s*<\/div>\s*<section aria-label="Past Rounds"/);
     assert.match(html, /Round 1/);
     assert.match(html, /2026-11-27/);
     assert.equal((html.match(/href="\/round\/round_test"/g) ?? []).length, 1);
@@ -269,6 +269,19 @@ test('profile ladder match dots show orange for pending and green for active', a
     assert.match(active, /data-colour="green"[^>]*><a [^>]*>Alice versus Bob/);
     assert.match(active, /<button[^>]*disabled[^>]*><p>no actions<\/p>/);
 });
+test('active match spectators see progress and empty match chat has no heading', async () => {
+    const rows = fixture().filter(row => row.pk !== 'message' && row.rk !== 'message_test');
+    rows.find(row => row.pk === 'match').state = 'active';
+    const spectator = await output('match', 'user_visitor', 'match_test', rows);
+    assert.match(spectator, /This match is in progress/);
+    assert.doesNotMatch(spectator, /class="row scores\b|aria-label="Messages"/);
+    for (const player of ['user_bob', 'user_admin']) {
+        const match = await output('match', player, 'match_test', rows);
+        assert.match(match, /class="row scores\b/);
+        assert.doesNotMatch(match, /This match is in progress/);
+    }
+});
+
 test('match defender permissions, competitor names and messages survive the lookup migration', async () => {
     const html = await output('match', 'user_bob');
     assert.match(html, /Alice versus Bob/);
@@ -769,7 +782,7 @@ test('league pages list released fixtures and show score entry only after releas
     assert.match(leaguePage, /aria-label="Round 1"[^>]*>[\s\S]*?<article data-colour="green" data-white="true"><a href="\/match\/match_league">Alice vs Bob<\/a>[\s\S]*?<article data-white="false"><a href="\/match\/match_league_past">Earlier fixture<\/a><p>bracket 1 • incomplete<\/p>/);
     assert.match(leaguePage, /aria-label="Round 2"[^>]*>[\s\S]*?<article data-white="false"><a href="\/match\/match_league_future">Later fixture<\/a><p>bracket 1 • scheduled<\/p>/);
     assert.match(leaguePage.replaceAll(/<!--.*?-->/g, ''),
-        /<div class="group">\s*<article data-colour="green"[^>]*>[\s\S]*?no actions[\s\S]*?<section aria-label="Standings"/);
+        /<div class="group">\s*<article data-colour="green"[^>]*>[\s\S]*?no actions[\s\S]*?<\/article>\s*<\/div>\s*<section aria-label="Standings"/);
     assert.doesNotMatch(leaguePage, /Your Matches/);
     assert.doesNotMatch(leaguePage, /aria-label="Participants" data-count=/);
     assert.doesNotMatch(leaguePage, /Ongoing Matches|Completed Matches|Incomplete Matches/);
@@ -841,7 +854,7 @@ test('league requests follow the ladder layout and pending league creations appe
     assert.doesNotMatch(admin, /Join Requests/);
     assert.match(admin, /League Admin[\s\S]*More Options[\s\S]*aria-label="start season"/);
     const applicant = (await output('league', 'user_alice', 'league_test', rows)).replaceAll(/<!--.*?-->/g, '');
-    assert.match(applicant, /<div class="group">\s*<article[^>]*><a [^>]*>Bob<\/a><p>bracket 2<\/p><\/article>[\s\S]*Alice<\/a><p>join request pending<\/p><\/article>\s*<section aria-label="Standings"/);
+    assert.match(applicant, /<div class="group">\s*<article[^>]*><a [^>]*>Bob<\/a><p>bracket 2<\/p><\/article>[\s\S]*Alice<\/a><p>join request pending<\/p><\/article>\s*<\/div>\s*<section aria-label="Standings"/);
     assert.match(applicant, /More Options[\s\S]*aria-label="leave league"/);
     assert.doesNotMatch(applicant, /aria-label="(?:withdraw request|start season|accept|request to join)"/);
     const visitor = await output('league', 'user_visitor', 'league_test', rows);

@@ -111,14 +111,16 @@
 			</div>
 		{/if}
 
-		<div class="group">
-			{#if drawReady}
+		{#if drawReady && yourMatches.length}
+			<div class="group">
 				{#each yourMatches as match (match.rk)}
 					<UserMatch {match} />
 				{/each}
-			{/if}
+			</div>
+		{/if}
+		{#if roundRobin}<HiddenOptions title="Standings" badge={standings.length} />{/if}
+		<div class="group">
 			{#if roundRobin}
-				<HiddenOptions title="Standings" badge={standings.length} />
 				{#each standings as standing (standing.entry.rk)}
 					{@const { entry } = standing}
 					<RouteLink href={hrefOf(entry.rk)} title={nameOf(entry.rk)} image={doubles ? pairIcon : imageOf(entry.rk)}

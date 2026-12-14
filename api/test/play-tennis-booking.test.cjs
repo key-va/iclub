@@ -83,11 +83,12 @@ test("uses the signed-in review form to confirm only the verified free court boo
 });
 
 test("records the provider reference and republishes it on a repeat without booking twice", async () => {
-    const match = { state: "active", etag: "match-etag", timestamp: "2026-12-14T01:00:00Z" };
+    const match = { name: "Test match", state: "active", etag: "match-etag", timestamp: "2026-12-14T01:00:00Z" };
     const id = "match_fixture";
     let bookingRow;
     let confirmations = 0;
     let publishes = 0;
+    const notifications = [];
     const court = { ID: "fixture", Name: "Court 1", Days: [{ Date: "2026-12-19", Sessions: [
         { ID: "slot", Category: 0, StartTime: 1080, EndTime: 1170 }
     ] }] };
@@ -104,6 +105,7 @@ test("records the provider reference and republishes it on a repeat without book
         } };
         if (name.endsWith("/teamActions")) return {
             get: async () => match,
+            relations: async () => [{ rowKey: "user_one", role: "challenger" }, { rowKey: "pair_two", role: "defender" }],
             client: { updateEntity: async (row, mode) => { assert.equal(mode, "Merge"); Object.assign(match, row); } },
             reply: (status, message, data) => ({ status, message, data })
         };
@@ -119,6 +121,10 @@ test("records the provider reference and republishes it on a repeat without book
             playTennisBookingEmail: () => "fixture@example.test",
             preparePlayTennisBooking: async () => async () => { confirmations++; return reference; }
         };
+        if (name.endsWith("/doCompetitorUsers")) return {
+            doCompetitorUsers: async (_client, id) => id === "pair_two" ? ["user_two", "user_three"] : [id]
+        };
+        if (name.endsWith("/doSendPush")) return { doSendPush: async payload => notifications.push(payload) };
         if (name.endsWith("/doGuidsToPrivate")) return {
             doGuidsToPrivate: async clubId => { assert.equal(clubId, club); publishes++; }
         };
@@ -141,6 +147,11 @@ test("records the provider reference and republishes it on a repeat without book
     assert.equal((await matchCourtBook({}, {})).status, 200);
     assert.equal(confirmations, 1);
     assert.equal(publishes, 2);
+    assert.equal(notifications.length, 1);
+    assert.deepEqual(notifications[0].userIds, ["user_one", "user_two", "user_three"]);
+    assert.equal(notifications[0].heading, "Court booked");
+    assert.equal(notifications[0].entityId, id);
+    assert.equal(notifications[0].path, `match/${id}`);
 });
 
 test("cancels the account’s verified Play Tennis booking and checks its updated state", async (t) => {

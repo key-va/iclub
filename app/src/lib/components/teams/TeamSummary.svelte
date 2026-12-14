@@ -63,11 +63,6 @@
 		.sort((a, b) => teamRankOrder(a) - teamRankOrder(b) || nameOf(a.rk).localeCompare(nameOf(b.rk))));
 	const pending = $derived(users.filter((u) => u.state === 'pending'));
 	const standings = $derived(jsonArray(teamView(team).standings));
-	const nextRound = $derived(futureRounds.find((round) =>
-		round.state !== 'complete' && round.state !== 'eliminated' &&
-		(team.manual_round_count || (typeof round.opponent === 'string' && !!round.opponent))
-	));
-	const laterRounds = $derived(futureRounds.filter((round) => round.rk !== nextRound?.rk));
 </script>
 
 {#if showPrimary}<TeamActions {team} {grouped} section="primary" />{/if}
@@ -91,23 +86,24 @@
 		</div>
 	{/if}
 
-	{#if team.state === 'active' || standings.length}
+	{#if standings.length}
+		<HiddenOptions title="Standings" badge={standings.length} />
 		<div class="group">
-			{#if team.state === 'active' && nextRound}
-				<TeamRound {team} round={nextRound} />
-			{/if}
-			{#if standings.length}
-				<HiddenOptions title="Standings" badge={standings.length} />
-				{#each standings as standing (String(standing.name))}
-					<HiddenOptions
-						title={String(standing.name)}
-						description={`${standing.points} points • ${standing.wins} wins`}
-						badge={String(standing.rank)}
-					/>
-				{/each}
-			{/if}
-			{#if team.state === 'active'}
-				{#each laterRounds as round (round.rk)}
+			{#each standings as standing (String(standing.name))}
+				<HiddenOptions
+					title={String(standing.name)}
+					description={`${standing.points} points • ${standing.wins} wins`}
+					badge={String(standing.rank)}
+				/>
+			{/each}
+		</div>
+	{/if}
+
+	{#if team.state === 'active'}
+		<HiddenOptions title="Future Rounds" badge={futureRounds.length + finalsDates.length} />
+		{#if futureRounds.length || finalsDates.length}
+			<div class="group">
+				{#each futureRounds as round (round.rk)}
 					{#if round.state === 'eliminated'}
 						<HiddenOptions title={round.name} description={`eliminated • ${round.date}`} />
 					{:else}
@@ -117,8 +113,8 @@
 				{#each finalsDates as final}
 					<HiddenOptions title={final.name} description={`pending • ${final.date}`} />
 				{/each}
-			{/if}
-		</div>
+			</div>
+		{/if}
 	{/if}
 
 	<HiddenOptions title="Past Rounds">

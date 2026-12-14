@@ -3,10 +3,12 @@ import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { TableClient } from "@azure/data-tables";
 import { DefaultAzureCredential } from "@azure/identity";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
-import { client, get, reply } from "../services/teamActions";
+import { client, get, relations, reply } from "../services/teamActions";
 import { isSlotAvailable, playTennisCourts, withCourtMatch, withMatchCourt } from "../services/matchCourts";
 import { cancelPlayTennisBooking, playTennisBookingEmail, preparePlayTennisBooking } from "../services/playTennisBooking";
 import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
+import { doCompetitorUsers } from "../services/doCompetitorUsers";
+import { doSendPush } from "../services/doSendPush";
 
 const bookings = new TableClient(
     `https://${resourceName(resourceSuffix.storageAccount)}.table.core.windows.net`, "auths", new DefaultAzureCredential()
@@ -19,6 +21,28 @@ export function matchCourtBook(request: HttpRequest, context: InvocationContext)
         if (typeof start !== "number" || !starts.includes(start) || typeof courtId !== "string" || !courtId)
             return reply(400, "Choose a court and time within the match booking window");
         if (!playTennisBookingEmail(clubId)) return reply(409, "Court booking is unavailable for this club");
+
+        async function notifyBooking(reference: string, name: unknown, summary: string) {
+            try {
+                const row = await bookings.getEntity(partition, id);
+                if (row.status !== "confirmed" || row.reference !== reference || row.notification_claimed === true)
+                    return;
+                const participants = (await relations(id)).filter(link =>
+                    ["challenger", "defender", "participant", "competitor"].includes(String(link.role)));
+                const userIds = [...new Set((await Promise.all(
+                    participants.map(link => doCompetitorUsers(client, link.rowKey))
+                )).flat())];
+                await bookings.updateEntity({
+                    partitionKey: partition, rowKey: id, notification_claimed: true
+                }, "Merge", { etag: row.etag });
+                await doSendPush({
+                    userIds, heading: "Court booked", content: `${name ?? "Match"} • ${summary}`,
+                    path: `match/${id}`, entityId: id, clubId, collapseId: `${id}-court-booked`
+                }, context);
+            } catch {
+                context.warn("Court booking notification could not be sent");
+            }
+        }
 
         async function publish(reference: string, summary: string) {
             const match = await get("match", id);
@@ -33,12 +57,14 @@ export function matchCourtBook(request: HttpRequest, context: InvocationContext)
                 }, "Merge", { etag: match.etag });
             }
             await doGuidsToPrivate(clubId);
+            await notifyBooking(reference, match.name, summary);
             return reply(200, "Court booked", { reference, summary }, id);
         }
 
         if (typeof match.court_booking_reference === "string" && match.court_booking_reference &&
             typeof match.court_booking_summary === "string") {
             await doGuidsToPrivate(clubId);
+            await notifyBooking(match.court_booking_reference, match.name, match.court_booking_summary);
             return reply(200, "Court booked", {
                 reference: match.court_booking_reference, summary: match.court_booking_summary
             }, id);
