@@ -36,7 +36,7 @@
 {/snippet}
 
 {#snippet messages()}
-	{#if group?.state !== 'rejected'}<MessageThread parentId={id} />{/if}
+	{#if group?.state !== 'rejected'}<MessageThread parentId={id} hideHeading={current?.state === 'active'} />{/if}
 {/snippet}
 
 <div class="page">
