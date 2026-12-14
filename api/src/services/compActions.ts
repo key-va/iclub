@@ -64,17 +64,17 @@ export async function prepareCompPair(compId: string, ids: string[]) {
     const ordered = [...ids].sort();
     const digest = createHash("sha256").update(JSON.stringify([compId, ...ordered])).digest("hex");
     const pairId = `pair_${compId.slice(5, 24)}_${digest.slice(0, 12)}`;
-    await writeIfChanged("pair", pairId, { name: (await Promise.all(ordered.map(entryName))).join(" and ") });
+    await writeIfChanged("pair", pairId, { name: (await Promise.all(ordered.map(id => entryName(id, true)))).join(" and ") });
     const clubId = await findOwningClub(client, compId);
     if (clubId) await doUpsertRelation(pairId, clubId);
     for (const id of ordered) await doUpsertRelation(pairId, id, { role: "member" });
     return pairId;
 }
 
-async function entryName(id: string) {
+async function entryName(id: string, firstNameOnly = false) {
     const type = id.startsWith("pair_") ? "pair" : "user";
     const name = String((await get(type, id))?.name ?? "").trim();
-    return (type === "pair" ? name : name.split(/\s+/)[0]) || "Player";
+    return (firstNameOnly && type === "user" ? name.split(/\s+/)[0] : name) || "Player";
 }
 
 async function matchUserIds(players: Competitor[]) {
@@ -181,8 +181,8 @@ async function projectMatch(matchId: string, label: string, players: Competitor[
     const bye = players.some(player => player.result === "bye");
     let name = `${label} Pending`;
     if (players.length === 2 || bye) {
-        const firstNames = await Promise.all(players.map(player => entryName(player.id)));
-        name = bye ? `${firstNames[0]} (bye)` : firstNames.join(" vs ");
+        const names = await Promise.all(players.map(player => entryName(player.id)));
+        name = bye ? `${names[0]} (bye)` : names.join(" vs ");
     }
     await writeCompetitors(matchId, players);
     await writeIfChanged("match", matchId, {

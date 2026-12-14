@@ -583,7 +583,11 @@ test('doubles comp displays pair seeding and lets either partner access the matc
 
 test('Competition rounds and user profiles show active matches and elimination status', async () => {
     const rows = [
-        ...fixture(),
+        ...fixture().map(row => {
+            if (row.pk === 'user' && row.rk === 'user_alice') return { ...row, name: 'Alice Smith' };
+            if (row.pk === 'user' && row.rk === 'user_admin') return { ...row, name: 'Morgan Jones' };
+            return row;
+        }),
         { pk: 'comp', rk: 'comp_test', name: 'Club knockout', comp_system: 'elimination', state: 'active' },
         { pk: 'round', rk: 'round_final', name: 'Club knockout Final' },
         { pk: 'match', rk: 'match_final', name: 'Alice vs Administrator', state: 'active' },
@@ -604,19 +608,21 @@ test('Competition rounds and user profiles show active matches and elimination s
         { pk: 'user_bob', rk: 'comp_test', is_participant: true, seed: 2 }
     ];
     const comp = await output('comp', 'user_alice', undefined, rows);
-    assert.match(comp, /data-colour="green"[^>]*><a [^>]*>Alice vs Administrator<\/a>[\s\S]*aria-label="Players"/);
+    assert.match(comp, /data-colour="green"[^>]*><a [^>]*>Alice Smith vs Morgan Jones<\/a>[\s\S]*aria-label="Players"/);
+    assert.match(comp.replaceAll(/<!--.*?-->/g, ''), /<section aria-label="Players" data-count="2"><\/section>\s*<div class="group">/);
     assert.match(comp, /data-colour="red"[^>]*><a [^>]*>Bob<\/a><p>rank 2 • eliminated/);
-    assert.match(comp, /aria-label="Round 2"[\s\S]*data-white="true"[^>]*><a [^>]*>Alice vs Administrator/);
+    assert.match(comp, /aria-label="Round 2"[\s\S]*data-white="true"[^>]*><a [^>]*>Alice Smith vs Morgan Jones/);
     assert.match(comp, /data-white="false"[^>]*><a [^>]*>R1 Pending/);
 
     const alice = await output('user', 'user_alice', 'user_alice', rows);
-    assert.match(alice, /Club knockout<\/a><p>ranked 1[\s\S]*data-colour="green"[^>]*><a [^>]*>Alice vs Administrator/);
+    assert.match(alice, /Club knockout<\/a><p>ranked 1[\s\S]*data-colour="green"[^>]*><a [^>]*>Alice Smith vs Morgan Jones/);
     assert.equal(hasAction(alice, 'forfeit'), false);
     assert.equal(hasAction(await output('user', 'user_visitor', 'user_alice', rows), 'forfeit'), false);
     const bob = await output('user', 'user_bob', 'user_bob', rows);
     assert.match(bob, /Club knockout<\/a><p>eliminated[\s\S]*No pending matches/);
 
     const match = await output('match', 'user_alice', 'match_final', rows);
+    assert.match(match, /<strong>Alice Smith vs Morgan Jones<\/strong>/);
     assert.match(match, /competitor/);
     assert.doesNotMatch(match, />challenger<|>defender</);
     assert.match(match, /aria-label="help"[\s\S]*<input[^>]+inputmode="numeric"[\s\S]*<button[^>]+class="grey"[^>]+aria-label="submit"[^>]+disabled/);
@@ -633,8 +639,8 @@ test('Competition rounds and user profiles show active matches and elimination s
         { pk: 'comp_test', rk: 'user_admin', is_participant: true },
     );
     const completed = await output('comp', 'user_alice', undefined, rows);
-    assert.match(completed, /data-colour="green"[^>]*><a [^>]*>Alice<\/a><p>rank 1 • champion/);
-    assert.match(completed, /data-colour="red"[^>]*><a [^>]*>Administrator<\/a><p>unranked • eliminated/);
+    assert.match(completed, /data-colour="green"[^>]*><a [^>]*>Alice Smith<\/a><p>rank 1 • champion/);
+    assert.match(completed, /data-colour="red"[^>]*><a [^>]*>Morgan Jones<\/a><p>unranked • eliminated/);
     assert.doesNotMatch(await output('user', 'user_alice', 'user_alice', rows), /Club knockout/);
     const final = await output('match', 'user_alice', 'match_final', rows);
     assert.match(final, /champion/);

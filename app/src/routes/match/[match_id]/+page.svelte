@@ -7,7 +7,7 @@
 		typeOf,
 		imageOf
 	} from '#lib/stores/guids.ts';
-	import { competitionSlots } from '#lib/components/competitions/competitionBracket.ts';
+	import { competitionMatchTitle, competitionSlots } from '#lib/components/competitions/competitionBracket.ts';
 	import EntityHeader from '#lib/components/EntityHeader.svelte';
 	import MatchContest from '#lib/components/matches/MatchContest.svelte';
 	const id = $derived(page.params.match_id ?? '');
@@ -32,7 +32,7 @@
 <div class="page">
 	{#if match}
 		<EntityHeader
-			entity={match}
+			entity={elim ? { ...match, name: competitionMatchTitle(match) } : match}
 			image={league ? imageOf(league.rk) : elim ? imageOf(elim.rk) : ladder ? imageOf(ladder.rk) : null}
 		/>
 		{#if !released}

@@ -8,6 +8,17 @@ export function competitionSlots(match: GuidRow) {
 	] as const;
 }
 
+export function competitionMatchTitle(match: GuidRow) {
+	if (!match.name?.includes(" vs ")) return match.name;
+	const [first, second] = competitionSlots(match);
+	if (first?.rk.startsWith('user_') && second?.rk.startsWith('user_')) {
+		const firstName = entityOf(first.rk)?.name;
+		const secondName = entityOf(second.rk)?.name;
+		if (firstName && secondName) return `${firstName} vs ${secondName}`;
+	}
+	return match.name;
+}
+
 function placement(parentId: string, type: string, key: string) {
 	return relationsOf(parentId)
 		.filter((row) => row.rk.startsWith(`${type}_`))

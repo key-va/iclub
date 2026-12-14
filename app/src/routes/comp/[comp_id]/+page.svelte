@@ -20,7 +20,7 @@
 	import EntityHeader from '#lib/components/EntityHeader.svelte';
 	import RouteLink from '#lib/components/routeLink.svelte';
 	import { activeCompetitionMatches, competitionPlayerMatches, competitionPlayerStatus } from '#lib/components/competitions/competitionPlayers.ts';
-	import { competitionChampion, competitionRounds, roundMatches } from '#lib/components/competitions/competitionBracket.ts';
+	import { competitionMatchTitle, competitionChampion, competitionRounds, roundMatches } from '#lib/components/competitions/competitionBracket.ts';
 	import { roundRobinStandings, roundRobinStandingDescription } from '#lib/components/competitions/roundRobinStandings.ts';
 	import { matchSummary } from '#lib/components/matches/matchRules.ts';
 
@@ -114,11 +114,15 @@
 		{#if drawReady && yourMatches.length}
 			<div class="group">
 				{#each yourMatches as match (match.rk)}
-					<UserMatch {match} />
+					<UserMatch {match} title={competitionMatchTitle(match)} />
 				{/each}
 			</div>
 		{/if}
-		{#if roundRobin}<HiddenOptions title="Standings" badge={standings.length} />{/if}
+		{#if roundRobin}
+			<HiddenOptions title="Standings" badge={standings.length} />
+		{:else}
+			<HiddenOptions title={doubles ? 'Pairs' : 'Players'} badge={entrants.length} />
+		{/if}
 		<div class="group">
 			{#if roundRobin}
 				{#each standings as standing (standing.entry.rk)}
@@ -127,7 +131,6 @@
 						description={roundRobinStandingDescription(standing, elim.state === 'complete')} />
 				{/each}
 			{:else}
-				<HiddenOptions title={doubles ? 'Pairs' : 'Players'} badge={entrants.length} />
 				{#each entrants as row (row.rk)}
 					{@const ranked = Number(row.seed) > 0}
 					{@const playerStatus = competitionPlayerStatus(row, competitionPlayerMatches(id, row.rk), row.rk === champion)}
@@ -166,7 +169,7 @@
 						{#if bye}<HiddenOptions title={nameOf(bye.rk)} description="bye" />{/if}
 					{/if}
 					{#each roundMatches(round.rk) as { entity: match } (match.rk)}
-						<RouteLink href={hrefOf(match.rk)} title={match.name} isWhite={match.state === 'active'}
+						<RouteLink href={hrefOf(match.rk)} title={competitionMatchTitle(match)} isWhite={match.state === 'active'}
 							description={match.state === 'bye' ? 'bye' : match.state === 'waiting' ? (roundRobin ? 'scheduled' : 'awaiting players') : matchSummary(match.rk) || 'ready to play'}
 						/>
 					{/each}

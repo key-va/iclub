@@ -3,6 +3,7 @@
 	import { local } from '#lib/stores/local.ts';
 	import { competitionEntry } from '#lib/stores/remote.ts';
 	import ProfileJoinActions from '../ProfileJoinActions.svelte';
+	import { competitionMatchTitle } from './competitionBracket.ts';
 	import UserMatch from '../matches/UserMatch.svelte';
 	import { roundRobinStandings, roundRobinStandingDescription } from './roundRobinStandings.ts';
 	import { competitionChampion } from './competitionBracket.ts';
@@ -36,7 +37,7 @@
 			accept={comp?.format === 'doubles' ? undefined : () => competitionEntry(competition.rk, 'accept', user.rk)} />
 	{:else if !pending}
 		{#each active as match (match.rk)}
-			<UserMatch {match} />
+			<UserMatch {match} title={competitionMatchTitle(match)} />
 		{:else}
 			<HiddenOptions title="No pending matches" />
 		{/each}

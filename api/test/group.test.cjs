@@ -686,12 +686,12 @@ test("Competition round names, pending slots and player forfeits follow the draw
     const forfeit = { ...scores(firstMatch, 0, 0), winner_id: first.first_id };
     assert.equal((await elimCall(id, "forfeit", second.first_id, forfeit)).status, 403);
     assert.equal((await elimCall(id, "forfeit", first.first_id, forfeit)).status, 200);
-    assert.equal(get("match", firstMatch).name, "Taylor vs Jordan");
+    assert.equal(get("match", firstMatch).name, "Taylor Smith vs Jordan Jones");
     assert.equal(get(first.first_id, firstMatch).result, "forfeiter");
     assert.equal(get("match", final).name, "Final Pending");
 
     assert.equal((await elimCall(id, "score", second.first_id, scores(secondMatch, 8, 1))).status, 200);
-    assert.equal(get("match", final).name, "Jordan vs Alex");
+    assert.equal(get("match", final).name, "Jordan Jones vs Alex Green");
 
     const finalScore = scores(final, 0, 0);
     assert.equal((await elimCall(id, "forfeit", elimAdmin, finalScore)).status, 403);
