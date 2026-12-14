@@ -118,3 +118,26 @@ jobs:
           done
           echo "::error::The deployed API did not serve its expected routes"
           exit 1
+
+      - name: Verify Next can read the Play Tennis secret
+        if: github.ref_name == 'next'
+        run: |
+          key=$(az functionapp keys list --resource-group next --name nextxfa --query masterKey -o tsv)
+          [[ -n "$key" ]]
+          echo "::add-mask::$key"
+          result=$(mktemp)
+          trap 'rm -f -- "$result"' EXIT
+          for attempt in {1..12}; do
+            status=$(curl -sS --max-time 20 -o "$result" -w '%{http_code}'               -H "x-functions-key: $key" -X POST               'https://nextxfa.azurewebsites.net/api/system/court-vault-probe')
+            if [[ "$status" == 200 ]] && jq -e '.vaultRead == true' "$result" >/dev/null; then
+              echo "Play Tennis secret is readable by the Next Function App"
+              exit 0
+            fi
+            if [[ "$status" == 502 ]]; then
+              echo "Vault check failed. Vault HTTP status: $(jq -r '.vaultStatus // "unavailable"' "$result")"
+              exit 1
+            fi
+            sleep 5
+          done
+          echo "Next diagnostic did not respond successfully (HTTP $status)"
+          exit 1
