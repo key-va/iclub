@@ -54,20 +54,32 @@
 </script>
 
 {#if match.court_booking_summary}
-	<div class="group">
-		<div class="row right">
-			<p><strong>Court booked</strong><br /><span class="description">{match.court_booking_summary}</span></p>
-			{#if canManage}<ActionConfirmation inline name="cancel" showLabel navigate={false}
-				message="Cancel this court booking?"
-				action={() => cancelMatchCourt(match.rk)}
-				onsuccess={() => { availability = {}; }} />{/if}
-		</div>
+	<div class="row right">
+		<p><strong>Court booked</strong><br /><span class="description">{match.court_booking_summary}</span></p>
+		{#if canManage}<ActionConfirmation inline name="cancel" showLabel navigate={false}
+			message="Cancel this court booking?"
+			action={() => cancelMatchCourt(match.rk)}
+			onsuccess={() => { availability = {}; }} />{/if}
 	</div>
 {:else}
-	<div class="group">
-		<div class="row right"><p><strong>Court Availability</strong></p></div>
-		{#each days as day (day.date)}
-			{@const result = availability[day.date]}
+	{#each days as day (day.date)}
+		{@const result = availability[day.date]}
+		{#if result}
+			{#each result.slots.filter(slot => day.slots.includes(slot.start / 60)) as slot (`${slot.court_id}:${slot.start}`)}
+				{@const time = timeLabel(slot.start / 60)}
+				<div class="row right">
+					<p><strong>{day.label} {time}</strong><br /><span class="description">{day.date} • {slot.court_name}</span></p>
+					<ActionConfirmation inline arrow navigate={false} disabled={!result.booking_enabled}
+						label={`Book ${slot.court_name} for ${day.label} at ${time}`}
+						message={`Book ${slot.court_name} for 90 minutes at ${time} on ${day.date}?`}
+						action={() => bookMatchCourt(match.rk, day.date, slot)} />
+				</div>
+			{:else}
+				<div class="row right">
+					<p><strong>{day.label} None Available</strong><br /><span class="description">{day.date} • no courts available</span></p>
+				</div>
+			{/each}
+		{:else}
 			<div class="row right">
 				<p><strong>{day.label}</strong><br /><span class="description">{day.date}</span></p>
 				<ActionQuick inline name="?" label={`Check courts for ${day.label}`}
@@ -79,23 +91,6 @@
 						return response;
 					}} />
 			</div>
-			{#if result}
-				{#each result.slots.filter(slot => day.slots.includes(slot.start / 60)) as slot (`${slot.court_id}:${slot.start}`)}
-					{@const time = timeLabel(slot.start / 60)}
-					<div class="row right">
-						<p><strong>{slot.court_name}</strong><br /><span class="description">available • {time}</span></p>
-						<ActionConfirmation inline arrow navigate={false} disabled={!result.booking_enabled}
-							label={`Book ${slot.court_name} for ${day.label} at ${time}`}
-							message={`Book ${slot.court_name} for 90 minutes at ${time} on ${day.date}?`}
-							action={() => bookMatchCourt(match.rk, day.date, slot)} />
-					</div>
-				{:else}
-					<p class="info center">No 90-minute slots available.</p>
-				{/each}
-				{#if result.slots.length && !result.booking_enabled}
-					<p class="info center">Online booking is unavailable.</p>
-				{/if}
-			{/if}
-		{/each}
-	</div>
+		{/if}
+	{/each}
 {/if}

@@ -340,10 +340,11 @@
 {/if}
 
 {#if !elim || challenger && defender}
-	<MessageThread parentId={matchId} showTime />
-{/if}
-{#if hasCourtVenue && (match.court_booking_summary || (match.state === 'active' && canManageCourts))}
-	<MatchCourts {match} {ladder} canManage={canManageCourts} />
+	<MessageThread parentId={matchId} showTime>
+		{#if hasCourtVenue && (match.court_booking_summary || (match.state === 'active' && canManageCourts))}
+			<MatchCourts {match} {ladder} canManage={canManageCourts} />
+		{/if}
+	</MessageThread>
 {/if}
 <RouteLink
 	href={hrefOf((league ?? elim ?? ladder)?.rk ?? '')}

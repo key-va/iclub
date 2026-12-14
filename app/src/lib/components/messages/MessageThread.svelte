@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { local } from '#lib/stores/local.ts';
 	import {
 		relationsOf,
@@ -12,7 +13,7 @@
 	import RouteLink from '../routeLink.svelte';
 	import HiddenOptions from '../hiddenOptions.svelte';
 	import ActionQuick from '../ActionQuick.svelte';
-	let { parentId, showTime = false }: { parentId: string; showTime?: boolean } =
+	let { parentId, showTime = false, children }: { parentId: string; showTime?: boolean; children?: Snippet } =
 		$props();
 	const relatedRows = $derived(relationsOf(parentId));
 	const messages = $derived(
@@ -74,6 +75,7 @@
 	{:else}
 		<RouteLink href="/login" title="Log in to send a message" />
 	{/if}
+	{@render children?.()}
 </div>
 
 <style>
