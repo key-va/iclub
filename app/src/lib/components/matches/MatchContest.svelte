@@ -6,6 +6,8 @@
 	import { matchFormatSetting } from '../ladders/ladderSettings.ts';
 	import { matchSideName } from './matchRules.ts';
 	import MatchActions from './MatchActions.svelte';
+	import MatchCourts from './MatchCourts.svelte';
+	import { publicClub } from '#lib/stores/club.ts';
 	import MessageThread from '#lib/components/messages/MessageThread.svelte';
 	import ActionConfirmation from '#lib/components/ActionConfirmation.svelte';
 	import { trackActions } from '#lib/components/actionActivity.ts';
@@ -76,6 +78,9 @@
 			: matchUsers.some((user) => user.rk === caller_id &&
 				['challenger', 'defender', 'participant', 'competitor'].includes(String(user.role)))
 	);
+	const courtVenue = $derived($publicClub?.entity.play_tennis_venue);
+	const hasCourtVenue = $derived(typeof courtVenue === 'string' && /^[a-z\d-]+$/i.test(courtVenue));
+	const canManageCourts = $derived(isPlayer || isLadderAdmin || isElimAdmin || isLeagueAdmin);
 	const showScores = $derived(
 		(league ? season?.state === 'active' && match.state !== 'complete' &&
 			!scoreClosed && (isLeagueAdmin || isPlayer) : match.state === 'active') ||
@@ -336,6 +341,9 @@
 
 {#if !elim || challenger && defender}
 	<MessageThread parentId={matchId} showTime />
+{/if}
+{#if hasCourtVenue && (match.court_booking_summary || (match.state === 'active' && canManageCourts))}
+	<MatchCourts {match} {ladder} canManage={canManageCourts} />
 {/if}
 <RouteLink
 	href={hrefOf((league ?? elim ?? ladder)?.rk ?? '')}
