@@ -87,7 +87,10 @@
 						const response = await checkMatchCourt(match.rk, day.date);
 						if (!Array.isArray(response.data?.slots))
 							throw new Error('Court availability could not be verified');
-						availability[day.date] = response.data;
+						availability[day.date] = {
+							...response.data,
+							slots: response.data.slots.filter(slot => !/^kids\s+court\b/i.test(slot.court_name.trim()))
+						};
 						return response;
 					}} />
 			</div>

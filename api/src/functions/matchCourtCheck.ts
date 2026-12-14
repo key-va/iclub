@@ -77,7 +77,7 @@ export async function matchCourtCheck(request: HttpRequest, context: InvocationC
                     if (start + 90 > endHour * 60 + endMinute) continue;
                 }
                 for (const court of schedule.Resources) {
-                    if (court.Name.trim().toLowerCase() === "kids court") continue;
+                    if (/^kids\s+court\b/i.test(court.Name.trim())) continue;
                     const sessions = court.Days.find(day => day.Date.slice(0, 10) === date)?.Sessions;
                     if (sessions && isSlotAvailable(sessions, start)) slots.push({
                         court_id: court.ID, court_name: court.Name, start
