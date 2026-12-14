@@ -26,7 +26,7 @@
 		const configuredDays = Number(ladder?.play_period);
 		const playPeriod = Number.isSafeInteger(configuredDays) && configuredDays > 0 ? configuredDays : 9;
 		const accepted = Date.parse(String(match.ts ?? ''));
-		const deadline = ladder && Number.isFinite(accepted) ? accepted + playPeriod * dayMs : Infinity;
+		const deadline = match.state === 'active' && ladder && Number.isFinite(accepted) ? accepted + playPeriod * dayMs : Infinity;
 		const limit = Number.isFinite(deadline) ? localParts(deadline) : undefined;
 		const lastDay = limit ? dateKey(limit) : today + playPeriod * dayMs;
 		const weekdayIndex = (new Date(today).getUTCDay() + 6) % 7;
@@ -76,7 +76,13 @@
 				</div>
 			{:else}
 				<div class="row right">
-					<p><strong>{day.label} None Available</strong><br /><span class="description">{day.date} • no courts available</span></p>
+					<p><strong>{day.label}</strong><br /><span class="description">{day.date} • no courts available</span></p>
+					<span class="round-icon-small grey" aria-hidden="true">
+						<svg viewBox="0 0 24 24" width="1rem" height="1rem" fill="none"
+							stroke="currentColor" stroke-width="3" stroke-linecap="round">
+							<path d="M6 6l12 12M18 6L6 18" />
+						</svg>
+					</span>
 				</div>
 			{/each}
 		{:else}

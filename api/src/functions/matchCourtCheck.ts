@@ -33,7 +33,8 @@ export async function matchCourtCheck(request: HttpRequest, context: InvocationC
     return runTeamOperation(context, async () => {
         const match = await get("match", id);
         if (!match) return reply(404, "Match not found");
-        if (match.state !== "active") return reply(409, "Only active matches can check courts");
+        if (match.state !== "pending" && match.state !== "active")
+            return reply(409, "Only pending and active matches can check courts");
         const links = await relations(id);
         const owner = links.find(row => /^(ladder|comp|league)_/.test(row.rowKey));
         const player = links.some(row => row.rowKey === input.caller_id &&
@@ -56,7 +57,7 @@ export async function matchCourtCheck(request: HttpRequest, context: InvocationC
         const ladder = owner?.rowKey.startsWith("ladder_") ? await get("ladder", owner.rowKey) : undefined;
         const playPeriod = Number(ladder?.play_period ?? 9);
         const accepted = new Date(String(match.timestamp)).getTime();
-        const deadline = ladder && Number.isFinite(accepted) ? accepted + playPeriod * 86_400_000 : undefined;
+        const deadline = match.state === "active" && ladder && Number.isFinite(accepted) ? accepted + playPeriod * 86_400_000 : undefined;
         const [lastDay, lastTime] = deadline === undefined ? [] : clock.format(deadline).split(" ");
         if (date < today || (lastDay ? date > lastDay : parsedDate - Date.parse(today) > playPeriod * 86_400_000))
             return reply(400, "Date is outside the match booking window");
