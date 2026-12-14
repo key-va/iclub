@@ -130,7 +130,7 @@ jobs:
           for attempt in {1..12}; do
             status=$(curl -sS --max-time 45 -o "$result" -w '%{http_code}'               -H "x-functions-key: $key" -X POST               'https://nextxfa.azurewebsites.net/api/system/court-vault-probe')
             if [[ "$status" == 200 ]] && jq -e '.vaultRead == true' "$result" >/dev/null; then
-              jq -c '{vaultRead, signedIn, guestNavigation, accountNavigation, stage, providerStatus}' "$result"
+              jq -c '{vaultRead, signedIn, stage, providerStatus}' "$result"
               jq -e '.signedIn == true' "$result" >/dev/null
               exit $?
             fi

@@ -95,12 +95,8 @@ async function checkLogin(email: string, password: string) {
         return { signedIn: false, stage: "sign-in", providerStatus: result.status };
 
     const review = await navigate(new URL(bookingPage, venueOrigin));
-    const guestNavigation = /data-testid="sign-in-link"|href="[^"]*\/Account\/SignIn\b/i.test(review.html);
-    const accountNavigation = /(?:sign[ -]?out|log[ -]?out|my account|my bookings)/i.test(
-        review.html.match(/<div id="account-bar"[\s\S]*?<nav id="account-menu-mobile"[\s\S]*?<\/nav>/i)?.[0] ?? ""
-    );
-    const signedIn = review.status === 200 && review.url.origin === venueOrigin && !guestNavigation && accountNavigation;
-    return { signedIn, guestNavigation, accountNavigation, stage: "booking-page", providerStatus: review.status };
+    const signedIn = review.status === 200 && /href="[^"]*\/Account\/(?:SignOut|LogOut)\b/i.test(review.html);
+    return { signedIn, stage: "booking-page", providerStatus: review.status };
 }
 
 app.http("systemCourtVaultProbe", {
