@@ -66,7 +66,8 @@ export async function userLogin(request: HttpRequest, context: InvocationContext
 
     const userId = String(user?.rowKey ?? "");
     const club = await doClubForOrigin(request.headers?.get("origin") ?? "");
-    if (!userId || !await consumeOtp(contact, proof, userId)) {
+    const mailbox = email || String(user?.email ?? "").trim().toLowerCase();
+    if (!userId || !mailbox || !await consumeOtp(mailbox, proof, userId)) {
         return { status: 401, jsonBody: { success: false, message: "Invalid or expired verification. Request a new code." } };
     }
     const deviceId = doNewGuid("device");

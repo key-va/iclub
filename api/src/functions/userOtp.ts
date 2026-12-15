@@ -1,7 +1,7 @@
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
-import { cancelOtp, emailChangeSubject, issueOtp, verifyOtp } from "../services/otpChallenge";
+import { OtpLimit, cancelOtp, emailChangeSubject, issueOtp, verifyOtp } from "../services/otpChallenge";
 
 import { DeviceSignatureError, doSignatureVerification } from "../services/doSignatureVerification";
 import { sendOtpEmail } from "../services/sendOtpEmail";
@@ -14,6 +14,14 @@ const tableClient = new TableClient(
     "auths",
     new DefaultAzureCredential()
 );
+
+function limited(error: unknown): HttpResponseInit {
+    if (!(error instanceof OtpLimit)) throw error;
+    return {
+        status: 429, headers: { "Retry-After": String(error.retryAfter) },
+        jsonBody: { success: false, message: error.message }
+    };
+}
 
 export async function userOtp(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
 
@@ -76,7 +84,14 @@ export async function userOtp(request: HttpRequest, context: InvocationContext):
     if (changeSubject && user) {
         return { status: 409, jsonBody: { success: false, message: "That email is already in use" } };
     }
-    const issued = await issueOtp(contact, changeSubject ?? String(user?.rowKey ?? ""));
+    // Phone login and direct email requests share the destination mailbox limits.
+    const mailbox = address.trim().toLowerCase();
+    let issued;
+    try {
+        issued = await issueOtp(mailbox, changeSubject ?? String(user?.rowKey ?? ""));
+    } catch (error) {
+        return limited(error);
+    }
     if (!issued) {
         return { status: 429, headers: { "Retry-After": "30" },
             jsonBody: { success: false, message: "Please wait 30 seconds before requesting another code" } };
@@ -86,7 +101,7 @@ export async function userOtp(request: HttpRequest, context: InvocationContext):
         await sendOtpEmail(address, code);
     } catch (error: any) {
         context.error("OTP email failed", { code: error?.code, statusCode: error?.statusCode });
-        await cancelOtp(contact, challenge).catch(() => context.error("Could not cancel undelivered OTP challenge"));
+        await cancelOtp(mailbox, challenge).catch(() => context.error("Could not cancel undelivered OTP challenge"));
         return { status: 503, jsonBody: { success: false, message: "Could not send the verification email. Please retry." } };
     }
     return {
@@ -103,7 +118,22 @@ export async function userOtpVerify(request: HttpRequest): Promise<HttpResponseI
     const contact = (typeof email === "string" && email.trim().toLowerCase()) || phone;
     if (typeof contact !== "string" || typeof challenge !== "string" || typeof otp !== "string")
         return { status: 400, jsonBody: { success: false, message: "Contact, challenge and code are required" } };
-    const proof = await verifyOtp(contact, challenge, otp);
+    let mailbox = contact;
+    if (typeof email !== "string" || !email.trim()) {
+        mailbox = "";
+        for await (const user of tableClient.listEntities({
+            queryOptions: { filter: odata`PartitionKey eq 'user' and phone eq ${contact}`, select: ["email"] }
+        })) {
+            if (typeof user.email === "string") mailbox = user.email.trim().toLowerCase();
+            break;
+        }
+    }
+    let proof;
+    try {
+        proof = mailbox ? await verifyOtp(mailbox, challenge, otp) : undefined;
+    } catch (error) {
+        return limited(error);
+    }
     if (!proof)
         return { status: 401, jsonBody: { success: false, message: "Invalid or expired code. Request a new code if needed." } };
     return {
