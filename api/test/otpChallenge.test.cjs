@@ -57,7 +57,7 @@ Module._load = function (id, ...args) {
     };
     return original.call(this, id, ...args);
 };
-const { issueOtp, verifyOtp, consumeOtp } = require('../dist/src/services/otpChallenge');
+const { issueOtp, verifyOtp, consumeOtp, consumeConfirmation } = require('../dist/src/services/otpChallenge');
 const { userOtp, userOtpVerify } = require('../dist/src/functions/userOtp');
 const { userUpdate } = require('../dist/src/functions/userUpdate');
 Module._load = original;
@@ -137,7 +137,7 @@ test('email updates require a single-use proof for the new address and signed us
         json: async () => ({ caller_id, device_id: 'device_test', signature: 'mocked', data })
     });
     for (const id of ['user_a', 'user_b']) rows.set(id, { email: id + '@example.test' });
-    const update = (id, address, proof) => userUpdate(request(id, { email: address, proof }), context);
+    const update = (id, address, proof, confirmation) => userUpdate(request(id, { email: address, proof, confirmation }), context);
     assert.equal((await update('user_a', email)).status, 400);
     const issued = await userOtp(request('user_a', { email: ' Changed@Example.test ', changeEmail: true }), context);
     assert.equal(issued.status, 200);
@@ -151,7 +151,17 @@ test('email updates require a single-use proof for the new address and signed us
     assert.equal((await update('user_b', email, proof)).status, 400);
     assert.equal((await update('user_a', 'different@example.test', proof)).status, 400);
     assert.equal(rows.get('user_a').email, 'user_a@example.test');
-    assert.equal((await update('user_a', email.toUpperCase(), proof)).status, 200);
+    assert.equal((await update('user_a', email, proof)).status, 400);
+    const change = { operation: 'change-email', target: email };
+    const sent = await userOtp(request('user_a', change), context);
+    const current = messages.at(-1);
+    assert.deepEqual(current.recipients.to, [{ address: 'user_a@example.test' }]);
+    assert.ok(!JSON.stringify(sent.jsonBody).includes('user_a@example.test'));
+    const check = { ...change, challenge: sent.jsonBody.data.challenge, otp: current.content.subject.match(/\d{6}/)[0] };
+    const verified = await userOtpVerify(request('user_a', check), context);
+    const confirmation = verified.jsonBody.data.proof;
+    assert.equal((await update('user_a', 'other@example.test', proof, confirmation)).status, 400);
+    assert.equal((await update('user_a', email.toUpperCase(), proof, confirmation)).status, 200);
     assert.equal(rows.get('user_a').email, email);
     assert.equal((await update('user_a', email, proof)).status, 400);
 });
@@ -220,4 +230,25 @@ test('old failures expire while recent failures survive proof consumption', asyn
     const next = await issueOtp(email, '');
     assert.equal(await verifyOtp(email, next.challenge, '000000'), undefined);
     await assert.rejects(verifyOtp(email, next.challenge, '000000'), /incorrect attempts/);
+});
+
+test('confirmation requires the registered mailbox, device and operation and cannot be replayed', async () => {
+    const email = 'private@example.test';
+    rows.set('user_confirm', { email });
+    const request = data => ({ url: '/api/user/otp', json: async () => ({
+        caller_id: 'user_confirm', device_id: 'device_one', signature: 'mocked', data
+    }) });
+    const operation = 'delete-account';
+    const sent = await userOtp(request({ operation, email: 'ignored@example.test' }), {});
+    const message = messages.at(-1);
+    assert.equal(message.recipients.to[0].address, email);
+    const challenge = sent.jsonBody.data.challenge;
+    const otp = message.content.subject.match(/\d{6}/)[0];
+    assert.equal(await verifyOtp(email, challenge, otp), undefined);
+    const verified = await userOtpVerify(request({ operation, challenge, otp }), {});
+    const proof = verified.jsonBody.data.proof;
+    assert.equal(await consumeConfirmation('user_confirm', 'device_two', operation, proof), false);
+    assert.equal(await consumeConfirmation('user_confirm', 'device_one', 'revoke-devices', proof), false);
+    assert.equal(await consumeConfirmation('user_confirm', 'device_one', operation, proof), true);
+    assert.equal(await consumeConfirmation('user_confirm', 'device_one', operation, proof), false);
 });

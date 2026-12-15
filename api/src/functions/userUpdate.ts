@@ -1,3 +1,4 @@
+import { consumeConfirmation } from "../services/otpChallenge";
 import { consumeOtp, emailChangeSubject } from "../services/otpChallenge";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
@@ -27,7 +28,7 @@ export async function userUpdate(request: HttpRequest, context: InvocationContex
         caller_id?: string;
         device_id?: string;
         signature?: string;
-        data?: { name?: string; email?: string; proof?: string; phone?: string; image?: string };
+        data?: { name?: string; email?: string; proof?: string; confirmation?: string; phone?: string; image?: string };
     };
 
     try {
@@ -120,6 +121,10 @@ export async function userUpdate(request: HttpRequest, context: InvocationContex
                 return { status: 409, jsonBody: { success: false, message: `That ${field} is already in use` } };
             }
         }
+    }
+
+    if (email && !await consumeConfirmation(caller_id, device_id, "change-email", data?.confirmation, email)) {
+        return { status: 400, jsonBody: { success: false, message: "Confirm this action with a fresh code from your registered email" } };
     }
 
     if (email && (typeof data?.proof !== "string" ||

@@ -1,11 +1,13 @@
 <script module lang="ts">
 	import type { Snippet } from 'svelte';
-	import type { ApiResponse } from '#lib/stores/remote.ts';
+	import type { ApiResponse, ConfirmationOperation } from '#lib/stores/remote.ts';
 
 	export interface ActionProps {
 		name?: string;
 		message?: string;
-		action: () => Promise<ApiResponse>;
+		otp?: ConfirmationOperation;
+		target?: string;
+		action: (confirmation?: string) => Promise<ApiResponse>;
 		disabled?: boolean;
 		inline?: boolean;
 		tone?: 'blue' | 'green' | 'orange';
@@ -21,12 +23,14 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { cubicIn, cubicOut } from 'svelte/easing';
-	import { navigationHref } from '#lib/stores/remote.ts';
+	import { navigationHref, sendConfirmation, verifyConfirmation } from '#lib/stores/remote.ts';
 
 	let {
 		name = 'do action',
 		message = 'are you sure?',
 		action,
+		otp,
+		target,
 		confirm,
 		navigate,
 		disabled = false,
@@ -49,6 +53,51 @@
 	let originX = $state(0);
 	let originY = $state(0);
 
+	let code = $state('');
+	let challenge = $state('');
+	let proof = $state('');
+	let sending = $state(false);
+	let notice = $state('');
+	let revision = 0;
+
+	function resetCode() {
+		revision++;
+		sending = false;
+		code = challenge = proof = notice = '';
+	}
+
+	async function sendCode() {
+		if (!otp || sending) return;
+		const current = ++revision;
+		sending = true;
+		notice = '';
+		try {
+			const { data } = await sendConfirmation(otp, target);
+			if (current !== revision) return;
+			if (!data?.challenge) throw new Error('Could not send code');
+			challenge = data.challenge;
+			code = proof = '';
+		} catch (error) {
+			if (current === revision) notice = error instanceof Error ? error.message : 'Could not send code';
+		} finally {
+			if (current === revision) sending = false;
+		}
+	}
+
+	async function checkCode(value: string) {
+		if (!otp || sending) return;
+		const current = ++revision;
+		code = value;
+		proof = notice = '';
+		if (!/^\d{6}$/.test(value)) return;
+		try {
+			const { data } = await verifyConfirmation(otp, target, challenge, value);
+			if (current === revision) proof = data?.proof ?? '';
+		} catch (error) {
+			if (current === revision) notice = error instanceof Error ? error.message : 'Could not verify code';
+		}
+	}
+
 	function start(event: MouseEvent) {
 		if (disabled || isBusy || isExpanded) return;
 		completed = null;
@@ -62,11 +111,14 @@
 		);
 
 		// Quick options can display failures in their own row.
-		if (confirm) isExpanded = true;
-		else execute();
+		if (confirm) {
+			isExpanded = true;
+			if (otp) void sendCode();
+		} else execute();
 	}
 
 	function close() {
+		resetCode();
 		isExpanded = false;
 		isBusy = false;
 		isError = false;
@@ -133,7 +185,7 @@
 	let retryAction = $state<(() => Promise<ApiResponse>) | undefined>();
 
 	async function execute() {
-		if (isBusy || disabled) return;
+		if (isBusy || disabled || (otp && !proof && !completed && !retryAction)) return;
 		isBusy = true;
 		isError = false;
 		shown = '...this may take a moment...';
@@ -141,7 +193,7 @@
 			triggerButton?.dispatchEvent(new CustomEvent('api-action-busy', { bubbles: true, detail: true }));
 
 		try {
-			const result = completed ?? (await (retryAction ?? action)());
+			const result = completed ?? (await (retryAction ? retryAction() : otp ? action(proof) : action()));
 			completed = result;
 			retryAction = undefined;
 			if (!result.success) throw new Error(result.message || 'action failed');
@@ -230,6 +282,7 @@
 	></div>
 	<div
 		class="expanded"
+		class:with-code={Boolean(otp)}
 		role="dialog"
 		aria-modal="true"
 		aria-label={isError ? 'Action error' : 'Confirm action'}
@@ -241,6 +294,24 @@
 			<div class="row center">
 				<p><strong>{shown}</strong></p>
 			</div>
+			{#if otp && !isError && !isBusy}
+				<div class="code-entry">
+					{#if sending}
+						<p role="status">Sending a code to your registered email address…</p>
+					{:else if proof}
+						<p role="status">Code verified</p>
+					{:else}
+						{#if challenge}
+							<p>A code has been sent to your registered email address.</p>
+							<input type="text" aria-label="Verification code" inputmode="numeric"
+								autocomplete="one-time-code" maxlength="6" placeholder="XXXXXX"
+								value={code} oninput={(event) => checkCode(event.currentTarget.value)} />
+						{/if}
+						{#if notice}<p role="alert">{notice}</p>{/if}
+						<button class="blue" onclick={sendCode}><p>{challenge ? 'resend code' : 'try again'}</p></button>
+					{/if}
+				</div>
+			{/if}
 		</div>
 
 		{#if isError}
@@ -261,7 +332,8 @@
 			</div>
 		{:else if !isBusy}
 			<div class="row center">
-				<button class="pink" aria-label={name} {disabled} onclick={execute}>
+				<button class={otp && !proof ? 'grey' : 'pink'} aria-label={name}
+					disabled={disabled || Boolean(otp && !proof)} onclick={execute}>
 					<p>yes, go ahead</p>
 				</button>
 				<button class="blue" aria-label="cancel" onclick={close}>
@@ -290,6 +362,26 @@
 		color: white;
 		z-index: 10;
 		overflow: hidden;
+	}
+
+	.with-code {
+		overflow-y: auto;
+		height: 100dvh;
+	}
+	.with-code .confirmation {
+		margin-top: min(15dvh, 5rem);
+	}
+	.code-entry {
+		display: grid;
+		justify-items: center;
+		text-align: center;
+		gap: 0.75rem;
+		margin: 0.75rem auto;
+	}
+	.code-entry input {
+		width: 9rem;
+		text-align: center;
+		letter-spacing: 0.25em;
 	}
 
 	.confirmation {

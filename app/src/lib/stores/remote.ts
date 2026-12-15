@@ -206,12 +206,17 @@ export const retirePair = (id: string) =>
 	mutateWithSubject(`pair/${id}/retire`);
 export const updateUser = (id: string, data: Record<string, unknown>) =>
 	mutateWithSubject(`user/${id}/update`, data);
-export const deleteUser = (id: string) =>
-	mutateWithSubject(`user/${id}/delete`);
+export type ConfirmationOperation = 'delete-account' | 'revoke-devices' | 'change-email';
+export const sendConfirmation = (operation: ConfirmationOperation, target?: string) =>
+	callApi<{ challenge: string }>('user/otp', { operation, target });
+export const verifyConfirmation = (operation: ConfirmationOperation, target: string | undefined, challenge: string, otp: string) =>
+	callApi<{ proof: string }>('user/otp/verify', { operation, target, challenge, otp });
+export const deleteUser = (id: string, confirmation?: string) =>
+	mutateWithSubject(`user/${id}/delete`, { confirmation });
 export const registeredDevices = () =>
 	callApi<{ count: number }>('user/devices', { revokeOthers: false });
-export const revokeOtherDevices = () =>
-	callApi<{ count: number }>('user/devices', { revokeOthers: true });
+export const revokeOtherDevices = (confirmation?: string) =>
+	callApi<{ count: number }>('user/devices', { revokeOthers: true, confirmation });
 
 type DeviceIdentity = { user_id: string; device_id: string };
 export const createUser = (data: {

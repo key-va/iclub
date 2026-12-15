@@ -27,6 +27,8 @@ class TableClient {
  }
 }
 Module._load=function(id){
+ if(id.endsWith('/otpChallenge'))return {consumeConfirmation:async(user,device,operation,proof)=>
+  user==='user_a' && device==='device_a' && operation==='revoke-devices' && proof==='confirmed'};
  if(id==='web-push')return {...webpush,sendNotification:(...args)=>mockSend(...args)};
  if(id==='@azure/data-tables')return {TableClient,odata:(strings,...values)=>({text:strings.join(''),values})};
  if(id==='@azure/identity')return {DefaultAzureCredential:class{}};
@@ -56,8 +58,8 @@ test('device count and confirmed revocation are scoped to the signed user and pr
  seed('user_a','metadata',{});
  seed('user_b','device_b',{key:'unrelated'});
  const url='https://api.example/api/user/devices';
- const send=async(revokeOthers,tamper=false)=>{
-  const body={timestamp:Date.now(),data:{revokeOthers}};
+ const send=async(revokeOthers,tamper=false,confirmation)=>{
+  const body={timestamp:Date.now(),data:{revokeOthers,confirmation}};
   const message=buildSignedMessage({callerId:'user_a',deviceId:'device_a',url,body});
   const signature=crypto.sign('sha256',Buffer.from(message),{key:deviceKeys.privateKey,dsaEncoding:'ieee-p1363'}).toString('base64');
   if(tamper) body.data.revokeOthers=true;
@@ -65,10 +67,11 @@ test('device count and confirmed revocation are scoped to the signed user and pr
  };
  assert.deepEqual((await send(false)).jsonBody.data,{count:3});
  assert.equal((await send(false,true)).status,401);
+ assert.equal((await send(true)).status,400);
  assert.equal(rows.size,5);
- assert.deepEqual((await send(true)).jsonBody.data,{count:1});
+ assert.deepEqual((await send(true,false,"confirmed")).jsonBody.data,{count:1});
  assert.deepEqual([...rows.keys()],['user_a|device_a','user_a|metadata','user_b|device_b']);
- assert.equal((await send(true)).jsonBody.data.count,1);
+ assert.equal((await send(true,false,"confirmed")).jsonBody.data.count,1);
 });
 function request(sub=subscription,valid=true){
  const url='https://api.example/api/user/push';

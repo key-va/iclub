@@ -13,6 +13,8 @@ class TableClient {
     async deleteEntity(pk, rk) { writes.push([this.table, pk, rk]); }
 }
 Module._load = function(id, parent, main) {
+    if (id.endsWith('/otpChallenge')) return { consumeConfirmation: async (_user, _device, operation, proof) =>
+        operation === 'delete-account' && proof === 'confirmed' };
     if (id === '@azure/functions') return { app: { http() {} } };
     if (id === '@azure/identity') return { DefaultAzureCredential: class {} };
     if (id === '@azure/data-tables') return { TableClient, odata: (parts, ...values) => parts.join('') + values.join('') };
@@ -26,13 +28,15 @@ const { userDelete } = require('../dist/src/functions/userDelete');
 const { ladderDelete } = require('../dist/src/functions/ladderDelete');
 Module._load = original;
 after(() => { Module._load = original; });
-const request = (caller, params) => ({ params, url: 'https://example.test/api/delete',
-    json: async () => ({ caller_id: caller, device_id: 'device_test', signature: 'mocked' }) });
+const request = (caller, params, confirmation) => ({ params, url: 'https://example.test/api/delete',
+    json: async () => ({ caller_id: caller, device_id: 'device_test', signature: 'mocked', data: { confirmation } }) });
 const context = { log() {} };
 
 test('successful deletion returns a real local destination while retaining cleanup behaviour', async () => {
     writes.length = 0;
-    const user = await userDelete(request('user_self', { user_id: 'user_self' }), context);
+    assert.equal((await userDelete(request('user_self', { user_id: 'user_self' }), context)).status, 400);
+    assert.equal(writes.length, 0);
+    const user = await userDelete(request('user_self', { user_id: 'user_self' }, 'confirmed'), context);
     assert.equal(user.status, 200);
     assert.equal(user.jsonBody.subject, '/login');
     assert.equal(writes.find(row => row[0] === 'doUpsertEntity')[3].name, 'User Removed');

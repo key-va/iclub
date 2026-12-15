@@ -1,3 +1,4 @@
+import { consumeConfirmation } from "../services/otpChallenge";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
@@ -12,7 +13,7 @@ const auths = new TableClient(
 
 export async function userDevices(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
     const body = await request.json().catch(() => null) as {
-        caller_id?: string; device_id?: string; signature?: string; data?: { revokeOthers?: boolean };
+        caller_id?: string; device_id?: string; signature?: string; data?: { revokeOthers?: boolean; confirmation?: string };
     } | null;
     const { caller_id, device_id, signature, data } = body ?? {};
     if (typeof caller_id !== "string" || !caller_id.startsWith("user_") ||
@@ -27,6 +28,10 @@ export async function userDevices(request: HttpRequest, context: InvocationConte
     } catch (error) {
         if (!(error instanceof DeviceSignatureError)) throw error;
         return { status: 401, jsonBody: { success: false, message: "Unauthorised" } };
+    }
+
+    if (data.revokeOthers && !await consumeConfirmation(caller_id, device_id, "revoke-devices", data?.confirmation)) {
+        return { status: 400, jsonBody: { success: false, message: "Confirm this action with a fresh code from your registered email" } };
     }
 
     const devices: string[] = [];

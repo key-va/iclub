@@ -1,7 +1,7 @@
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
-import { OtpLimit, cancelOtp, emailChangeSubject, issueOtp, verifyOtp } from "../services/otpChallenge";
+import { confirmationFor, OtpLimit, cancelOtp, emailChangeSubject, issueOtp, verifyOtp } from "../services/otpChallenge";
 
 import { DeviceSignatureError, doSignatureVerification } from "../services/doSignatureVerification";
 import { sendOtpEmail } from "../services/sendOtpEmail";
@@ -23,12 +23,42 @@ function limited(error: unknown): HttpResponseInit {
     };
 }
 
+interface OtpBody {
+    caller_id?: string; device_id?: string; signature?: string;
+    data?: {
+        email?: string; phone?: string; changeEmail?: boolean;
+        operation?: string; target?: string; challenge?: string; otp?: string;
+    };
+}
+
+async function confirmationRequest(request: HttpRequest, body: OtpBody, context: InvocationContext, verify: boolean): Promise<HttpResponseInit> {
+    const { caller_id, device_id, signature } = body;
+    const { operation, target, challenge, otp } = body.data ?? {};
+    if (typeof caller_id !== "string" || !caller_id.startsWith("user_") ||
+        typeof device_id !== "string" || !device_id || !signature ||
+        (operation !== "delete-account" && operation !== "revoke-devices" && operation !== "change-email") ||
+        (operation === "change-email" && (typeof target !== "string" || !target.trim()))) {
+        return { status: 400, jsonBody: { success: false, message: "Invalid confirmation request" } };
+    }
+    try {
+        await doSignatureVerification({ callerId: caller_id, deviceId: device_id, signature, body, url: request.url }, context);
+    } catch (error) {
+        if (!(error instanceof DeviceSignatureError)) throw error;
+        return { status: 401, jsonBody: { success: false, message: "Unauthorised" } };
+    }
+    const confirmation = await confirmationFor(caller_id, device_id, operation,
+        operation === "change-email" ? target?.trim().toLowerCase() : "");
+    if (!confirmation) return { status: 400, jsonBody: { success: false, message: "No registered email address" } };
+    const { mailbox, subject } = confirmation;
+    if (!verify) return deliver(mailbox, subject, true, context);
+    if (typeof challenge !== "string" || typeof otp !== "string")
+        return { status: 400, jsonBody: { success: false, message: "Challenge and code are required" } };
+    return verifyCode(mailbox, challenge, otp, subject);
+}
+
 export async function userOtp(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
 
-    let body: {
-        caller_id?: string; device_id?: string; signature?: string;
-        data?: { email?: string; phone?: string; changeEmail?: boolean };
-    };
+    let body: OtpBody;
 
     try {
         body = await request.json() as typeof body;
@@ -36,6 +66,7 @@ export async function userOtp(request: HttpRequest, context: InvocationContext):
         return { status: 400, jsonBody: { success: false, message: "Invalid JSON payload" } };
     }
 
+    if (body?.data?.operation !== undefined) return confirmationRequest(request, body, context, false);
     const { email, phone } = body?.data ?? {};
     const contact = (typeof email === "string" && email.trim().toLowerCase()) || phone;
 
@@ -86,9 +117,13 @@ export async function userOtp(request: HttpRequest, context: InvocationContext):
     }
     // Phone login and direct email requests share the destination mailbox limits.
     const mailbox = address.trim().toLowerCase();
+    return deliver(mailbox, changeSubject ?? String(user?.rowKey ?? ""), Boolean(user), context);
+}
+
+async function deliver(mailbox: string, subject: string, exists: boolean, context: InvocationContext) {
     let issued;
     try {
-        issued = await issueOtp(mailbox, changeSubject ?? String(user?.rowKey ?? ""));
+        issued = await issueOtp(mailbox, subject);
     } catch (error) {
         return limited(error);
     }
@@ -98,7 +133,7 @@ export async function userOtp(request: HttpRequest, context: InvocationContext):
     }
     const { challenge, code } = issued;
     try {
-        await sendOtpEmail(address, code);
+        await sendOtpEmail(mailbox, code);
     } catch (error: any) {
         context.error("OTP email failed", { code: error?.code, statusCode: error?.statusCode });
         await cancelOtp(mailbox, challenge).catch(() => context.error("Could not cancel undelivered OTP challenge"));
@@ -107,13 +142,13 @@ export async function userOtp(request: HttpRequest, context: InvocationContext):
     return {
         status: 200,
         headers: { "Cache-Control": "no-store" },
-        jsonBody: { success: true, message: "Verification email sent", data: { exists: Boolean(user), challenge } }
+        jsonBody: { success: true, message: "Verification email sent", data: { exists, challenge } }
     };
 }
 
-export async function userOtpVerify(request: HttpRequest): Promise<HttpResponseInit> {
-    const body = await request.json().catch(() => null) as
-        { data?: { email?: string; phone?: string; challenge?: string; otp?: string } } | null;
+export async function userOtpVerify(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+    const body = await request.json().catch(() => null) as OtpBody | null;
+    if (body?.data?.operation !== undefined) return confirmationRequest(request, body, context, true);
     const { email, phone, challenge, otp } = body?.data ?? {};
     const contact = (typeof email === "string" && email.trim().toLowerCase()) || phone;
     if (typeof contact !== "string" || typeof challenge !== "string" || typeof otp !== "string")
@@ -128,9 +163,13 @@ export async function userOtpVerify(request: HttpRequest): Promise<HttpResponseI
             break;
         }
     }
+    return verifyCode(mailbox, challenge, otp);
+}
+
+async function verifyCode(mailbox: string, challenge: string, otp: string, subject?: string): Promise<HttpResponseInit> {
     let proof;
     try {
-        proof = mailbox ? await verifyOtp(mailbox, challenge, otp) : undefined;
+        proof = mailbox ? await verifyOtp(mailbox, challenge, otp, subject) : undefined;
     } catch (error) {
         return limited(error);
     }
