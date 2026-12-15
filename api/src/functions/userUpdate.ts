@@ -1,4 +1,4 @@
-import { consumeConfirmation } from "../services/otpChallenge";
+import { sendAccountNotice } from "../services/sendOtpEmail";
 import { consumeOtp, emailChangeSubject } from "../services/otpChallenge";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
@@ -28,7 +28,7 @@ export async function userUpdate(request: HttpRequest, context: InvocationContex
         caller_id?: string;
         device_id?: string;
         signature?: string;
-        data?: { name?: string; email?: string; proof?: string; confirmation?: string; phone?: string; image?: string };
+        data?: { name?: string; email?: string; proof?: string; phone?: string; image?: string };
     };
 
     try {
@@ -123,10 +123,6 @@ export async function userUpdate(request: HttpRequest, context: InvocationContex
         }
     }
 
-    if (email && !await consumeConfirmation(caller_id, device_id, "change-email", data?.confirmation, email)) {
-        return { status: 400, jsonBody: { success: false, message: "Confirm this action with a fresh code from your registered email" } };
-    }
-
     if (email && (typeof data?.proof !== "string" ||
         !await consumeOtp(email, data.proof, emailChangeSubject(userId)))) {
         return { status: 400, jsonBody: { success: false, message: "Verify the new email address with a fresh code" } };
@@ -154,6 +150,10 @@ export async function userUpdate(request: HttpRequest, context: InvocationContex
         ...(email ? { email } : {}),
         ...(phone ? { phone } : {})
     });
+
+    if (email && typeof auth.email === "string" && auth.email.trim() && auth.email.trim().toLowerCase() !== email) {
+        await sendAccountNotice(auth.email.trim(), "email", context);
+    }
 
     if (image) {
         await doAssetToPublic(image, `${userId}.jpg`);

@@ -45,7 +45,7 @@ test('named entity actions sign the right endpoint and payload, then refresh the
         [() => remote.forfeitMatch('match_test'), '/api/match/match_test/forfeit', {}],
         [() => remote.retirePair('pair_test'), '/api/pair/pair_test/retire', {}],
         [() => remote.updateUser('user_one', { name: 'Changed' }), '/api/user/user_one/update', { name: 'Changed' }],
-        [() => remote.deleteUser('user_one', 'confirmed'), '/api/user/user_one/delete', { confirmation: 'confirmed' }],
+        [() => remote.deleteUser('user_one'), '/api/user/user_one/delete', {}],
         [() => remote.activateLadder('ladder_test'), '/api/ladder/ladder_test/activate', {}],
         [() => remote.joinLadder('ladder_test'), '/api/ladder/ladder_test/join', {}],
         [() => remote.acceptLadderMember('ladder_test', 'user_one'), '/api/ladder/ladder_test/accept', { user_id: 'user_one' }],

@@ -1,4 +1,3 @@
-import { consumeConfirmation } from "../services/otpChallenge";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
@@ -20,7 +19,7 @@ export async function userDelete(request: HttpRequest, context: InvocationContex
 
     const userId = request.params.user_id;
 
-    let body: { caller_id?: string; device_id?: string; signature?: string; data?: { confirmation?: string } };
+    let body: { caller_id?: string; device_id?: string; signature?: string };
 
     try {
         body = await request.json() as typeof body;
@@ -47,10 +46,6 @@ export async function userDelete(request: HttpRequest, context: InvocationContex
     // 2. Only a user may delete themselves
     if (caller_id !== userId) {
         return { status: 403, jsonBody: { success: false, message: "You can only delete your own account" } };
-    }
-
-    if (!await consumeConfirmation(caller_id, device_id, "delete-account", body.data?.confirmation)) {
-        return { status: 400, jsonBody: { success: false, message: "Confirm this action with a fresh code from your registered email" } };
     }
 
     // 3. Keep the user's entity and relations (history such as matches still refers to them),

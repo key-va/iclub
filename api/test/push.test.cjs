@@ -8,6 +8,8 @@ const Module = require('node:module');
 const original = Module._load;
 const rows = new Map();
 const sent = [];
+const notices = [];
+let noticeStatus = "Succeeded";
 let mockSend;
 const rowKey = (pk,rk) => `${pk}|${rk}`;
 const seed = (pk,rk,props) => rows.set(rowKey(pk,rk), {partitionKey:pk,rowKey:rk,etag:'version',...props});
@@ -27,8 +29,9 @@ class TableClient {
  }
 }
 Module._load=function(id){
- if(id.endsWith('/otpChallenge'))return {consumeConfirmation:async(user,device,operation,proof)=>
-  user==='user_a' && device==='device_a' && operation==='revoke-devices' && proof==='confirmed'};
+ if(id==='@azure/communication-email')return {EmailClient:class {
+  async beginSend(message){notices.push(message);return {pollUntilDone:async()=>({status:noticeStatus})};}
+ }};
  if(id==='web-push')return {...webpush,sendNotification:(...args)=>mockSend(...args)};
  if(id==='@azure/data-tables')return {TableClient,odata:(strings,...values)=>({text:strings.join(''),values})};
  if(id==='@azure/identity')return {DefaultAzureCredential:class{}};
@@ -53,13 +56,14 @@ beforeEach(()=>{
 });
 after(()=>{Module._load=original;});
 test('device count and confirmed revocation are scoped to the signed user and preserve this device',async()=>{
+ seed('user','user_a',{email:'member@example.test'});
  seed('user_a','device_b',{key:'other',push_endpoint:endpoint});
  seed('user_a','device_c',{key:'old'});
  seed('user_a','metadata',{});
  seed('user_b','device_b',{key:'unrelated'});
  const url='https://api.example/api/user/devices';
- const send=async(revokeOthers,tamper=false,confirmation)=>{
-  const body={timestamp:Date.now(),data:{revokeOthers,confirmation}};
+ const send=async(revokeOthers,tamper=false)=>{
+  const body={timestamp:Date.now(),data:{revokeOthers}};
   const message=buildSignedMessage({callerId:'user_a',deviceId:'device_a',url,body});
   const signature=crypto.sign('sha256',Buffer.from(message),{key:deviceKeys.privateKey,dsaEncoding:'ieee-p1363'}).toString('base64');
   if(tamper) body.data.revokeOthers=true;
@@ -67,11 +71,29 @@ test('device count and confirmed revocation are scoped to the signed user and pr
  };
  assert.deepEqual((await send(false)).jsonBody.data,{count:3});
  assert.equal((await send(false,true)).status,401);
- assert.equal((await send(true)).status,400);
- assert.equal(rows.size,5);
- assert.deepEqual((await send(true,false,"confirmed")).jsonBody.data,{count:1});
- assert.deepEqual([...rows.keys()],['user_a|device_a','user_a|metadata','user_b|device_b']);
- assert.equal((await send(true,false,"confirmed")).jsonBody.data.count,1);
+ assert.equal(rows.size,6);
+ assert.equal(notices.length,0);
+ assert.deepEqual((await send(true)).jsonBody.data,{count:1});
+ assert.deepEqual([...rows.keys()],['user_a|device_a','user|user_a','user_a|metadata','user_b|device_b']);
+ assert.equal((await send(true)).jsonBody.data.count,1);
+ assert.equal(notices.length,1);
+ assert.equal(notices[0].recipients.to[0].address,'member@example.test');
+ assert.equal(notices[0].content.plainText,"2 devices were removed from your Intra Club account. If you didn't request this, contact support by replying to this email.\n\nThanks,\n🤖 Intra Club Bot");
+ seed('user_a','device_d',{key:'another'});
+ await send(true);
+ assert.equal(notices[1].content.subject,'1 device was removed from your Intra Club account');
+ seed('user_a','device_e',{key:'last'});
+ noticeStatus='Failed';
+ let logged=false;
+ context.error=()=>{logged=true;};
+ try {
+  assert.equal((await send(true)).jsonBody.data.count,1);
+  assert.equal(logged,true);
+  assert.equal(rows.has('user_a|device_e'),false);
+ } finally {
+  noticeStatus='Succeeded';
+  delete context.error;
+ }
 });
 function request(sub=subscription,valid=true){
  const url='https://api.example/api/user/push';

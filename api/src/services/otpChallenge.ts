@@ -105,13 +105,12 @@ export async function cancelOtp(contact: string, challenge: string): Promise<voi
     }
 }
 
-export async function verifyOtp(contact: string, challenge: string, code: string, subject?: string) {
+export async function verifyOtp(contact: string, challenge: string, code: string) {
     // Re-read on ETag conflicts so simultaneous wrong guesses count separately.
     for (let attempt = 0; attempt < 6; attempt++) {
         const row = await getOtp(contact);
         const now = Date.now();
         if (!row || row.challenge !== challenge) return;
-        if (subject ? row.userId !== subject : row.userId.startsWith("confirm:")) return;
         checkLock(row.lockedUntil ?? 0, now);
         if (row.expires <= now) return;
 
@@ -143,21 +142,4 @@ export async function consumeOtp(contact: string, proof: string, userId: string)
         if (![404, 412].includes(error?.statusCode)) throw error;
         return false;
     }
-}
-
-export type Confirmation = "delete-account" | "revoke-devices" | "change-email";
-
-export async function confirmationFor(user: string, device: string, operation: Confirmation, target = "") {
-    const account = await client.getEntity<{ email?: string }>("user", user);
-    const mailbox = account.email?.trim().toLowerCase();
-    if (!mailbox) return;
-    const subject = "confirm:" + JSON.stringify([user, device, operation, target]);
-    return { mailbox, subject };
-}
-
-export async function consumeConfirmation(user: string, device: string | undefined,
-    operation: Confirmation, proof: unknown, target = "") {
-    if (!user.startsWith("user_") || !device || typeof proof !== "string" || !proof) return false;
-    const confirmation = await confirmationFor(user, device, operation, target);
-    return !!confirmation && consumeOtp(confirmation.mailbox, proof, confirmation.subject);
 }

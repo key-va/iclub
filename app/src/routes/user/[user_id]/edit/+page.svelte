@@ -142,8 +142,8 @@
 	let deviceCount = $state<number>();
 	let countFailed = $state(false);
 
-	async function revokeAccess(confirmation?: string) {
-		const result = await revokeOtherDevices(confirmation);
+	async function revokeAccess() {
+		const result = await revokeOtherDevices();
 		deviceCount = result.data?.count;
 		return result;
 	}
@@ -272,9 +272,7 @@
 					inline
 					name="update"
 					message={updateMessage}
-					otp={cleanEmail ? 'change-email' : undefined}
-					target={cleanEmail}
-					action={(confirmation) => updateUser(userId, { ...updateData, confirmation })}
+					action={() => updateUser(userId, updateData)}
 					disabled={!changed}
 					onsuccess={clearForm}
 				/>
@@ -289,7 +287,6 @@
 				message="remove all other devices?"
 				navigate={false}
 				disabled={deviceCount === undefined || deviceCount <= 1}
-				otp="revoke-devices"
 				action={revokeAccess}
 			>
 				<p>
@@ -307,8 +304,7 @@
 				inline
 				name="delete"
 				message="delete your account? this cannot be undone"
-				otp="delete-account"
-				action={(confirmation) => deleteUser(userId, confirmation)}
+				action={() => deleteUser(userId)}
 				onsuccess={clearSession}
 			/>
 		</HiddenOptions>
