@@ -64,7 +64,7 @@ export async function ladderAccept(request: HttpRequest, context: InvocationCont
     // 1. Verify the request signature
     try {
         await doSignatureVerification(
-            { callerId: caller_id, deviceId: device_id, url: request.url, signature },
+            { body, callerId: caller_id, deviceId: device_id, url: request.url, signature },
             context
         );
     } catch (err) {

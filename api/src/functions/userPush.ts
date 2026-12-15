@@ -17,7 +17,7 @@ export async function userPush(request: HttpRequest, context: InvocationContext)
         return { status: 400, jsonBody: { success: false, message: "caller_id, device_id and signature are required" } };
     }
     try {
-        await doSignatureVerification({ callerId: caller_id, deviceId: device_id, url: request.url, signature }, context);
+        await doSignatureVerification({ body, callerId: caller_id, deviceId: device_id, url: request.url, signature }, context);
     } catch { return { status: 401, jsonBody: { success: false, message: "Unauthorised" } }; }
 
     const subscription = data?.subscription;

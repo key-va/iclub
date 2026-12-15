@@ -47,7 +47,7 @@ export async function matchAccept(request: HttpRequest, context: InvocationConte
     // 1. Verify the request signature
     try {
         await doSignatureVerification(
-            { callerId: caller_id, deviceId: device_id, url: request.url, signature },
+            { body, callerId: caller_id, deviceId: device_id, url: request.url, signature },
             context
         );
     } catch (err) {

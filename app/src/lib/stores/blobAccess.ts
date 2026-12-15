@@ -28,12 +28,11 @@ local.subscribe(() => {
 
 async function requestAccess(): Promise<Access> {
 	const identity = get(local);
-	const timestamp = Date.now();
-	const signed = await signRequest(`/api/system/blob-access/${timestamp}`);
+	const signed = await signRequest('/api/system/blob-access');
 	const response = await fetch(`${API_URL}/system/blob-access`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ ...signed, timestamp }),
+		body: JSON.stringify({ ...signed, data: {} }),
 		cache: 'no-store'
 	});
 	if (get(local) !== identity) throw new Error('Session changed');

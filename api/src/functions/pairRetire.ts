@@ -31,7 +31,7 @@ export async function pairRetire(request: HttpRequest, context: InvocationContex
         return { status: 400, jsonBody: { success: false, message: "pair_id, caller_id and signature are required; user callers also require device_id" } };
     }
     try {
-        await doSignatureVerification({ callerId: caller_id, deviceId: device_id, url: request.url, signature }, context);
+        await doSignatureVerification({ body, callerId: caller_id, deviceId: device_id, url: request.url, signature }, context);
     } catch (err) {
         return { status: 401, jsonBody: { success: false, message: err instanceof Error ? err.message : "Unauthorised" } };
     }

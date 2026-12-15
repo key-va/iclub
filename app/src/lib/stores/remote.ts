@@ -20,7 +20,11 @@ export async function callApi<T = unknown>(
 	const path = `/api/${endpoint.replace(/^\/+/, '')}`;
 	const body: Record<string, unknown> = { data };
 
-	if (signed) Object.assign(body, await signRequest(path));
+	if (signed) {
+		// Snapshot the wire payload before awaiting Web Crypto.
+		const payload = JSON.parse(JSON.stringify(data));
+		Object.assign(body, { data: payload }, await signRequest(path, payload));
+	}
 
 	const response = await fetch(`${API_URL}/${endpoint.replace(/^\/+/, '')}`, {
 		method: 'POST',

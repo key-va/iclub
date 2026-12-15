@@ -77,6 +77,7 @@ export async function signedEntityRequest(request: HttpRequest, context: Invocat
     try {
         await doSignatureVerification(
             {
+                body,
                 callerId: caller_id,
                 deviceId: device_id,
                 url: request.url,

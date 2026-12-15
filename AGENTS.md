@@ -154,7 +154,7 @@ Do not introduce new storage abstractions unless a real gap is proven.
   - persistence only; retains the existing `local` storage key and identity fields; `setLocalData` / `clearLocalData` replace state atomically
 - [auth.ts](./app/src/lib/stores/auth.ts)
   - key generation (`generateKeyPair`), session establishment (`setSession`), session cleanup (`clearSession`) and request signing (`signRequest`)
-  - `signRequest` returns caller/device/signature from one identity snapshot, compatible with API verification
+  - `signRequest` signs UTF-8 `JSON.stringify([caller_id, device_id, pathname, timestamp, data])` using one identity snapshot. Send the same JSON data object (empty `{}` for no payload) and millisecond timestamp. Device verification accepts at most 120 seconds of clock skew in either direction.
   - cleanup disconnects push while identity is available, then clears local state even if push cleanup fails; navigation stays with the caller
 - [remote.ts](./app/src/lib/stores/remote.ts)
   - API caller (`callApi`) with signed/unsigned modes

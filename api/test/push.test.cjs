@@ -50,8 +50,9 @@ beforeEach(()=>{
 after(()=>{Module._load=original;});
 function request(sub=subscription,valid=true){
  const url='https://api.example/api/user/push';
- const signature=crypto.sign('sha256',Buffer.from(buildSignedMessage({callerId:'user_a',deviceId:'device_a',url})),{key:deviceKeys.privateKey,dsaEncoding:'ieee-p1363'}).toString('base64');
- return {url,headers:new Headers({origin:'https://app.example'}),json:async()=>({caller_id:'user_a',device_id:'device_a',signature:valid?signature:'bad',data:{subscription:sub}})};
+ const body={timestamp:Date.now(),data:{subscription:sub}};
+ const signature=crypto.sign('sha256',Buffer.from(buildSignedMessage({callerId:'user_a',deviceId:'device_a',url,body})),{key:deviceKeys.privateKey,dsaEncoding:'ieee-p1363'}).toString('base64');
+ return {url,headers:new Headers({origin:'https://app.example'}),json:async()=>({caller_id:'user_a',device_id:'device_a',signature:valid?signature:'bad',...body})};
 }
 test('signed registration merges subscription into existing device, preserving its authentication key',async()=>{
  const key=rows.get('user_a|device_a').key;

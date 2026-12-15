@@ -79,7 +79,7 @@ export async function membershipAction(
 		return reply(400, 'Entity, user, device and signature are required');
 	try {
 		await doSignatureVerification(
-			{ callerId: caller_id, deviceId: device_id, url: request.url, signature },
+			{ body, callerId: caller_id, deviceId: device_id, url: request.url, signature },
 			context
 		);
 	} catch (error) {

@@ -59,16 +59,16 @@ test('legacy keys are cleared and a non-exportable device identity can be restor
     assert.ok((await auth.signRequest('/api/user/push')).signature);
 });
 
-test('P-256 signatures verify against the API caller/device/path contract and retain one identity snapshot', async () => {
+test('P-256 signatures verify against the API signed request contract and retain one identity snapshot', async () => {
     const keys = await auth.generateKeyPair();
     await auth.setSession({ caller_id: 'user_signer', device_id: 'device_signer', connect_key: keys.privateKey });
-    const pending = auth.signRequest('/api/match/match_test/complete?ignored=true');
+    const pending = auth.signRequest('/api/match/match_test/complete?ignored=true', { score: [2, 1] });
     local.local.set({ caller_id: 'user_other', device_id: 'device_other', connect_key: null });
     const signed = await pending;
     assert.equal(signed.caller_id, 'user_signer');
     assert.equal(signed.device_id, 'device_signer');
     const publicKey = await crypto.subtle.importKey('spki', Buffer.from(keys.publicKey, 'base64'), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
-    const verify = path => crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, publicKey, Buffer.from(signed.signature, 'base64'), new TextEncoder().encode(JSON.stringify(['user_signer', 'device_signer', path])));
+    const verify = path => crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, publicKey, Buffer.from(signed.signature, 'base64'), new TextEncoder().encode(JSON.stringify(['user_signer', 'device_signer', path, signed.timestamp, { score: [2, 1] }])));
     assert.equal(await verify('/api/match/match_test/complete'), true);
     assert.equal(await verify('/api/match/match_other/complete'), false);
 });

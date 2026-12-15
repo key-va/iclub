@@ -26,6 +26,7 @@ export async function roundRole(
     try {
         await doSignatureVerification(
             {
+                body,
                 callerId: caller_id,
                 deviceId: device_id,
                 url: request.url,

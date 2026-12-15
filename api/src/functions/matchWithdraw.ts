@@ -20,7 +20,7 @@ export async function matchWithdraw(request: HttpRequest, context: InvocationCon
     if (typeof caller_id !== "string" || !caller_id || !signature || (!device_id && !caller_id.startsWith("bot_")))
         return reply(400, "Caller credentials are required");
     try {
-        await doSignatureVerification({ callerId: caller_id, deviceId: device_id, url: request.url, signature }, context);
+        await doSignatureVerification({ body, callerId: caller_id, deviceId: device_id, url: request.url, signature }, context);
     } catch {
         return reply(401, "Unauthorised");
     }

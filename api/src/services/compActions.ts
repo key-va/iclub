@@ -552,7 +552,7 @@ export async function withComp(request: HttpRequest, context: InvocationContext,
         || typeof caller !== "string" || typeof device_id !== "string" || typeof signature !== "string")
         return reply(400, "A signed request and valid data are required");
     try {
-        await doSignatureVerification({ callerId: caller, deviceId: device_id, signature, url: request.url }, context);
+        await doSignatureVerification({ body, callerId: caller, deviceId: device_id, signature, url: request.url }, context);
     } catch (error) {
         return reply(401, error instanceof Error ? error.message : "Unauthorised");
     }

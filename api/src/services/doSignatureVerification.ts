@@ -22,6 +22,7 @@ export interface SignatureVerificationInput {
     deviceId?: string;
     url: string;
     signature: string;
+    body: unknown;
 }
 
 // Host, scheme, and query can differ, so only the URL pathname is signed.
@@ -34,13 +35,18 @@ export function toPath(url: string): string {
 
 // Clients must sign exactly this string (UTF-8).
 export function buildSignedMessage(
-    input: Pick<SignatureVerificationInput, "callerId" | "deviceId" | "url">
+    input: Pick<SignatureVerificationInput, "callerId" | "deviceId" | "url"> & {
+        body: { timestamp: number; data: object };
+    }
 ): string {
 
+    const { body } = input;
     return JSON.stringify([
         input.callerId,
         input.deviceId,
-        toPath(input.url)
+        toPath(input.url),
+        body.timestamp,
+        body.data
     ]);
 }
 
@@ -60,6 +66,18 @@ export async function doSignatureVerification(
         throw new DeviceSignatureError("Device ID is required for user callers");
     }
 
+    const { body } = input;
+    if (!body || typeof body !== "object" || !("timestamp" in body) ||
+        typeof body.timestamp !== "number" || !Number.isSafeInteger(body.timestamp) ||
+        Math.abs(Date.now() - body.timestamp) > 120_000) {
+        throw new DeviceSignatureError("Request timestamp expired or invalid");
+    }
+    if (!("data" in body) || !body.data || typeof body.data !== "object" || Array.isArray(body.data)) {
+        throw new DeviceSignatureError("Request data is required");
+    }
+    const message = buildSignedMessage({
+        ...input, body: { timestamp: body.timestamp, data: body.data }
+    });
     let publicKeyBase64: string | undefined;
 
     try {
@@ -91,7 +109,7 @@ export async function doSignatureVerification(
 
     const verifier = crypto.createVerify("SHA256");
 
-    verifier.update(buildSignedMessage(input));
+    verifier.update(message);
     verifier.end();
 
     const isValid = verifier.verify(

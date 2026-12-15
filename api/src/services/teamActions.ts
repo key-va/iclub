@@ -119,6 +119,7 @@ export async function teamRequest(request: HttpRequest, context: InvocationConte
         try {
             await doSignatureVerification(
                 {
+                    body,
                     callerId: caller_id,
                     deviceId: device_id,
                     url: request.url,

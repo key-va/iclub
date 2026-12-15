@@ -44,10 +44,11 @@ export async function generateKeyPair(): Promise<{
 	};
 }
 
-// Must match buildSignedMessage() in the API: only caller, device and URL path are signed.
-export async function signRequest(path: string): Promise<{
+// Must match buildSignedMessage() in the API.
+export async function signRequest(path: string, data: Record<string, unknown> = {}): Promise<{
 	caller_id: string;
 	device_id: string;
+	timestamp: number;
 	signature: string;
 }> {
 	const { caller_id, device_id, connect_key } = get(local);
@@ -56,10 +57,13 @@ export async function signRequest(path: string): Promise<{
 		throw new Error('You need to log in first');
 	}
 
+	const timestamp = Date.now();
 	const message = JSON.stringify([
 		caller_id,
 		device_id,
-		new URL(path, 'http://localhost').pathname
+		new URL(path, 'http://localhost').pathname,
+		timestamp,
+		data
 	]);
 
 	const signature = await crypto.subtle.sign(
@@ -71,6 +75,7 @@ export async function signRequest(path: string): Promise<{
 	return {
 		caller_id,
 		device_id,
+		timestamp,
 		signature: btoa(String.fromCharCode(...new Uint8Array(signature)))
 	};
 }

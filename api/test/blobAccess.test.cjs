@@ -39,9 +39,9 @@ Module._load = original;
 const url = 'https://test.example/api/system/blob-access';
 function body(timestamp = Date.now()) {
     const callerId = 'user_one', deviceId = 'device_one';
-    const message = buildSignedMessage({ callerId, deviceId, url: url + '/' + timestamp });
+    const message = buildSignedMessage({ callerId, deviceId, url, body: { timestamp, data: {} } });
     const signature = sign('sha256', Buffer.from(message), { key: privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64');
-    return { caller_id: callerId, device_id: deviceId, signature, timestamp };
+    return { caller_id: callerId, device_id: deviceId, signature, timestamp, data: {} };
 }
 const request = (data) => systemBlobAccess({ url, json: async () => data }, { log() {}, error() {} });
 

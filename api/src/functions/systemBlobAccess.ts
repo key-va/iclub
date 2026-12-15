@@ -23,8 +23,7 @@ export async function systemBlobAccess(request: HttpRequest, context: Invocation
     try {
         await doSignatureVerification({
             callerId: body.caller_id, deviceId: body.device_id, signature: body.signature,
-            // Bind freshness to the device signature using the existing path signature format.
-            url: `${new URL(request.url).pathname}/${timestamp}`
+            url: request.url, body
         }, context);
     } catch (error) {
         if (!(error instanceof DeviceSignatureError))
