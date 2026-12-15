@@ -1,8 +1,9 @@
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
-import { cancelOtp, issueOtp, verifyOtp } from "../services/otpChallenge";
+import { cancelOtp, emailChangeSubject, issueOtp, verifyOtp } from "../services/otpChallenge";
 
+import { DeviceSignatureError, doSignatureVerification } from "../services/doSignatureVerification";
 import { sendOtpEmail } from "../services/sendOtpEmail";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
@@ -16,7 +17,10 @@ const tableClient = new TableClient(
 
 export async function userOtp(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
 
-    let body: { data?: { email?: string; phone?: string } };
+    let body: {
+        caller_id?: string; device_id?: string; signature?: string;
+        data?: { email?: string; phone?: string; changeEmail?: boolean };
+    };
 
     try {
         body = await request.json() as typeof body;
@@ -29,6 +33,24 @@ export async function userOtp(request: HttpRequest, context: InvocationContext):
 
     if (typeof contact !== "string" || !contact) {
         return { status: 400, jsonBody: { success: false, message: "email or phone is required" } };
+    }
+
+    let changeSubject: string | undefined;
+    if (body.data?.changeEmail === true) {
+        const { caller_id, device_id, signature } = body;
+        if (typeof caller_id !== "string" || !caller_id.startsWith("user_") ||
+            !signature || typeof email !== "string" || !email.trim()) {
+            return { status: 400, jsonBody: { success: false, message: "A signed email change is required" } };
+        }
+        try {
+            await doSignatureVerification({
+                callerId: caller_id, deviceId: device_id, signature, body, url: request.url
+            }, context);
+        } catch (error) {
+            if (!(error instanceof DeviceSignatureError)) throw error;
+            return { status: 401, jsonBody: { success: false, message: "Unauthorised" } };
+        }
+        changeSubject = emailChangeSubject(caller_id);
     }
 
     const entities = tableClient.listEntities({
@@ -51,7 +73,10 @@ export async function userOtp(request: HttpRequest, context: InvocationContext):
         return { status: 400, jsonBody: { success: false, message: "A valid email address is required" } };
     }
 
-    const issued = await issueOtp(contact, String(user?.rowKey ?? ""));
+    if (changeSubject && user) {
+        return { status: 409, jsonBody: { success: false, message: "That email is already in use" } };
+    }
+    const issued = await issueOtp(contact, changeSubject ?? String(user?.rowKey ?? ""));
     if (!issued) {
         return { status: 429, headers: { "Retry-After": "30" },
             jsonBody: { success: false, message: "Please wait 30 seconds before requesting another code" } };

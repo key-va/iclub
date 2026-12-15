@@ -223,6 +223,8 @@ export const createUser = (data: {
 }) => callApi<DeviceIdentity>('user/create', data, false);
 export const loginUser = (data: { email: string; proof: string; key: string }) =>
 	callApi<DeviceIdentity>('user/login', data, false);
+export const requestEmailChangeCode = (email: string) =>
+	callApi<{ challenge: string }>('user/otp', { email, changeEmail: true });
 export const requestOtp = (email: string) =>
 	callApi<{ exists: boolean; challenge: string }>('user/otp', { email }, false);
 export const verifyOtp = (email: string, challenge: string, otp: string) =>

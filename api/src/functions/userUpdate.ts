@@ -1,3 +1,4 @@
+import { consumeOtp, emailChangeSubject } from "../services/otpChallenge";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
@@ -26,7 +27,7 @@ export async function userUpdate(request: HttpRequest, context: InvocationContex
         caller_id?: string;
         device_id?: string;
         signature?: string;
-        data?: { name?: string; email?: string; phone?: string; image?: string };
+        data?: { name?: string; email?: string; proof?: string; phone?: string; image?: string };
     };
 
     try {
@@ -69,14 +70,14 @@ export async function userUpdate(request: HttpRequest, context: InvocationContex
     }
 
     const name = data?.name?.trim();
-    const email = data?.email?.trim().toLowerCase();
+    const email = typeof data?.email === "string" ? data.email.trim().toLowerCase() : "";
     const phone = data?.phone?.replace(/[\s\-().+]/g, "");
 
     if (data?.name !== undefined && !name) {
         return { status: 400, jsonBody: { success: false, message: "name cannot be empty" } };
     }
 
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (data?.email !== undefined && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         return { status: 400, jsonBody: { success: false, message: "email is not a valid address" } };
     }
 
@@ -119,6 +120,11 @@ export async function userUpdate(request: HttpRequest, context: InvocationContex
                 return { status: 409, jsonBody: { success: false, message: `That ${field} is already in use` } };
             }
         }
+    }
+
+    if (email && (typeof data?.proof !== "string" ||
+        !await consumeOtp(email, data.proof, emailChangeSubject(userId)))) {
+        return { status: 400, jsonBody: { success: false, message: "Verify the new email address with a fresh code" } };
     }
 
     // 4. Apply the changes (merge over what exists)

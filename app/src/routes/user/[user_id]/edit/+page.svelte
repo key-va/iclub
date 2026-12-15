@@ -4,7 +4,7 @@
 	import SummaryHelp from '#lib/components/SummaryHelp.svelte';
 	import { prepareSquareImage } from '#lib/components/images/prepareSquareImage.ts';
 	import ActionConfirmation from '#lib/components/ActionConfirmation.svelte';
-	import { updateUser, deleteUser, registeredDevices, revokeOtherDevices } from '#lib/stores/remote.ts';
+	import { requestEmailChangeCode, verifyOtp, updateUser, deleteUser, registeredDevices, revokeOtherDevices } from '#lib/stores/remote.ts';
 
 	import EntityHeader from '#lib/components/EntityHeader.svelte';
 	import { clearSession } from '#lib/stores/auth.ts';
@@ -30,7 +30,48 @@
 		name = user?.name ?? '';
 	});
 
-	const cleanEmail = $derived(email.trim());
+	const cleanEmail = $derived(email.trim().toLowerCase());
+	let challenge = $state('');
+	let proof = $state('');
+	let otp = $state('');
+	let codeError = $state('');
+	let sending = $state(false);
+	let revision = 0;
+
+	function resetVerification() {
+		revision++;
+		challenge = proof = otp = codeError = '';
+	}
+
+	async function sendCode() {
+		if (!emailValid || sending) return;
+		sending = true;
+		codeError = '';
+		try {
+			const { data } = await requestEmailChangeCode(cleanEmail);
+			if (!data?.challenge) throw new Error('Could not send code');
+			resetVerification();
+			challenge = data.challenge;
+		} catch (error) {
+			codeError = error instanceof Error ? error.message : 'Could not send code';
+		} finally {
+			sending = false;
+		}
+	}
+
+	async function checkCode(value: string) {
+		otp = value;
+		proof = codeError = '';
+		const current = ++revision;
+		if (!/^\d{6}$/.test(value)) return;
+		try {
+			const { data } = await verifyOtp(cleanEmail, challenge, value);
+			if (current === revision && !sending) proof = data?.proof ?? '';
+		} catch (error) {
+			if (current === revision)
+				codeError = error instanceof Error ? error.message : 'Could not verify code';
+		}
+	}
 	// Phone is stored as digits only, including country code (e.g. 61412345678)
 	const cleanPhone = $derived(phone.replace(/[\s\-().+]/g, ''));
 
@@ -44,7 +85,7 @@
 
 	const changed = $derived(
 		Boolean(user) &&
-			!emailError &&
+			!emailError && !sending && (cleanEmail === '' || Boolean(proof)) &&
 			!phoneError &&
 			(image !== '' ||
 				nameChanged ||
@@ -54,13 +95,13 @@
 
 	const updateData = $derived({
 		...(nameChanged ? { name: name.trim() } : {}),
-		...(cleanEmail !== '' && emailValid ? { email: cleanEmail } : {}),
+		...(cleanEmail !== '' && proof ? { email: cleanEmail, proof } : {}),
 		...(cleanPhone !== '' && phoneValid ? { phone: cleanPhone } : {}),
 		...(image !== '' ? { image } : {})
 	});
 
 	const changes = $derived(
-		Object.keys(updateData).map((key) =>
+		Object.keys(updateData).filter((key) => key !== 'proof').map((key) =>
 			key === 'image' ? 'profile image' : key
 		)
 	);
@@ -87,6 +128,7 @@
 
 	function clearForm() {
 		email = '';
+		resetVerification();
 		phone = '';
 		image = '';
 		if (fileInput) fileInput.value = '';
@@ -174,8 +216,30 @@
 					autocomplete="off"
 					autocapitalize="none"
 					bind:value={email}
+					aria-label="New email address"
+					disabled={sending}
+					oninput={resetVerification}
 				/>
+				{#if emailValid}
+					<button class="blue" disabled={sending} onclick={sendCode}>
+						<p>{sending ? 'sending…' : challenge ? 'resend code' : 'send code'}</p>
+					</button>
+				{/if}
 			</div>
+			{#if challenge}
+				<div class="row right">
+					{#if proof}
+						<p>email verified</p>
+					{:else}
+						<input type="text" aria-label="Verification code" inputmode="numeric"
+							autocomplete="one-time-code" maxlength="6" placeholder="code sent to new email"
+							value={otp} disabled={sending} oninput={(event) => checkCode(event.currentTarget.value)} />
+					{/if}
+				</div>
+			{/if}
+			{#if codeError}
+				<div class="row right"><p class="error" role="alert">{codeError}</p></div>
+			{/if}
 			{#if emailError}
 				<div class="row right">
 					<p class="error">enter a valid email address</p>

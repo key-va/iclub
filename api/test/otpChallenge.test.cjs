@@ -11,6 +11,12 @@ const missing = () => Object.assign(new Error('Missing row'), { statusCode: 404 
 const conflict = () => Object.assign(new Error('Stale ETag'), { statusCode: 412 });
 const original = Module._load;
 Module._load = function (id, ...args) {
+    if (id.endsWith('/doUpsertAuth')) return {
+        doUpsertAuth: async (_pk, rk, data) => rows.set(rk, data)
+    };
+    if (id.endsWith('/doSignatureVerification')) return { doSignatureVerification: async () => {} };
+    if (id.endsWith('/doGuidsToPrivate')) return { doGuidsToPrivate: async () => {} };
+    if (id.endsWith('/doAssetToPublic') || id.endsWith('/doUpsertEntity')) return {};
     if (id === '@azure/communication-email') return {
         EmailClient: class {
             async beginSend(message) {
@@ -50,6 +56,7 @@ Module._load = function (id, ...args) {
 };
 const { issueOtp, verifyOtp, consumeOtp } = require('../dist/src/services/otpChallenge');
 const { userOtp } = require('../dist/src/functions/userOtp');
+const { userUpdate } = require('../dist/src/functions/userUpdate');
 Module._load = original;
 
 test('signup proof is tied to contact, purpose and expiry, and can be consumed only once', async () => {
@@ -116,4 +123,31 @@ test('failed delivery returns no challenge and allows a subsequent retry', async
     assert.equal(failed.jsonBody.data, undefined);
     emailResult = 'Succeeded';
     assert.equal((await userOtp(request, context)).status, 200);
+});
+
+test('email updates require a single-use proof for the new address and signed user', async () => {
+    const email = 'changed@example.test';
+    const context = { log() {}, error() {} };
+    const request = (caller_id, data) => ({
+        params: { user_id: caller_id }, url: '/api/user/otp',
+        json: async () => ({ caller_id, device_id: 'device_test', signature: 'mocked', data })
+    });
+    for (const id of ['user_a', 'user_b']) rows.set(id, { email: id + '@example.test' });
+    const update = (id, address, proof) => userUpdate(request(id, { email: address, proof }), context);
+    assert.equal((await update('user_a', email)).status, 400);
+    const issued = await userOtp(request('user_a', { email: ' Changed@Example.test ', changeEmail: true }), context);
+    assert.equal(issued.status, 200);
+    const message = messages.at(-1);
+    assert.deepEqual(message.recipients.to, [{ address: email }]);
+    const code = message.content.subject.match(/\d{6}/)[0];
+    const proof = await verifyOtp(email, issued.jsonBody.data.challenge, code);
+    assert.ok(proof);
+    assert.equal(await consumeOtp(email, proof, ''), false);
+    assert.equal(await consumeOtp(email, proof, 'user_a'), false);
+    assert.equal((await update('user_b', email, proof)).status, 400);
+    assert.equal((await update('user_a', 'different@example.test', proof)).status, 400);
+    assert.equal(rows.get('user_a').email, 'user_a@example.test');
+    assert.equal((await update('user_a', email.toUpperCase(), proof)).status, 200);
+    assert.equal(rows.get('user_a').email, email);
+    assert.equal((await update('user_a', email, proof)).status, 400);
 });

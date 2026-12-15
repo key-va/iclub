@@ -11,6 +11,9 @@ const rowKeyFor = (contact: string) => createHash("sha256").update(contact).dige
 
 const resendDelayMs = 30_000;
 
+// Keep email changes distinct from login (user ID) and signup (empty string).
+export const emailChangeSubject = (userId: string) => `email-change:${userId}`;
+
 interface Challenge {
     challenge: string;
     code: string;
