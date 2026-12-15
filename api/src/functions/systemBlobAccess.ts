@@ -1,7 +1,8 @@
+import { signatureFailure } from "../services/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { BlobServiceClient, ContainerSASPermissions, generateBlobSASQueryParameters, SASProtocol } from "@azure/storage-blob";
-import { DeviceSignatureError, doSignatureVerification } from "../services/doSignatureVerification";
+import { doSignatureVerification } from "../services/doSignatureVerification";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
 const account = resourceName(resourceSuffix.storageAccount);
@@ -13,12 +14,12 @@ export async function systemBlobAccess(request: HttpRequest, context: Invocation
         { caller_id?: string; device_id?: string; signature?: string; timestamp?: number } | null;
     const timestamp = body?.timestamp;
     if (typeof timestamp !== "number" || !Number.isSafeInteger(timestamp) || Math.abs(Date.now() - timestamp) > 120_000) {
-        return { status: 400, headers, jsonBody: { success: false, message: "Storage access request has expired" } };
+        return { status: 400, headers, jsonBody: { success: false, code: "REQUEST_EXPIRED", message: "Storage access request has expired" } };
     }
     if (typeof body?.caller_id !== "string" || !body.caller_id.startsWith("user_") ||
         typeof body.device_id !== "string" || !body.device_id.startsWith("device_") ||
         typeof body.signature !== "string") {
-        return { status: 401, headers, jsonBody: { success: false, message: "A valid device signature is required" } };
+        return { status: 401, headers, jsonBody: { success: false, code: "INVALID_SIGNATURE", message: "A valid device signature is required" } };
     }
     try {
         await doSignatureVerification({
@@ -26,9 +27,7 @@ export async function systemBlobAccess(request: HttpRequest, context: Invocation
             url: request.url, body
         }, context);
     } catch (error) {
-        if (!(error instanceof DeviceSignatureError))
-            return { status: 503, headers, jsonBody: { success: false, message: "Device authentication is unavailable" } };
-        return { status: 401, headers, jsonBody: { success: false, message: "Device authentication failed" } };
+        return { ...signatureFailure(error), headers };
     }
     try {
         const startsOn = new Date(Date.now() - 5 * 60_000);

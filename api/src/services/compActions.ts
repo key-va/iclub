@@ -1,3 +1,4 @@
+import { signatureFailure } from "./signatureError";
 import { roundRobinDraw } from "./roundRobinDraw";
 import { isSingleSetResult, matchFormatRules, setsWon } from "./matchFormats";
 import { createHash } from "node:crypto";
@@ -554,7 +555,7 @@ export async function withComp(request: HttpRequest, context: InvocationContext,
     try {
         await doSignatureVerification({ body, callerId: caller, deviceId: device_id, signature, url: request.url }, context);
     } catch (error) {
-        return reply(401, error instanceof Error ? error.message : "Unauthorised");
+        return signatureFailure(error);
     }
     const user = caller.startsWith("user_") ? await get("user", caller) : undefined;
     if (!user) return reply(403, "A user account is required");

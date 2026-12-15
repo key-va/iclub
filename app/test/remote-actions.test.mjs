@@ -1,3 +1,4 @@
+import { get } from 'svelte/store';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
@@ -195,7 +196,7 @@ test('private snapshots and entity images share one SAS and retry with a new tok
             const body = JSON.parse(options.body);
             assert.ok(body.signature && body.timestamp);
             assert.equal(body.caller_id, 'user_admin');
-            return Response.json({ data: { sas: `sig=test-${++grants}`, expires: Date.now() + 600_000 } });
+            return Response.json({ success: true, data: { sas: `sig=test-${++grants}`, expires: Date.now() + 600_000 } });
         }
         reads++;
         if (reads === 2) {
@@ -215,4 +216,70 @@ test('private snapshots and entity images share one SAS and retry with a new tok
         local.clearLocalData();
         assert.equal(imageOf('user_admin'), '');
     } finally { guids.reset(); }
+});
+
+test('only a signed revocation for the current session signs the user out', async () => {
+    const auth = await server.ssrLoadModule('/src/lib/stores/auth.ts');
+    const { privateKey } = await auth.generateKeyPair();
+    const login = device_id => auth.setSession({ caller_id: 'user_one', device_id, connect_key: privateKey });
+    const failure = (code, status = 401) => Response.json({ success: false, code, message: 'Try later' }, { status });
+    await login('device_old');
+    for (const [code, status, message] of [
+        [undefined, 401, /Try later/], ['INVALID_SIGNATURE', 401, /verify/],
+        ['REQUEST_EXPIRED', 400, /clock/], ['RATE_LIMITED', 429, /Try later/]
+    ]) {
+        globalThis.fetch = async () => failure(code, status);
+        await assert.rejects(remote.callApi('user/devices'), message);
+        assert.equal(get(local.local).device_id, 'device_old');
+    }
+    globalThis.fetch = async () => failure('DEVICE_REVOKED');
+    await assert.rejects(remote.callApi('user/otp', {}, false));
+    assert.equal(get(local.local).device_id, 'device_old');
+    globalThis.fetch = async () => {
+        await login('device_new');
+        return failure('DEVICE_REVOKED');
+    };
+    await assert.rejects(remote.callApi('user/devices'));
+    assert.equal(get(local.local).device_id, 'device_new');
+    globalThis.fetch = async () => failure('DEVICE_REVOKED');
+    const { authorizeBlob } = await server.ssrLoadModule('/src/lib/stores/blobAccess.ts');
+    globalThis.fetch = async () => failure('INVALID_SIGNATURE');
+    await assert.rejects(authorizeBlob('https://example.test/private'), /verify/);
+    assert.equal(get(local.local).device_id, 'device_new');
+    globalThis.fetch = async () => failure('DEVICE_REVOKED');
+    await assert.rejects(authorizeBlob('https://example.test/private'), /log in again/);
+    assert.equal(get(local.local).caller_id, null);
+    await login('device_final');
+    await assert.rejects(remote.callApi('user/devices'), /log in again/);
+    assert.equal(get(local.local).caller_id, null);
+    assert.match(get(auth.sessionNotice), /no longer registered/);
+});
+
+test('network and server failures have readable messages and do not retry submissions', async () => {
+    for (const [failure, message] of [
+        [new TypeError('Failed to fetch'), /connect/],
+        [new DOMException('timeout', 'TimeoutError'), /timed out/],
+        [new Response('internal details', { status: 500 }), /Something went wrong/]
+    ]) {
+        let calls = 0;
+        globalThis.fetch = async () => {
+            calls++;
+            if (failure instanceof Error) throw failure;
+            return failure;
+        };
+        await assert.rejects(remote.callApi('user/otp', {}, false), message);
+        assert.equal(calls, 1);
+    }
+});
+
+test('offline requests explain the connectivity problem', async () => {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    try {
+        Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: false } });
+        globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
+        await assert.rejects(remote.callApi('user/otp', {}, false), /offline/);
+    } finally {
+        if (previous) Object.defineProperty(globalThis, 'navigator', previous);
+        else delete globalThis.navigator;
+    }
 });

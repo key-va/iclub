@@ -1,3 +1,4 @@
+import { signatureFailure } from "../services/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { get, locked, push, relations, reply } from "../services/teamActions";
 import { doSignatureVerification } from "../services/doSignatureVerification";
@@ -34,8 +35,8 @@ export async function roundRole(
             },
             context,
         );
-    } catch {
-        return reply(401, "Unauthorised");
+    } catch (error) {
+        return signatureFailure(error);
     }
     if (!data || typeof data !== "object") return reply(400, "Invalid data");
     const id = request.params.round_id;

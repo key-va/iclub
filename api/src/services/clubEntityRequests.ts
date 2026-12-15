@@ -1,3 +1,4 @@
+import { signatureFailure } from "./signatureError";
 import { defaultMatchFormat, isMatchFormat } from "./matchFormats";
 import {
     HttpRequest,
@@ -86,10 +87,7 @@ export async function signedEntityRequest(request: HttpRequest, context: Invocat
             context,
         );
     } catch (error) {
-        return reply(
-            401,
-            error instanceof Error ? error.message : "Unauthorised",
-        );
+        return signatureFailure(error);
     }
     if (!data || typeof data !== "object" || Array.isArray(data))
         return reply(400, "data must be an object");

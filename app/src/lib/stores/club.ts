@@ -1,3 +1,4 @@
+import { fetchResponse } from '#lib/stores/api.ts';
 import { writable } from 'svelte/store';
 import { API_URL } from '#lib/config.ts';
 
@@ -33,7 +34,7 @@ let lookup: Promise<About> | undefined;
 
 export function loadAbout(): Promise<About> {
 	lookup ??= (async () => {
-		const response = await fetch(`${API_URL}/system/about`, { cache: 'no-store' });
+		const response = await fetchResponse(`${API_URL}/system/about`, { cache: 'no-store' });
 		if (!response.ok) throw new Error(`Could not load app configuration (${response.status})`);
 		const { data } = await response.json() as { data: About };
 		if (!data || !('club' in data))

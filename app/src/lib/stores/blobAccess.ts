@@ -1,8 +1,7 @@
 import { createSubscriber } from 'svelte/reactivity';
 import { get, writable } from 'svelte/store';
-import { API_URL } from '#lib/config.ts';
-import { signRequest } from '#lib/stores/auth.ts';
-import { clearLocalData, local } from '#lib/stores/local.ts';
+import { callApi } from '#lib/stores/api.ts';
+import { local } from '#lib/stores/local.ts';
 
 interface Access {
 	sas: string;
@@ -28,17 +27,7 @@ local.subscribe(() => {
 
 async function requestAccess(): Promise<Access> {
 	const identity = get(local);
-	const signed = await signRequest('/api/system/blob-access');
-	const response = await fetch(`${API_URL}/system/blob-access`, {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ ...signed, data: {} }),
-		cache: 'no-store'
-	});
-	if (get(local) !== identity) throw new Error('Session changed');
-	if (response.status === 401) await clearLocalData();
-	if (!response.ok) throw new Error('Could not get storage access');
-	const { data } = (await response.json()) as { data?: Access };
+	const { data } = await callApi<Access>('system/blob-access');
 	if (get(local) !== identity) throw new Error('Session changed');
 	if (!data?.sas || !Number.isFinite(data.expires) || data.expires <= Date.now()) throw new Error('Invalid storage access');
 	access.set(data);

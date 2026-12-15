@@ -11,6 +11,8 @@ Module._load = function (id, ...args) {
     if (id === '@azure/data-tables') return {
         TableClient: class {
             async getEntity(caller, device) {
+                if (device === 'device_unavailable')
+                    throw Object.assign(new Error(), { statusCode: 404, code: 'TableNotFound' });
                 if (caller !== 'user_one' || device !== 'device_one')
                     throw Object.assign(new Error(), { statusCode: 404 });
                 return { key: publicKey.export({ format: 'der', type: 'spki' }).toString('base64') };
@@ -59,10 +61,19 @@ test('a recently signed user request receives a short read-only HTTPS container 
 
 test('missing devices, bot callers and altered or expired signatures do not issue storage access', async () => {
     const previous = issued;
-    assert.equal((await request({ ...body(), device_id: 'device_missing' })).status, 401);
+    const unavailable = await request({ ...body(), device_id: 'device_unavailable' });
+    assert.equal(unavailable.status, 503);
+    assert.equal(unavailable.jsonBody.code, undefined);
+    const revoked = await request({ ...body(), device_id: 'device_missing' });
+    assert.equal(revoked.status, 401);
+    assert.equal(revoked.jsonBody.code, 'DEVICE_REVOKED');
     assert.equal((await request({ ...body(), caller_id: 'bot_one' })).status, 401);
     const signed = body();
-    assert.equal((await request({ ...signed, timestamp: signed.timestamp + 1 })).status, 401);
-    assert.equal((await request(body(Date.now() - 180_000))).status, 400);
+    const invalid = await request({ ...signed, timestamp: signed.timestamp + 1 });
+    assert.equal(invalid.status, 401);
+    assert.equal(invalid.jsonBody.code, 'INVALID_SIGNATURE');
+    const expired = await request(body(Date.now() - 180_000));
+    assert.equal(expired.status, 400);
+    assert.equal(expired.jsonBody.code, 'REQUEST_EXPIRED');
     assert.equal(issued, previous);
 });

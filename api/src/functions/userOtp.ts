@@ -1,9 +1,10 @@
+import { signatureFailure } from "../services/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
 import { OtpLimit, cancelOtp, emailChangeSubject, issueOtp, verifyOtp } from "../services/otpChallenge";
 
-import { DeviceSignatureError, doSignatureVerification } from "../services/doSignatureVerification";
+import { doSignatureVerification } from "../services/doSignatureVerification";
 import { sendOtpEmail } from "../services/sendOtpEmail";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
@@ -19,7 +20,7 @@ function limited(error: unknown): HttpResponseInit {
     if (!(error instanceof OtpLimit)) throw error;
     return {
         status: 429, headers: { "Retry-After": String(error.retryAfter) },
-        jsonBody: { success: false, message: error.message }
+        jsonBody: { success: false, code: "RATE_LIMITED", message: error.message }
     };
 }
 
@@ -55,8 +56,7 @@ export async function userOtp(request: HttpRequest, context: InvocationContext):
                 callerId: caller_id, deviceId: device_id, signature, body, url: request.url
             }, context);
         } catch (error) {
-            if (!(error instanceof DeviceSignatureError)) throw error;
-            return { status: 401, jsonBody: { success: false, message: "Unauthorised" } };
+            return signatureFailure(error);
         }
         changeSubject = emailChangeSubject(caller_id);
     }
@@ -94,7 +94,7 @@ export async function userOtp(request: HttpRequest, context: InvocationContext):
     }
     if (!issued) {
         return { status: 429, headers: { "Retry-After": "30" },
-            jsonBody: { success: false, message: "Please wait 30 seconds before requesting another code" } };
+            jsonBody: { success: false, code: "RATE_LIMITED", message: "Please wait 30 seconds before requesting another code" } };
     }
     const { challenge, code } = issued;
     try {

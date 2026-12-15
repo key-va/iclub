@@ -1,3 +1,4 @@
+import { fetchResponse } from '#lib/stores/api.ts';
 import { createSubscriber } from 'svelte/reactivity';
 import { derived, get, writable } from 'svelte/store';
 import { PRIVATE_URL, PUBLIC_URL } from '#lib/config.ts';
@@ -100,7 +101,7 @@ function createGuidsStore() {
 				targetUrl = `${PRIVATE_URL}/${club.clubId}.json`;
 			}
 			const etag = snapshot?.url === targetUrl ? snapshot.etag : null;
-			const read = (url: string) => fetch(url, {
+			const read = (url: string) => fetchResponse(url, {
 				method: 'GET',
 				cache: 'no-store',
 				headers: etag ? { 'If-None-Match': etag } : undefined

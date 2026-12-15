@@ -1,3 +1,4 @@
+import { DeviceSignatureError } from "./signatureError";
 import { InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient } from "@azure/data-tables";
@@ -15,7 +16,6 @@ const tableClient = new TableClient(
     credential
 );
 
-export class DeviceSignatureError extends Error {}
 
 export interface SignatureVerificationInput {
     callerId: string;
@@ -70,7 +70,7 @@ export async function doSignatureVerification(
     if (!body || typeof body !== "object" || !("timestamp" in body) ||
         typeof body.timestamp !== "number" || !Number.isSafeInteger(body.timestamp) ||
         Math.abs(Date.now() - body.timestamp) > 120_000) {
-        throw new DeviceSignatureError("Request timestamp expired or invalid");
+        throw new DeviceSignatureError("Request timestamp expired or invalid", "REQUEST_EXPIRED");
     }
     if (!("data" in body) || !body.data || typeof body.data !== "object" || Array.isArray(body.data)) {
         throw new DeviceSignatureError("Request data is required");
@@ -90,8 +90,8 @@ export async function doSignatureVerification(
 
     } catch (err: any) {
 
-        if (err?.statusCode === 404) {
-            throw new DeviceSignatureError("Device not registered for caller");
+        if (err?.statusCode === 404 && err?.code !== "TableNotFound" && err?.details?.errorCode !== "TableNotFound") {
+            throw new DeviceSignatureError("Device not registered for caller", "DEVICE_REVOKED");
         }
 
         throw err;

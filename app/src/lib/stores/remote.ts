@@ -1,47 +1,6 @@
 import { guids, hrefOf, typeOf } from '#lib/stores/guids.ts';
-import { API_URL } from '#lib/config.ts';
-import { signRequest } from '#lib/stores/auth.ts';
-
-// Every endpoint answers with this shape.
-export interface ApiResponse<T = unknown> {
-	success: boolean;
-	message: string;
-	subject?: string;
-	data?: T;
-}
-
-// POST to an endpoint (e.g. "user/abc/update"). Signed calls identify the caller; pre-auth
-// calls (otp, login, create) pass `signed: false` and carry everything in `data`.
-export async function callApi<T = unknown>(
-	endpoint: string,
-	data: Record<string, unknown> = {},
-	signed = true
-): Promise<ApiResponse<T>> {
-	const path = `/api/${endpoint.replace(/^\/+/, '')}`;
-	const body: Record<string, unknown> = { data };
-
-	if (signed) {
-		// Snapshot the wire payload before awaiting Web Crypto.
-		const payload = JSON.parse(JSON.stringify(data));
-		Object.assign(body, { data: payload }, await signRequest(path, payload));
-	}
-
-	const response = await fetch(`${API_URL}/${endpoint.replace(/^\/+/, '')}`, {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify(body)
-	});
-
-	const result = (await response
-		.json()
-		.catch(() => null)) as ApiResponse<T> | null;
-
-	if (!response.ok || !result?.success) {
-		throw new Error(result?.message || 'request failed');
-	}
-
-	return result;
-}
+import { ApiError, callApi, type ApiResponse } from '#lib/stores/api.ts';
+export { callApi, type ApiResponse } from '#lib/stores/api.ts';
 
 // Named mutations own their endpoint/payload and graph refresh. Components only
 // execute callbacks; a returned subject is navigation data, not an instruction.
@@ -65,7 +24,8 @@ async function mutate(
 	signed = true
 ): Promise<ApiResponse> {
 	const result = await callApi(endpoint, data, signed).catch(async (error: unknown) => {
-		await guids.refresh().catch(() => {});
+		if (error instanceof ApiError && !error.code)
+			await guids.refresh().catch(() => {});
 		throw error;
 	});
 	const response = result;

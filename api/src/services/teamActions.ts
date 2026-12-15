@@ -1,3 +1,4 @@
+import { signatureFailure } from "./signatureError";
 import { HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
@@ -127,8 +128,8 @@ export async function teamRequest(request: HttpRequest, context: InvocationConte
                 },
                 context,
             );
-        } catch {
-            return reply(401, "Unauthorised");
+        } catch (error) {
+            return signatureFailure(error);
         }
     }
     return { caller_id, data };

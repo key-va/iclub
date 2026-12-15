@@ -1,3 +1,4 @@
+import { signatureFailure } from "../services/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
@@ -18,7 +19,7 @@ export async function userPush(request: HttpRequest, context: InvocationContext)
     }
     try {
         await doSignatureVerification({ body, callerId: caller_id, deviceId: device_id, url: request.url, signature }, context);
-    } catch { return { status: 401, jsonBody: { success: false, message: "Unauthorised" } }; }
+    } catch (error) { return signatureFailure(error); }
 
     const subscription = data?.subscription;
     const headersOrigin = request.headers.get("origin");

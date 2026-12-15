@@ -1,8 +1,9 @@
+import { signatureFailure } from "../services/signatureError";
 import { sendAccountNotice } from "../services/sendOtpEmail";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
-import { DeviceSignatureError, doSignatureVerification } from "../services/doSignatureVerification";
+import { doSignatureVerification } from "../services/doSignatureVerification";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
 const auths = new TableClient(
@@ -26,8 +27,7 @@ export async function userDevices(request: HttpRequest, context: InvocationConte
             callerId: caller_id, deviceId: device_id, url: request.url, signature, body
         }, context);
     } catch (error) {
-        if (!(error instanceof DeviceSignatureError)) throw error;
-        return { status: 401, jsonBody: { success: false, message: "Unauthorised" } };
+        return signatureFailure(error);
     }
 
     const devices: string[] = [];

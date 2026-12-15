@@ -1,3 +1,4 @@
+import { signatureFailure } from "../services/signatureError";
 import { doCompetitorUsers } from "../services/doCompetitorUsers";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
@@ -80,8 +81,8 @@ export async function matchCreate(request: HttpRequest, context: InvocationConte
             { body, callerId: caller_id, deviceId: device_id, url: request.url, signature },
             context
         );
-    } catch (err) {
-        return { status: 401, jsonBody: { success: false, message: err instanceof Error ? err.message : "Unauthorised" } };
+    } catch (error) {
+        return signatureFailure(error);
     }
 
     // 2. The caller is the challenger or a ladder admin

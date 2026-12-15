@@ -1,3 +1,4 @@
+import { signatureFailure } from "../services/signatureError";
 import { doCompetitorUsers } from "../services/doCompetitorUsers";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
@@ -83,8 +84,8 @@ export async function messageCreate(request: HttpRequest, context: InvocationCon
             { body, callerId: caller_id, deviceId: device_id, url: request.url, signature },
             context
         );
-    } catch (err) {
-        return { status: 401, jsonBody: { success: false, message: err instanceof Error ? err.message : "Unauthorised" } };
+    } catch (error) {
+        return signatureFailure(error);
     }
 
     // 2. Any signed-in user can post on an existing match, round or group.

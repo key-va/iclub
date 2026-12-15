@@ -1,3 +1,4 @@
+import { signatureFailure } from "../services/signatureError";
 import { notificationName } from "../services/notificationName";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { client, get, relations, reply } from "../services/clubEntityRequests";
@@ -21,8 +22,8 @@ export async function matchWithdraw(request: HttpRequest, context: InvocationCon
         return reply(400, "Caller credentials are required");
     try {
         await doSignatureVerification({ body, callerId: caller_id, deviceId: device_id, url: request.url, signature }, context);
-    } catch {
-        return reply(401, "Unauthorised");
+    } catch (error) {
+        return signatureFailure(error);
     }
 
     const match = await get("match", id);

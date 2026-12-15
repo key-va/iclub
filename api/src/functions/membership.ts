@@ -1,3 +1,4 @@
+import { signatureFailure } from '../services/signatureError';
 import { notificationName } from '../services/notificationName';
 import {
 	app,
@@ -83,7 +84,7 @@ export async function membershipAction(
 			context
 		);
 	} catch (error) {
-		return reply(401, error instanceof Error ? error.message : 'Unauthorised');
+		return signatureFailure(error);
 	}
 	const target = removeMember ? body?.data?.user_id : caller_id;
 	if (typeof target !== 'string' || !target.startsWith('user_')) return reply(400, 'A valid member is required');

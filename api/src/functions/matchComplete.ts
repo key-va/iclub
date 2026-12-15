@@ -1,3 +1,4 @@
+import { signatureFailure } from "../services/signatureError";
 import { notificationName } from "../services/notificationName";
 import { doCompetitorUsers } from "../services/doCompetitorUsers";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
@@ -67,8 +68,8 @@ export async function matchComplete(request: HttpRequest, context: InvocationCon
             { body, callerId: caller_id, deviceId: device_id, url: request.url, signature },
             context
         );
-    } catch (err) {
-        return { status: 401, jsonBody: { success: false, message: err instanceof Error ? err.message : "Unauthorised" } };
+    } catch (error) {
+        return signatureFailure(error);
     }
 
     // 2. Only an active match can be scored, by one of its players or a ladder admin

@@ -1,3 +1,4 @@
+import { signatureFailure } from "../services/signatureError";
 import { sendAccountNotice } from "../services/sendOtpEmail";
 import { consumeOtp, emailChangeSubject } from "../services/otpChallenge";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
@@ -49,8 +50,8 @@ export async function userUpdate(request: HttpRequest, context: InvocationContex
             { body, callerId: caller_id, deviceId: device_id, url: request.url, signature },
             context
         );
-    } catch (err) {
-        return { status: 401, jsonBody: { success: false, message: err instanceof Error ? err.message : "Unauthorised" } };
+    } catch (error) {
+        return signatureFailure(error);
     }
 
     // 2. Fetch the target entity

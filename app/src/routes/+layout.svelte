@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { sessionNotice } from '#lib/stores/auth.ts';
 	import { loadAbout } from '#lib/stores/club.ts';
 	import { page } from '$app/state';
 	import { branding } from '#lib/stores/branding.ts';
@@ -57,7 +58,7 @@
 	);
 
 	$effect(() => {
-		if (!aboutPending && !sessionPending && !isLoggedIn && !isClubPage && page.url.pathname !== '/login')
+		if (!aboutPending && !sessionPending && !isLoggedIn && (!isClubPage || $sessionNotice) && page.url.pathname !== '/login')
 			void goto('/login', { replaceState: true });
 	});
 

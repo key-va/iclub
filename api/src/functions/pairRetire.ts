@@ -1,3 +1,4 @@
+import { signatureFailure } from "../services/signatureError";
 import { notificationName } from "../services/notificationName";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
@@ -32,8 +33,8 @@ export async function pairRetire(request: HttpRequest, context: InvocationContex
     }
     try {
         await doSignatureVerification({ body, callerId: caller_id, deviceId: device_id, url: request.url, signature }, context);
-    } catch (err) {
-        return { status: 401, jsonBody: { success: false, message: err instanceof Error ? err.message : "Unauthorised" } };
+    } catch (error) {
+        return signatureFailure(error);
     }
     if (!await row("pair", pairId)) return { status: 404, jsonBody: { success: false, message: "Pair not found" } };
     const links = [];

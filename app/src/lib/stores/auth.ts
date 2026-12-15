@@ -1,4 +1,4 @@
-import { get } from 'svelte/store';
+import { get, writable } from 'svelte/store';
 import {
 	local,
 	setLocalData,
@@ -6,8 +6,20 @@ import {
 	type Local
 } from '#lib/stores/local.ts';
 
+export const revokedMessage = 'This device is no longer registered. Please log in again.';
+export const sessionNotice = writable('');
+
+export async function invalidateSession(identity: Local) {
+	// A response from an earlier login must never clear the current session.
+	if (get(local) !== identity) return;
+	sessionNotice.set(revokedMessage);
+	// The key is already revoked. Avoid a signed push cleanup request.
+	await clearLocalData();
+}
+
 // Keep authentication behaviour here; local.ts owns persistence only.
 export function setSession(identity: Local): Promise<void> {
+	sessionNotice.set('');
 	return setLocalData(identity);
 }
 
