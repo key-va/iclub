@@ -208,6 +208,11 @@ export const updateUser = (id: string, data: Record<string, unknown>) =>
 	mutateWithSubject(`user/${id}/update`, data);
 export const deleteUser = (id: string) =>
 	mutateWithSubject(`user/${id}/delete`);
+export const registeredDevices = () =>
+	callApi<{ count: number }>('user/devices', { revokeOthers: false });
+export const revokeOtherDevices = () =>
+	callApi<{ count: number }>('user/devices', { revokeOthers: true });
+
 type DeviceIdentity = { user_id: string; device_id: string };
 export const createUser = (data: {
 	name: string;

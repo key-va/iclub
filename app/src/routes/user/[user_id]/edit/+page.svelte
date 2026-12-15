@@ -4,7 +4,7 @@
 	import SummaryHelp from '#lib/components/SummaryHelp.svelte';
 	import { prepareSquareImage } from '#lib/components/images/prepareSquareImage.ts';
 	import ActionConfirmation from '#lib/components/ActionConfirmation.svelte';
-	import { updateUser, deleteUser } from '#lib/stores/remote.ts';
+	import { updateUser, deleteUser, registeredDevices, revokeOtherDevices } from '#lib/stores/remote.ts';
 
 	import EntityHeader from '#lib/components/EntityHeader.svelte';
 	import { clearSession } from '#lib/stores/auth.ts';
@@ -97,9 +97,22 @@
 		await goto('/login');
 	}
 
+	let deviceCount = $state<number>();
+	let countFailed = $state(false);
+
+	async function revokeAccess() {
+		const result = await revokeOtherDevices();
+		deviceCount = result.data?.count;
+		return result;
+	}
+
 	onMount(() => {
 		if (!$local.caller_id || !$local.device_id)
-			goto('/login', { replaceState: true });
+			return void goto('/login', { replaceState: true });
+
+		registeredDevices()
+			.then(({ data }) => { deviceCount = data?.count; })
+			.catch(() => { countFailed = true; });
 	});
 </script>
 
@@ -201,6 +214,23 @@
 				/>
 			{/snippet}
 		</SummaryHelp>
+
+		<HiddenOptions title="Registered Devices" badge={deviceCount ?? (countFailed ? '—' : '…')} />
+		<div class="group">
+			<ActionConfirmation
+				arrow
+				name="Revoke Access"
+				message="remove all other devices?"
+				navigate={false}
+				disabled={deviceCount === undefined || deviceCount <= 1}
+				action={revokeAccess}
+			>
+				<p>
+					<strong>Revoke Access</strong><br />
+					<span class="description row-description">remove all other devices</span>
+				</p>
+			</ActionConfirmation>
+		</div>
 
 		<HiddenOptions inline title="More Options">
 			<button class="blue" aria-label="logout" onclick={logout}>

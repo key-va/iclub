@@ -12,6 +12,7 @@ let mockSend;
 const rowKey = (pk,rk) => `${pk}|${rk}`;
 const seed = (pk,rk,props) => rows.set(rowKey(pk,rk), {partitionKey:pk,rowKey:rk,etag:'version',...props});
 class TableClient {
+ async deleteEntity(pk,rk) { rows.delete(rowKey(pk,rk)); }
  async getEntity(pk,rk) {const row=rows.get(rowKey(pk,rk));if(!row)throw Object.assign(Error(),{statusCode:404});return {...row};}
  async updateEntity(row,mode,options) {
   const previous=await this.getEntity(row.partitionKey,row.rowKey);
@@ -33,6 +34,7 @@ Module._load=function(id){
  return original.apply(this,arguments);
 };
 const {systemManifest}=require('../dist/src/functions/systemManifest');
+const {userDevices}=require('../dist/src/functions/userDevices');
 const {userPush}=require('../dist/src/functions/userPush');
 const {doSendPush}=require('../dist/src/services/doSendPush');
 const {buildSignedMessage}=require('../dist/src/services/doSignatureVerification');
@@ -48,6 +50,26 @@ beforeEach(()=>{
  mockSend=async(sub,payload,options)=>{sent.push({sub,payload:JSON.parse(payload),options});return {statusCode:201};};
 });
 after(()=>{Module._load=original;});
+test('device count and confirmed revocation are scoped to the signed user and preserve this device',async()=>{
+ seed('user_a','device_b',{key:'other',push_endpoint:endpoint});
+ seed('user_a','device_c',{key:'old'});
+ seed('user_a','metadata',{});
+ seed('user_b','device_b',{key:'unrelated'});
+ const url='https://api.example/api/user/devices';
+ const send=async(revokeOthers,tamper=false)=>{
+  const body={timestamp:Date.now(),data:{revokeOthers}};
+  const message=buildSignedMessage({callerId:'user_a',deviceId:'device_a',url,body});
+  const signature=crypto.sign('sha256',Buffer.from(message),{key:deviceKeys.privateKey,dsaEncoding:'ieee-p1363'}).toString('base64');
+  if(tamper) body.data.revokeOthers=true;
+  return userDevices({url,json:async()=>({...body,caller_id:'user_a',device_id:'device_a',signature})},context);
+ };
+ assert.deepEqual((await send(false)).jsonBody.data,{count:3});
+ assert.equal((await send(false,true)).status,401);
+ assert.equal(rows.size,5);
+ assert.deepEqual((await send(true)).jsonBody.data,{count:1});
+ assert.deepEqual([...rows.keys()],['user_a|device_a','user_a|metadata','user_b|device_b']);
+ assert.equal((await send(true)).jsonBody.data.count,1);
+});
 function request(sub=subscription,valid=true){
  const url='https://api.example/api/user/push';
  const body={timestamp:Date.now(),data:{subscription:sub}};
