@@ -18,17 +18,10 @@ digest() { jq -cS . "$1" | sha256sum | cut -d' ' -f1; }
 resource() { echo "$scope/providers/Microsoft.Logic/workflows/${group}xla-$1"; }
 read_workflow() {
   az rest --method get --url "$(resource "$1")?api-version=2019-05-01" > "$work/resource"
-  jq -e '.properties.definition | objects' "$work/resource" > "$work/$1.json"
-  jq -r --slurpfile repo "bot/$1.json" '
-    . as $live | $repo[0] as $local |
-    [($live,$local) | paths(scalars)] | unique[] as $p |
-    select(($live | getpath($p)) != ($local | getpath($p))) |
-    "Changed field: " + ($p | join("."))' "$work/$1.json"
-  echo "Azure $1 structure:"
-  jq -c 'walk(if type == "string" then "..." else . end)' "$work/$1.json"
+  # Azure adds the computed schedule on read. Keep the authored recurrence.
+  jq -e '.properties.definition | objects | del(.triggers[].evaluatedRecurrence)' "$work/resource" > "$work/$1.json"
 }
 hashes='{}'
-for kind in batch event; do read_workflow "$kind"; done
 for kind in batch event; do
   file="bot/$kind.json"
   local_hash=$(digest "$file")
