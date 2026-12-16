@@ -40,5 +40,4 @@
 	description={futureRoundDescription(record, round.role)}
 	colour={roundRoleColour[String(round.role)] ?? 'grey'}
 	children={ownProfile ? actions : undefined}
-	currentSelection={ownProfile ? undefined : 'no actions'}
 />
