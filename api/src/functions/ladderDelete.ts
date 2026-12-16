@@ -1,3 +1,4 @@
+import { isAdmin, isArchived } from "../services/permissions";
 import { signatureFailure } from "../services/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
@@ -57,7 +58,7 @@ export async function ladderDelete(request: HttpRequest, context: InvocationCont
     try {
         const relation = await guidsClient.getEntity(ladderId, caller_id);
 
-        if (relation.is_admin !== true) throw new Error("not admin");
+        if (!isAdmin(relation)) throw new Error("not admin");
     } catch {
         return { status: 403, jsonBody: { success: false, message: "Only a ladder admin can archive the ladder" } };
     }
@@ -73,7 +74,7 @@ export async function ladderDelete(request: HttpRequest, context: InvocationCont
     }
 
     const clubs = related.filter(id => id.startsWith("club_"));
-    if (ladder.state !== "archived") {
+    if (!isArchived(ladder)) {
         try {
             await guidsClient.updateEntity(
                 { partitionKey: "ladder", rowKey: ladderId, state: "archived" },

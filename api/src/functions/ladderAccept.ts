@@ -1,3 +1,4 @@
+import { isAdmin, isArchived, archivedResponse } from "../services/permissions";
 import { signatureFailure } from "../services/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
@@ -77,8 +78,7 @@ export async function ladderAccept(request: HttpRequest, context: InvocationCont
 
     try {
         ladder = await guidsClient.getEntity("ladder", ladderId);
-        if (ladder.state === "archived")
-            return { status: 409, jsonBody: { success: false, message: "This ladder has been archived" } };
+        if (isArchived(ladder)) return archivedResponse("ladder");
     } catch (err: any) {
         if (err?.statusCode === 404) {
             return { status: 404, jsonBody: { success: false, message: "Ladder not found" } };
@@ -89,7 +89,7 @@ export async function ladderAccept(request: HttpRequest, context: InvocationCont
     // 3. Only a ladder admin may accept a player
     const callerRelation = await getRelation(ladderId, caller_id);
 
-    if (callerRelation?.is_admin !== true) {
+    if (!isAdmin(callerRelation)) {
         return { status: 403, jsonBody: { success: false, message: "Only a ladder admin can accept a player" } };
     }
 

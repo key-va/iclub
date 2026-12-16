@@ -1,3 +1,4 @@
+import { isAdmin, isArchived, archivedResponse } from "./permissions";
 import type { HttpRequest, InvocationContext } from "@azure/functions";
 import { odata } from "@azure/data-tables";
 import { client, get, relations, reply, signedEntityRequest } from "./clubEntityRequests";
@@ -16,7 +17,7 @@ async function reject(
         return reply(409, `Only a pending ${type === "comp" ? "competition" : type} can be rejected`);
 
     const club = typeof entity.rejection_club === "string" ? entity.rejection_club : clubId;
-    if (!club || (await get(club, caller))?.is_admin !== true)
+    if (!club || !isAdmin(await get(club, caller)))
         return reply(403, `Only a club admin can reject this ${type === "comp" ? "competition" : type}`);
     const recipients = typeof entity.rejection_recipients === "string"
         ? entity.rejection_recipients.split(",").filter(Boolean) : admins;
@@ -65,7 +66,8 @@ export async function rejectCreation(request: HttpRequest, context: InvocationCo
     if ("status" in signed) return signed;
     const id = request.params[`${type}_id`];
     if (!id?.startsWith(`${type}_`)) return reply(400, `Select a ${type === "comp" ? "competition" : type}`);
-    const entity = await get(type, id);
+    const entity = await get(type, id, true);
+    if (isArchived(entity)) return archivedResponse(type);
     if (!entity) return reply(404, "Requested activity not found");
     const links = await relations(id);
     const clubs = links.filter(row => row.rowKey.startsWith("club_"));

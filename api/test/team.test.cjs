@@ -1349,7 +1349,7 @@ test("team join and creation rejection use separate admin permissions", async ()
     assert.equal(get(C, T), undefined);
     assert.equal(get(T, A), undefined);
     assert.deepEqual(pushes.at(-1).userIds, [A]);
-    assert.equal((await call("activate", CLUBADMIN)).status, 404);
+    assert.equal((await call("activate", CLUBADMIN)).jsonBody.subject, "ARCHIVED");
 
     seed();
     relation(T, OUT, { state: "pending" });

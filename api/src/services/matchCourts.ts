@@ -1,3 +1,4 @@
+import { isAdmin, isArchived, archivedResponse } from "./permissions";
 import type { HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { client, get, relations, reply, runTeamOperation, teamRequest } from "./teamActions";
 import { findOwningClub } from "./findOwningClub";
@@ -37,8 +38,12 @@ export async function withCourtMatch(
         const owner = links.find(row => /^(ladder|comp|league)_/.test(row.rowKey));
         const player = links.some(row => row.rowKey === input.caller_id &&
             ["challenger", "defender", "participant", "competitor"].includes(String(row.role)));
-        const admin = owner && (await get(owner.rowKey, input.caller_id))?.is_admin === true;
+        const admin = owner && isAdmin(await get(owner.rowKey, input.caller_id));
         if (!player && !admin) return reply(403, "Only match players and activity administrators can manage court bookings");
+        if (owner) {
+            const type = owner.rowKey.split("_")[0];
+            if (isArchived(await get(type, owner.rowKey, true))) return archivedResponse(type);
+        }
         const clubId = await findOwningClub(client, id);
         const club = clubId ? await get("club", clubId) : undefined;
         const venue = club?.play_tennis_venue;

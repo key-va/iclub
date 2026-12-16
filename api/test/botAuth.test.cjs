@@ -91,11 +91,15 @@ test('missing or unresolved key fails closed and legacy SYSTEM_BOT_SECRET is not
 });
 test('normal users still require a device and a valid ECDSA signature; bot key cannot impersonate a user',async()=>{
  const pair=crypto.generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+ seed('guids','user','user_test',{name:'Member'});
  seed('auths','user_test','device_test',{key:pair.publicKey.export({type:'spki',format:'der'}).toString('base64')});
  const body={timestamp:Date.now(),data:{scores:[1,2]}};
  const input={body,callerId:'user_test',deviceId:'device_test',url:'https://api.example/api/test'};
  const signature=crypto.sign('sha256',Buffer.from(buildSignedMessage(input)),{key:pair.privateKey,dsaEncoding:'ieee-p1363'}).toString('base64');
  await doSignatureVerification({...input,signature});
+ seed('guids','user','user_test',{state:'archived'});
+ await assert.rejects(doSignatureVerification({...input,signature}), /archived/);
+ seed('guids','user','user_test',{name:'Member'});
  await assert.rejects(doSignatureVerification({...input,signature,body:{...body,data:{scores:[2,1]}}}),/Invalid signature/);
  await assert.rejects(doSignatureVerification({...input,signature,body:{...body,timestamp:body.timestamp+1}}),/Invalid signature/);
  for(const timestamp of [undefined,null,String(body.timestamp),body.timestamp+0.5,Date.now()-130000,Date.now()+130000]){

@@ -91,7 +91,7 @@ export async function matchForfeit(request: HttpRequest, context: InvocationCont
     );
 
     if (!result.ok) {
-        return { status: result.status, jsonBody: { success: false, message: result.message } };
+        return { status: result.status, jsonBody: { success: false, ...(result.subject && { subject: result.subject }), message: result.message } };
     }
 
     // 4. Tell the opponent

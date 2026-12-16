@@ -998,7 +998,7 @@ test("a club admin can reject a pending comp creation and prevent later approval
     assert.equal(get("user_visitor", id), undefined);
     assert.equal(pushes.at(-1).path, undefined);
     assert.deepEqual(pushes.at(-1).userIds, [elimAdmin]);
-    assert.equal((await elimCall(id, "activate", clubAdmin)).status, 404);
+    assert.equal((await elimCall(id, "activate", clubAdmin)).jsonBody.subject, "ARCHIVED");
 });
 
 test("rejecting a doubles comp request leaves the other applicant pending", async () => {

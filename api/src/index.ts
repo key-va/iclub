@@ -1,3 +1,4 @@
+import { applyPermissionSubject } from './services/permissions';
 import { app, type HttpRequest } from '@azure/functions';
 import { addSubjectRows } from './services/subjectRows';
 import { requestScope } from './services/requestScope';
@@ -24,6 +25,7 @@ app.hook.preInvocation(hook => {
                 await logResponse(request, context, { jsonBody: { success: false, message: "Unexpected server error" } });
                 throw error;
             }
+            applyPermissionSubject(result);
             if (origin) await addSubjectRows(result, context);
             await logResponse(request, context, result);
             return result;

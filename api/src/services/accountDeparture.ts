@@ -1,3 +1,4 @@
+import { isAdmin } from "./permissions";
 import type { HttpResponseInit, InvocationContext } from "@azure/functions";
 import { get, relations, reply } from "./clubEntityRequests";
 import { doUpsertRelation } from "./doUpsertRelation";
@@ -8,8 +9,7 @@ import { forfeitLeagueMatches } from "../functions/league";
 // Seeded in shared/sample-data.json. Never identify the fallback by email or name.
 export const bootstrapUser = "user_0000-00-00_00-00-00_bootstrap0uz";
 type Row = NonNullable<Awaited<ReturnType<typeof get>>>;
-const admin = (link: Row) => link.is_admin === true ||
-    (link.is_admin === undefined && link.role === "is_admin");
+const admin = (link: Row) => isAdmin(link, true);
 
 function attributes(row?: Row) {
     const { partitionKey, rowKey, timestamp, etag, ...values } = row ?? {} as Row;

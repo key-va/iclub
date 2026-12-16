@@ -67,6 +67,12 @@ The storage model is a generic property graph with two row shapes.
 
 ---
 
+### Permissions
+
+- Use the shared predicates in `api/src/services/permissions.ts` on the relevant relation. Only use legacy role fallback for existing legacy flows. A revoked flag or inactive relation cannot grant access.
+- Validate user profiles after device verification and before login issues a device. Keep bot verification separate. Archived records remain readable through the club graph.
+- Set `ARCHIVED` for archive conflicts. The response hook supplies missing `FORBIDDEN` and `NOT_FOUND` subjects before logging. Preserve more specific error subjects.
+
 ### Archived entities
 
 - Keep archived rows for history with `state: "archived"`. Exclude them from active views and disallow edits. Preserve ladder history and replace a deleted profile with User Removed while clearing authentication and replacing the avatar.

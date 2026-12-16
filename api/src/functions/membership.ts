@@ -1,3 +1,4 @@
+import { isAdmin, isParticipant, isArchived, archivedResponse } from "../services/permissions";
 import { signatureFailure } from '../services/signatureError';
 import { notificationName } from '../services/notificationName';
 import {
@@ -41,9 +42,7 @@ async function links(id: string): Promise<Row[]> {
 		result.push(row);
 	return result;
 }
-const admin = (row: Row) =>
-	row.is_admin === true ||
-	(row.is_admin === undefined && row.role === 'is_admin');
+const admin = (row: Row) => isAdmin(row, true);
 const reply = (
 	status: number,
 	message: string,
@@ -88,7 +87,7 @@ export async function membershipAction(
 	}
 	const target = removeMember ? body?.data?.user_id : caller_id;
 	if (typeof target !== 'string' || !target.startsWith('user_')) return reply(400, 'Select a member');
-	if (removeMember && (await get(id, caller_id))?.is_admin !== true)
+	if (removeMember && !isAdmin(await get(id, caller_id)))
 		return reply(403, 'Only a group admin can remove a member');
 	return updateMembership(id, target, type, action, context, removeMember ? caller_id : undefined);
 }
@@ -109,7 +108,7 @@ async function updateMembership(
 		return reply(409, 'Manage membership on the group page');
 
 	const entity = await get(type, id);
-	if (entity?.state === 'archived') return reply(409, 'This activity has been archived');
+	if (isArchived(entity)) return archivedResponse(type);
 	if (!entity) return reply(404, `${type[0].toUpperCase() + type.slice(1)} not found`);
 	const mine = await get(id, target);
 	if (mine?.state === 'rejecting') return reply(409, 'The join request is being removed');
@@ -134,7 +133,7 @@ async function updateMembership(
 		throw error;
 	}
 	try {
-		if (removeMember && (await get(id, removeMember))?.is_admin !== true)
+		if (removeMember && !isAdmin(await get(id, removeMember)))
 			return reply(403, 'Only a group admin can remove a member');
 		const current = await get(id, target);
 		if (current?.state === 'rejecting') return reply(409, 'The join request is being removed');
@@ -203,7 +202,7 @@ async function changeMembership(
 	if (
 		action !== 'leave' &&
 		(type !== 'ladder' ||
-			mine.is_participant !== true ||
+			!isParticipant(mine) ||
 			(entity.format === 'doubles' && competitor === caller_id))
 	)
 		return reply(

@@ -11,6 +11,7 @@ Module._load = function (id, ...args) {
     if (id === '@azure/data-tables') return {
         TableClient: class {
             async getEntity(caller, device) {
+                if (caller === 'user' && device === 'user_one') return { name: 'Member' };
                 if (device === 'device_unavailable')
                     throw Object.assign(new Error(), { statusCode: 404, code: 'TableNotFound' });
                 if (caller !== 'user_one' || device !== 'device_one')

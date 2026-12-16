@@ -96,7 +96,7 @@ export async function systemRestore(
     try { body = await request.json() as typeof body; }
     catch { return { status: 400, jsonBody: { success: false, message: "The request could not be read. Please try again" } }; }
     try { doBotVerification({ callerId: body?.caller_id, signature: body?.signature }); }
-    catch { return { status: 401, jsonBody: { success: false, message: "The request could not be verified" } }; }
+    catch { return { status: 401, jsonBody: { success: false, subject: "INVALID_SIGNATURE", message: "The request could not be verified" } }; }
 
     const clubId = body.data?.club_id;
     if (typeof clubId !== "string" || !/^club_[a-z0-9_-]{1,250}$/.test(clubId)) {

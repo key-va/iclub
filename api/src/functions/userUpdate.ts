@@ -1,3 +1,4 @@
+import { isArchived, archivedResponse } from "../services/permissions";
 import { signatureFailure } from "../services/signatureError";
 import { sendAccountNotice } from "../services/sendOtpEmail";
 import { consumeOtp, emailChangeSubject } from "../services/otpChallenge";
@@ -59,8 +60,7 @@ export async function userUpdate(request: HttpRequest, context: InvocationContex
 
     try {
         entity = await guidsClient.getEntity("user", userId);
-        if (entity.state === "archived")
-            return { status: 409, jsonBody: { success: false, message: "This user has been archived" } };
+        if (isArchived(entity)) return archivedResponse("user");
     } catch (err: any) {
         if (err?.statusCode === 404) {
             return { status: 404, jsonBody: { success: false, message: "User not found" } };

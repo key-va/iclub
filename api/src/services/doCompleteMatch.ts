@@ -1,3 +1,4 @@
+import { isArchived } from "./permissions";
 import { isSingleSetResult, matchFormatRules, setsWon } from "./matchFormats";
 import { doCompetitorUsers } from "./doCompetitorUsers";
 import { DefaultAzureCredential } from "@azure/identity";
@@ -30,6 +31,7 @@ export interface CompleteMatchInput {
 
 // Notifying the players is left to the caller, which is given what it needs to do so
 export interface CompleteMatchResult {
+    subject?: "ARCHIVED";
     ok: boolean;
     status: number;
     message: string;
@@ -97,7 +99,7 @@ export async function doCompleteMatch(input: CompleteMatchInput, context: Invoca
     const ladder = await getRow("ladder", ladderId);
 
     if (!ladder) return { ok: false, status: 404, message: "Ladder not found" };
-    if (ladder.state === "archived") return { ok: false, status: 409, message: "This ladder has been archived" };
+    if (isArchived(ladder)) return { ok: false, status: 409, subject: "ARCHIVED", message: "This ladder has been archived" };
 
     const { maxGames } = matchFormatRules(ladder.match_format);
     const scores = [...(challengerScore ?? []), ...(defenderScore ?? [])];

@@ -21,7 +21,7 @@ export async function clubCreate(request: HttpRequest, context: InvocationContex
     try { body = await request.json() as typeof body; }
     catch { return invalid("The request could not be read. Please try again"); }
     try { doBotVerification({ callerId: body?.caller_id, signature: body?.signature }); }
-    catch { return { status: 401, jsonBody: { success: false, message: "The request could not be verified" } }; }
+    catch { return { status: 401, jsonBody: { success: false, subject: "INVALID_SIGNATURE", message: "The request could not be verified" } }; }
     if (!body?.data || typeof body.data !== "object" || Array.isArray(body.data)) return invalid("Club details are required");
     const { admin_user_id, image, ...attributes } = body.data;
     const { name, url, foreground, background } = attributes;

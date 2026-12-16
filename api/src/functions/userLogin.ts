@@ -1,3 +1,5 @@
+import { requireActiveAccount } from "../services/doSignatureVerification";
+import { signatureFailure } from "../services/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { createPublicKey } from "crypto";
 import { DefaultAzureCredential } from "@azure/identity";
@@ -69,6 +71,11 @@ export async function userLogin(request: HttpRequest, context: InvocationContext
     const mailbox = email || String(user?.email ?? "").trim().toLowerCase();
     if (!userId || !mailbox || !await consumeOtp(mailbox, proof, userId)) {
         return { status: 401, jsonBody: { success: false, message: "Verification failed or expired. Request a new code" } };
+    }
+    try {
+        await requireActiveAccount(userId);
+    } catch (error) {
+        return signatureFailure(error);
     }
     const deviceId = doNewGuid("device");
 

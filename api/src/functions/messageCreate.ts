@@ -1,3 +1,4 @@
+import { isArchived, archivedResponse } from "../services/permissions";
 import { signatureFailure } from "../services/signatureError";
 import { doCompetitorUsers } from "../services/doCompetitorUsers";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
@@ -95,8 +96,7 @@ export async function messageCreate(request: HttpRequest, context: InvocationCon
         return { status: 404, jsonBody: { success: false, message: "Match, round or group not found" } };
     }
 
-    if (match.state === "archived")
-        return { status: 409, jsonBody: { success: false, message: "This activity has been archived" } };
+    if (isArchived(match)) return archivedResponse("activity");
     if (isGroup && match.state === "rejected") {
         return { status: 409, jsonBody: { success: false, message: "The group creation request was rejected" } };
     }

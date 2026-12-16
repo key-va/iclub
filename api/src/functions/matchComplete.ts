@@ -1,3 +1,4 @@
+import { isAdmin } from "../services/permissions";
 import { signatureFailure } from "../services/signatureError";
 import { notificationName } from "../services/notificationName";
 import { doCompetitorUsers } from "../services/doCompetitorUsers";
@@ -103,7 +104,7 @@ export async function matchComplete(request: HttpRequest, context: InvocationCon
 
     if (!isPlayer && ladderId) {
         try {
-            isLadderAdmin = (await guidsClient.getEntity(ladderId, caller_id)).is_admin === true;
+            isLadderAdmin = isAdmin(await guidsClient.getEntity(ladderId, caller_id));
         } catch (err: any) {
             if (err?.statusCode !== 404) throw err;
         }
@@ -127,7 +128,7 @@ export async function matchComplete(request: HttpRequest, context: InvocationCon
     );
 
     if (!result.ok) {
-        return { status: result.status, jsonBody: { success: false, message: result.message } };
+        return { status: result.status, jsonBody: { success: false, ...(result.subject && { subject: result.subject }), message: result.message } };
     }
 
     // 4. Tell the other player

@@ -1,3 +1,4 @@
+import { isAdmin, isMember } from "./permissions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
@@ -8,22 +9,8 @@ const client = new TableClient(
     "guids",
     new DefaultAzureCredential(),
 );
-export function isTeamAdmin(
-    relation: Record<string, any> | undefined,
-): boolean {
-    return typeof relation?.is_admin === "boolean"
-        ? relation.is_admin
-        : relation?.role === "is_admin"; // legacy read compatibility
-}
-export function isTeamMember(
-    relation: Record<string, any> | undefined,
-): boolean {
-    return (
-        isTeamAdmin(relation) ||
-        relation?.is_member === true ||
-        relation?.role === "is_member"
-    );
-}
+export const isTeamAdmin = (row: Record<string, any> | undefined) => isAdmin(row, true);
+export const isTeamMember = isMember;
 export async function teamContext(teamId: string) {
     const team = await client.getEntity("team", teamId);
     const relations: Record<string, any>[] = [];

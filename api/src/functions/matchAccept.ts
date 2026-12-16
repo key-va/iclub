@@ -1,3 +1,4 @@
+import { isAdmin, isArchived, archivedResponse } from "../services/permissions";
 import { signatureFailure } from "../services/signatureError";
 import { notificationName } from "../services/notificationName";
 import { doCompetitorUsers } from "../services/doCompetitorUsers";
@@ -84,11 +85,10 @@ export async function matchAccept(request: HttpRequest, context: InvocationConte
     }
 
     // 3. Only the defender or a ladder admin may accept
-    if ((await getRow("ladder", ladderId))?.state === "archived")
-        return { status: 409, jsonBody: { success: false, message: "This ladder has been archived" } };
+    if (isArchived(await getRow("ladder", ladderId))) return archivedResponse("ladder");
     const callerRelation = await getRow(ladderId, caller_id);
 
-    if (!(await doCompetitorUsers(guidsClient, defenderId)).includes(caller_id) && callerRelation?.is_admin !== true) {
+    if (!(await doCompetitorUsers(guidsClient, defenderId)).includes(caller_id) && !isAdmin(callerRelation)) {
         return { status: 403, jsonBody: { success: false, message: "Only the defender or a ladder admin can accept this match" } };
     }
 

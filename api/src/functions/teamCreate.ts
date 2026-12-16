@@ -1,3 +1,4 @@
+import { isAdmin } from "../services/permissions";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { odata } from "@azure/data-tables";
 import { client, get, locked, push, relations, reply, runTeamOperation, teamRequest } from "../services/teamActions";
@@ -86,7 +87,7 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
             return locked(groupId, async () => {
                 const group = await get("group", groupId);
                 const members = await relations(groupId);
-                if (!members.some(row => row.rowKey === caller_id && row.is_admin === true && row.state !== "left"))
+                if (!members.some(row => row.rowKey === caller_id && isAdmin(row)))
                     return reply(403, "Only a group admin can import a team");
                 if (group?.state !== "active") return reply(409, "The group must be active");
                 const teams = await groupTeams(groupId);

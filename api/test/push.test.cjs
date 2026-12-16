@@ -14,8 +14,11 @@ let mockSend;
 const rowKey = (pk,rk) => `${pk}|${rk}`;
 const seed = (pk,rk,props) => rows.set(rowKey(pk,rk), {partitionKey:pk,rowKey:rk,etag:'version',...props});
 class TableClient {
+ constructor(_url,table){this.table=table;}
  async deleteEntity(pk,rk) { rows.delete(rowKey(pk,rk)); }
- async getEntity(pk,rk) {const row=rows.get(rowKey(pk,rk));if(!row)throw Object.assign(Error(),{statusCode:404});return {...row};}
+ async getEntity(pk,rk) {
+  if(this.table==='guids' && pk==='user' && rk==='user_a')return {name:'Member'};
+  const row=rows.get(rowKey(pk,rk));if(!row)throw Object.assign(Error(),{statusCode:404});return {...row};}
  async updateEntity(row,mode,options) {
   const previous=await this.getEntity(row.partitionKey,row.rowKey);
   if(options?.etag && options.etag!==previous.etag)throw Object.assign(Error(),{statusCode:412});

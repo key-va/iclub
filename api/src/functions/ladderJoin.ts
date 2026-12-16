@@ -1,3 +1,4 @@
+import { isArchived, archivedResponse } from "../services/permissions";
 import { signatureFailure } from "../services/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
@@ -57,6 +58,7 @@ export async function ladderJoin(request: HttpRequest, context: InvocationContex
         throw err;
     }
 
+    if (isArchived(ladder)) return archivedResponse("ladder");
     if (ladder.state !== "active") {
         return { status: 409, jsonBody: { success: false, message: "Only an active ladder can be joined" } };
     }

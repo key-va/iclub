@@ -1,3 +1,4 @@
+import { isAdmin, isParticipant, isArchived, archivedResponse } from "../services/permissions";
 import { signatureFailure } from "../services/signatureError";
 import { doCompetitorUsers } from "../services/doCompetitorUsers";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
@@ -104,12 +105,13 @@ export async function matchCreate(request: HttpRequest, context: InvocationConte
         return { status: 409, jsonBody: { success: false, message: "Choose two different competitors with no players in common" } };
     }
     const callerRelation = await getRow(ladderId, caller_id);
-    const isLadderAdmin = callerRelation?.is_admin === true;
+    const isLadderAdmin = isAdmin(callerRelation);
 
     if (!challengerUsers.includes(caller_id) && !isLadderAdmin) {
         return { status: 403, jsonBody: { success: false, message: "Only the challenger or a ladder admin can create this match" } };
     }
 
+    if (isArchived(ladder)) return archivedResponse("ladder");
     if (ladder.state !== "active") {
         return { status: 409, jsonBody: { success: false, message: "The ladder is not active" } };
     }
@@ -118,7 +120,7 @@ export async function matchCreate(request: HttpRequest, context: InvocationConte
     const challenger = await getRow(ladderId, challengerId);
     const defender = await getRow(ladderId, defenderId);
 
-    if (challenger?.is_participant !== true || defender?.is_participant !== true) {
+    if (!isParticipant(challenger) || !isParticipant(defender)) {
         return { status: 409, jsonBody: { success: false, message: "Both players must be on the ladder" } };
     }
 

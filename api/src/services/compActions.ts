@@ -1,3 +1,4 @@
+import { isAdmin, isParticipant, isArchived, archivedResponse } from "./permissions";
 import { signatureFailure } from "./signatureError";
 import { roundRobinDraw } from "./roundRobinDraw";
 import { isSingleSetResult, matchFormatRules, setsWon } from "./matchFormats";
@@ -569,6 +570,7 @@ export async function withCompetitionMember(
     if (!user) return reply(403, "A user account is required");
     if (!id?.startsWith("comp_")) return reply(400, "Select a competition");
     const elim = await get("comp", id);
+    if (isArchived(elim)) return archivedResponse("competition");
     if (!elim) return reply(404, "Competition not found");
     if (!["elimination", "round_robin"].some(system => system === (elim.comp_system ?? elim.competition_type)))
         return reply(409, "Choose a supported competition type");
@@ -602,7 +604,7 @@ export async function withCompetitionMember(
     try {
         const members = await entryLinks(id);
         const mine = members.find(row => row.rowKey === caller);
-        return await run({ id, elim, caller, user, data, members, mine, admin: mine?.is_admin === true, renewGuard });
+        return await run({ id, elim, caller, user, data, members, mine, admin: isAdmin(mine), renewGuard });
     } finally {
         const current = await get("comp", id);
         if (current?.operation_guard === guard) {
@@ -654,7 +656,7 @@ export async function withCompResult(
     run: (input: CompRequest) => Promise<HttpResponseInit>,
 ) {
     return withComp(request, context, async (input) => {
-        if (!input.admin && input.mine?.is_participant !== true)
+        if (!input.admin && !isParticipant(input.mine))
             return reply(403, "Only an entrant or a competition admin can submit scores");
         await migrateComp(input.elim, input.renewGuard);
         const current = (await get("comp", input.id))!;

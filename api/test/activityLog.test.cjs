@@ -97,3 +97,30 @@ test('background success is silent, failures log, and storage errors preserve re
     assert.equal(await invoke('userDelete', 'user/user_a/delete', () => result, { user_id: 'user_a' }), result);
     assert.equal(warnings, 1);
 });
+
+test('permission error subjects are assigned before logging and specific errors survive', async () => {
+    for (const [status, original, expected] of [
+        [403, undefined, 'FORBIDDEN'], [404, undefined, 'NOT_FOUND'],
+        [409, 'ARCHIVED', 'ARCHIVED'], [403, 'SPECIAL', 'SPECIAL'],
+        [401, 'DEVICE_REVOKED', 'DEVICE_REVOKED'], [409, undefined, undefined]
+    ]) {
+        const result = await invoke('ladderJoin', 'ladder/ladder_1/join', async () =>
+            ({ status, jsonBody: { success: false, message: 'Action unavailable', subject: original } }));
+        assert.equal(result.jsonBody.subject, expected);
+        assert.equal(rows.at(-1).subject, expected);
+    }
+});
+
+test('membership checks respect explicit revocation, legacy team roles and inactive relations', () => {
+    const { isAdmin, isParticipant, isMember } = require('../dist/src/services/permissions');
+    assert.equal(isAdmin({ role: 'is_admin' }), false);
+    assert.equal(isAdmin({ role: 'is_admin' }, true), true);
+    assert.equal(isAdmin({ role: 'is_admin', is_admin: false }, true), false);
+    assert.equal(isMember({ role: 'is_member', is_member: false }), false);
+    assert.equal(isAdmin({ state: 'pending', is_admin: true }), true);
+    assert.equal(isParticipant({ state: 'away', is_participant: true }), true);
+    for (const state of ['archived', 'left', 'retired']) {
+        const row = { state, is_admin: true, is_participant: true, is_member: true };
+        for (const check of [isAdmin, isParticipant, isMember]) assert.equal(check(row), false);
+    }
+});

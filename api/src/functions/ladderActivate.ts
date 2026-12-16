@@ -1,3 +1,4 @@
+import { isAdmin, isArchived, archivedResponse } from "../services/permissions";
 import { signatureFailure } from "../services/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
@@ -57,6 +58,7 @@ export async function ladderActivate(request: HttpRequest, context: InvocationCo
         throw err;
     }
 
+    if (isArchived(entity)) return archivedResponse("ladder");
     if (entity.state !== "pending") {
         return { status: 409, jsonBody: { success: false, message: "Only a pending ladder can be activated" } };
     }
@@ -80,7 +82,7 @@ export async function ladderActivate(request: HttpRequest, context: InvocationCo
     if (clubId) {
         try {
             const relation = await guidsClient.getEntity(clubId, caller_id);
-            isClubAdmin = relation.is_admin === true;
+            isClubAdmin = isAdmin(relation);
         } catch (err: any) {
             if (err?.statusCode !== 404) throw err;
         }

@@ -1,3 +1,4 @@
+import { isAdmin, isParticipant, isArchived, archivedResponse } from "../services/permissions";
 import { odata } from "@azure/data-tables";
 import { app, type HttpRequest, type InvocationContext } from "@azure/functions";
 import { client, entityEdits, get, relations, reply, signedEntityRequest } from "../services/clubEntityRequests";
@@ -232,10 +233,11 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
         return reply(200, "League creation request submitted", id);
     }
     const id = request.params.league_id;
-    const league = id && await get("league", id);
+    const league = id && await get("league", id, true);
     if (!id || !league || !await get(club.clubId, id)) return reply(404, "League not found");
+    if (isArchived(league)) return archivedResponse("league");
     if (action === "activate") {
-        if (!(await get(club.clubId, caller_id))?.is_admin)
+        if (!isAdmin(await get(club.clubId, caller_id)))
             return reply(403, "Only a club admin can approve this league");
         await client.updateEntity({ partitionKey: "league", rowKey: id, state: "active" }, "Merge");
         await doGuidsToPrivate(club.clubId);
@@ -243,7 +245,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
     }
     if (league.state !== "active" && action !== "update") return reply(409, "This league is awaiting club approval");
     const membership = await get(id, caller_id);
-    const admin = membership?.is_admin === true;
+    const admin = isAdmin(membership);
     if (!admin && !["join", "leave", "score"].includes(action))
         return reply(403, "Only a league administrator can perform this action");
 
@@ -302,7 +304,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
                 return reply(400, "Choose a league entrant");
             const existing = await get(id, entrant);
             if (action === "bracket") {
-                if (existing?.is_participant !== true)
+                if (!isParticipant(existing))
                     return reply(409, "Brackets can be edited for accepted players between seasons");
                 const from = data.from;
                 const to = data.to;

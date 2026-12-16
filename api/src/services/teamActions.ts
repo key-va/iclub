@@ -1,3 +1,4 @@
+import { isArchived, archivedResponse } from "./permissions";
 import { signatureFailure } from "./signatureError";
 import { HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
@@ -26,11 +27,11 @@ export const reply = (
         ...(subject ? { subject } : {}),
     },
 });
-export async function get(pk: string, rk: string) {
+export async function get(pk: string, rk: string, includeArchived = false) {
     try {
         const row = await client.getEntity(pk, rk);
         // Mutation lookups must never reopen an archived entity.
-        return row.state === "archived" ? undefined : row;
+        return !includeArchived && isArchived(row) ? undefined : row;
     } catch (e: any) {
         if (e.statusCode === 404) return undefined;
         throw e;
@@ -171,7 +172,9 @@ export async function withTeam(
         const teamId = request.params.team_id;
         if (typeof teamId !== "string" || !teamId.startsWith("team_"))
             return reply(400, "Select a team");
-        if (!(await get("team", teamId))) return reply(404, "Team not found");
+        const target = await get("team", teamId, true);
+        if (!target) return reply(404, "Team not found");
+        if (isArchived(target)) return archivedResponse("team");
         return locked(teamId, async () => {
             const graph = await teamContext(teamId);
             const mine = await get(teamId, caller_id);

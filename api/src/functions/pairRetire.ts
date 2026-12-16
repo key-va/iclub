@@ -1,3 +1,4 @@
+import { isAdmin, isParticipant, isArchived, archivedResponse } from "../services/permissions";
 import { signatureFailure } from "../services/signatureError";
 import { notificationName } from "../services/notificationName";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
@@ -43,13 +44,12 @@ export async function pairRetire(request: HttpRequest, context: InvocationContex
     if (!ladderLink) return { status: 409, jsonBody: { success: false, message: "This pair is not linked to a ladder" } };
     const ladderId = ladderLink.rowKey!;
     const users = await doCompetitorUsers(client, pairId);
-    if (!users.includes(caller_id) && (await row(ladderId, caller_id))?.is_admin !== true) {
+    if (!users.includes(caller_id) && !isAdmin(await row(ladderId, caller_id))) {
         return { status: 403, jsonBody: { success: false, message: "Only a pair member or ladder admin can retire the pair" } };
     }
-    if (ladderLink.is_participant !== true) return { status: 409, jsonBody: { success: false, message: "This pair has already retired" } };
+    if (!isParticipant(ladderLink)) return { status: 409, jsonBody: { success: false, message: "This pair has already retired" } };
     const [callerName, ladder] = await Promise.all([notificationName(client, caller_id), row("ladder", ladderId)]);
-    if (ladder?.state === "archived")
-        return { status: 409, jsonBody: { success: false, message: "This ladder has been archived" } };
+    if (isArchived(ladder)) return archivedResponse("ladder");
     // Finish every unresolved match before removing the ranked competitor; never delete history or membership.
     for (const link of links.filter(link => link.rowKey?.startsWith("match_"))) {
         const matchId = link.rowKey!;

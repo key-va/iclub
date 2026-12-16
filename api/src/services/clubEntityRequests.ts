@@ -1,3 +1,4 @@
+import { isAdmin, isArchived, archivedResponse } from "./permissions";
 import { signatureFailure } from "./signatureError";
 import { defaultMatchFormat, isMatchFormat } from "./matchFormats";
 import {
@@ -34,11 +35,11 @@ export const reply = (
         ...(subject ? { subject } : {}),
     },
 });
-export async function get(pk: string, rk: string) {
+export async function get(pk: string, rk: string, includeArchived = false) {
     try {
         const row = await client.getEntity(pk, rk);
         // Mutation lookups must never reopen an archived entity.
-        return row.state === "archived" ? undefined : row;
+        return !includeArchived && isArchived(row) ? undefined : row;
     } catch (error: any) {
         if (error?.statusCode === 404) return undefined;
         throw error;
@@ -219,7 +220,8 @@ export async function loadEntity(
     const id = request.params[`${type}_id`];
     if (typeof id !== "string" || !id.startsWith(`${type}_`))
         return reply(400, `Select a ${type === "comp" ? "competition" : type}`);
-    const group = await get(type, id);
+    const group = await get(type, id, true);
+    if (isArchived(group)) return archivedResponse(type);
     if (!group) return reply(404, `${type === "group" ? "Group" : "Competition"} not found`);
     const links = await relations(id);
     const mine = links.find((row) => row.rowKey === caller_id);
@@ -246,7 +248,7 @@ export async function activateEntityRequest(request: HttpRequest, context: Invoc
     const clubs = links.filter((row) => row.rowKey.startsWith("club_"));
     if (
         clubs.length !== 1 ||
-        (await get(clubs[0].rowKey, caller_id))?.is_admin !== true
+        !isAdmin(await get(clubs[0].rowKey, caller_id))
     )
         return reply(403, `Only a club admin can approve the ${type === "comp" ? "competition" : type}`);
     if (group.state !== "pending")

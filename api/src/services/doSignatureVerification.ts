@@ -1,5 +1,6 @@
 import { recordVerifiedCaller } from "./requestScope";
-import { DeviceSignatureError } from "./signatureError";
+import { isArchived } from "./permissions";
+import { ArchivedAccountError, DeviceSignatureError } from "./signatureError";
 import { InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient } from "@azure/data-tables";
@@ -17,6 +18,21 @@ const tableClient = new TableClient(
     credential
 );
 
+
+const profiles = new TableClient(
+    `https://${storageAccount}.table.core.windows.net`, "guids", credential
+);
+
+export async function requireActiveAccount(userId: string) {
+    try {
+        const profile = await profiles.getEntity("user", userId);
+        if (isArchived(profile)) throw new ArchivedAccountError("This account has been archived");
+    } catch (error: any) {
+        if (error?.statusCode === 404 && error.code !== "TableNotFound")
+            throw new DeviceSignatureError("Account no longer available", "DEVICE_REVOKED");
+        throw error;
+    }
+}
 
 export interface SignatureVerificationInput {
     callerId: string;
@@ -127,6 +143,7 @@ export async function doSignatureVerification(
         throw new DeviceSignatureError("Invalid signature");
     }
     recordVerifiedCaller(input.callerId);
+    await requireActiveAccount(input.callerId);
 }
 
 
