@@ -1,3 +1,4 @@
+import { errorDetails } from "./diagnostics";
 import { isAdmin, isArchived, archivedResponse } from "./permissions";
 import { signatureFailure } from "./signatureError";
 import { defaultMatchFormat, isMatchFormat } from "./matchFormats";
@@ -118,7 +119,7 @@ export async function signedEntityRequest(request: HttpRequest, context: Invocat
                 context,
             );
         } catch (error) {
-            context.warn("Group push delivery failed", error);
+            context.warn("Group push delivery failed", errorDetails(error));
         }
     }
     return { caller, caller_id, data, notify };

@@ -1,3 +1,4 @@
+import { errorDetails } from "./diagnostics";
 import type { InvocationContext } from "@azure/functions";
 import { doGuidsToPrivate } from "./doGuidsToPrivate";
 import { doSendPush } from "./doSendPush";
@@ -100,6 +101,6 @@ export async function sendRejection(
             collapseId: id, entityId: id, clubId,
         }, context);
     } catch (error) {
-        context.warn("Rejection push delivery failed", error);
+        context.warn("Rejection push delivery failed", errorDetails(error));
     }
 }

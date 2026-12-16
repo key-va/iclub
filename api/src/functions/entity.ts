@@ -1,3 +1,4 @@
+import { recordTarget } from "../services/requestScope";
 import { app, HttpRequest, InvocationContext, HttpResponseInit } from "@azure/functions";
 import { doSignatureVerification } from "../services/doSignatureVerification";
 import { signatureFailure } from "../services/signatureError";
@@ -26,6 +27,7 @@ async function read(request: HttpRequest, context: InvocationContext, list: bool
         return failure(400, list ? "Choose an entity type" : "Choose an entity");
 
     // Use the same club boundary and public fields as the app's graph.
+    if (!list) recordTarget(key);
     const origin = request.headers.get("origin");
     if (!origin) return failure(400, "Open the club website to continue");
     try {

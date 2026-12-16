@@ -137,7 +137,6 @@ export async function doSignatureVerification(
         Buffer.from(input.signature, "base64")
     );
 
-    context?.log("signature valid:", isValid, "caller:", input.callerId);
 
     if (!isValid) {
         throw new DeviceSignatureError("Invalid signature");

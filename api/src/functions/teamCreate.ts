@@ -1,3 +1,5 @@
+import { recordTarget } from "../services/requestScope";
+import { errorDetails } from "../services/diagnostics";
 import { isAdmin } from "../services/permissions";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { client, get, locked, relations, reply, runTeamOperation, teamRequest } from "../services/teamActions";
@@ -47,7 +49,7 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
         try {
             mapping = manual ? undefined : await providerFor("trols").resolve(data);
         } catch (error) {
-            context.warn("TROLS selection validation failed", error);
+            context.warn("TROLS selection validation failed", errorDetails(error));
             return reply(
                 400,
                 "The selected competition or team is no longer available",
@@ -70,6 +72,7 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
                 : current.manual_round_count === roundCount);
             if (current?.state === "active" && sameSeason) {
                 await doGuidsToPrivate(brand.clubId);
+                recordTarget(current.rowKey);
                 return reply(200, "This team has already been imported", undefined, groupId);
             }
             if (current && !sameSeason)
@@ -81,11 +84,12 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
                 try {
                     snapshot = await providerFor(mapping.provider).snapshot(mapping);
                 } catch (error) {
-                    context.warn("Initial team synchronisation failed", error);
+                    context.warn("Initial team synchronisation failed", errorDetails(error));
                     return reply(502, "Team details could not be loaded from TROLS. Try the import again");
                 }
             }
             const id = current?.rowKey ?? doNewGuid("team");
+            recordTarget(id);
             const name = mapping?.name ?? String(group.name);
             if (!current) {
                 await doUpsertRelation(id, brand.clubId);

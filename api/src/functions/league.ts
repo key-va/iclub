@@ -1,3 +1,6 @@
+import { logScheduled } from "../services/logResponse";
+import { recordTarget } from "../services/requestScope";
+import { errorDetails } from "../services/diagnostics";
 import { isAdmin, isParticipant, isArchived, archivedResponse } from "../services/permissions";
 import { odata } from "@azure/data-tables";
 import { app, type HttpRequest, type InvocationContext } from "@azure/functions";
@@ -124,7 +127,7 @@ async function withLeagueGuard<T>(league: Row, context: InvocationContext,
         const row = await get("league", id);
         if (row?.operation_guard === guard) {
             await client.updateEntity({ partitionKey: "league", rowKey: id, operation_guard: 0 }, "Merge", { etag: row.etag })
-                .catch(error => context.warn("Could not release league operation guard", error));
+                .catch(error => context.warn("Could not release league operation guard", errorDetails(error)));
         }
     }
 }
@@ -198,16 +201,29 @@ export async function advanceDueLeagueRounds(context: InvocationContext) {
         if (!clubId) continue;
         try {
             await withLeagueGuard(league, context, async renew => {
-                if (league.pending_replacement)
+                if (league.pending_replacement) {
                     await publishReplacement(league.rowKey, JSON.parse(String(league.pending_replacement)), clubId, context, renew);
+                    await logScheduled(context, {
+                        action: "league/replace", target: league.rowKey, subject: league.rowKey,
+                        success: true, message: "Pending league replacement completed"
+                    });
+                }
                 const current = await currentLeagueSeason(league.rowKey);
                 if (current?.rowKey !== season.rowKey || current.state !== "active") return;
                 const changed = await progressLeagueRound(current, renew, recoverResult);
                 if (changed || current.round_publish_pending === true || (await seasonRounds(current.rowKey)).some(round => round.release_notifications_pending === true))
                     await publishLeagueRounds(current, context, renew, clubId);
+                if (changed) await logScheduled(context, {
+                    action: "league/advance", target: current.rowKey, subject: league.rowKey,
+                    success: true, message: "League schedule advanced"
+                });
             });
         } catch (error) {
-            context.warn(`Could not progress league ${league.rowKey}`, error);
+            await logScheduled(context, {
+                action: "league/advance", target: season.rowKey, subject: league.rowKey,
+                success: false, message: "League schedule update failed"
+            });
+            context.warn(`Could not progress league ${league.rowKey}`, errorDetails(error));
         }
     }
 }
@@ -397,6 +413,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
         } else if (action === "advance") {
             if (season?.state !== "active" || typeof data.round_id !== "string")
                 return reply(409, "Choose the active round");
+            recordTarget(data.round_id);
             if (!await progressLeagueRound(season, renew, recoverResult, data.round_id))
                 return reply(409, "The active round has changed. Refresh and try again");
             await publishLeagueRounds(season, context, renew, club.clubId);
@@ -404,6 +421,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
         } else if (action === "score") {
             if (season?.state !== "active" || typeof data.match_id !== "string")
                 return reply(409, "No active season for this match");
+            recordTarget(data.match_id);
             const match = await get("match", data.match_id);
             if (!match || !await get(id, match.rowKey))
                 return reply(404, "League match not found");
@@ -452,7 +470,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
                         path: `match/${match.rowKey}`, collapseId: match.rowKey
                     }, context);
                 } catch (error) {
-                    context.warn("League result notification failed", error);
+                    context.warn("League result notification failed", errorDetails(error));
                 }
             }
             return reply(200, oldResult ? (admin ? "League result updated" : "League result already recorded") : "League result recorded", match.rowKey);

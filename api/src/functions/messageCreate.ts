@@ -1,3 +1,5 @@
+import { recordTarget } from "../services/requestScope";
+import { errorDetails } from "../services/diagnostics";
 import { isArchived, archivedResponse } from "../services/permissions";
 import { signatureFailure } from "../services/signatureError";
 import { doCompetitorUsers } from "../services/doCompetitorUsers";
@@ -128,6 +130,7 @@ export async function messageCreate(request: HttpRequest, context: InvocationCon
         return { status: 403, jsonBody: { success: false, message: "A user account is required" } };
     }
     const messageId = await doPostMessage(guidsClient, { matchId, text, senderId: caller_id });
+    recordTarget(messageId);
 
     await doGuidsToPrivate();
 
@@ -143,7 +146,7 @@ export async function messageCreate(request: HttpRequest, context: InvocationCon
         }, context);
     } catch (error) {
         if (!isGroup) throw error;
-        context.warn("Group message push delivery failed", error);
+        context.warn("Group message push delivery failed", errorDetails(error));
     }
 
     context.log(`Message ${messageId} sent on match ${matchId} by ${caller_id}`);

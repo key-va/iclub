@@ -1,3 +1,4 @@
+import { errorDetails } from "../services/diagnostics";
 import { signatureFailure } from "../services/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { get, locked, push, relations, reply } from "../services/teamActions";
@@ -145,7 +146,7 @@ export async function roundRole(
             return reply(200, "Round role updated", undefined, id);
         });
     } catch (error: any) {
-        context.error("Round role update failed", error);
+        context.error("Round role update failed", errorDetails(error));
         return reply(
             error.statusCode === 409 ? 409 : 503,
             error.statusCode === 409

@@ -153,7 +153,6 @@ export async function ladderCreate(request: HttpRequest, context: InvocationCont
         }
     }
 
-    context.log(`Club ${clubId} admins to notify: ${clubAdmins.length}`);
 
     if (clubAdmins.length > 0) {
         let playerName = "A player";
@@ -161,7 +160,7 @@ export async function ladderCreate(request: HttpRequest, context: InvocationCont
             const user = await guidsClient.getEntity("user", caller_id);
             if (typeof user.name === "string" && user.name) playerName = user.name;
         } catch { /* Notification delivery must not undo ladder creation. */ }
-        const sent = await doSendPush({
+        await doSendPush({
             userIds: clubAdmins,
             exceptUserId: caller_id,
             heading: name,
@@ -170,7 +169,6 @@ export async function ladderCreate(request: HttpRequest, context: InvocationCont
             collapseId: ladderId
         }, context);
 
-        context.log(`Push to club admins ${sent ? "sent" : "not sent"}`);
     }
 
     context.log(`Created ladder ${ladderId} for ${caller_id}`);

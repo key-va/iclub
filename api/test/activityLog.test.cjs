@@ -30,7 +30,7 @@ Module._load = original;
 beforeEach(() => { rows.length = 0; fail = false; warnings = 0; });
 
 function invoke(functionName, path, handler, params = {}) {
-    const hook = { invocationContext: { functionName, warn() { warnings++; } }, functionHandler: handler };
+    const hook = { invocationContext: { functionName, invocationId: 'run-1', warn() { warnings++; } }, functionHandler: handler };
     wrap(hook);
     return hook.functionHandler({ method: 'POST', url: 'https://api.example/api/' + path, params, headers: new Headers() });
 }
@@ -56,7 +56,7 @@ test('repeated actions append distinct rows and isolate concurrent callers', asy
     assert.equal(new Set(rows.map(r => r.rowKey)).size, 3);
     for (const { partitionKey, rowKey, ...fields } of rows) {
         assert.match(rowKey, /^log_/);
-        assert.deepEqual(fields, { action: 'ladder/join', subject: 'ladder_1', success: true, message: 'Joined' });
+        assert.deepEqual(fields, { invocation_id: 'run-1', action: 'ladder/join', target: 'ladder_1', subject: 'ladder_1', success: true, message: 'Joined' });
     }
 });
 
@@ -86,7 +86,7 @@ test('successful login, registration and verified bots use their own partition',
 });
 
 test('background success is silent, failures log, and storage errors preserve results', async () => {
-    for (const name of ['systemAbout', 'systemManifest', 'systemBlobAccess']) {
+    for (const name of ['systemAbout', 'systemManifest', 'systemBlobAccess', 'entityGet', 'entityList']) {
         await invoke(name, 'system/about', () => ({ jsonBody: { success: true, message: 'Ready' } }));
     }
     assert.equal(rows.length, 0);
@@ -96,6 +96,10 @@ test('background success is silent, failures log, and storage errors preserve re
     const result = { status: 200, jsonBody: { success: true, subject: 'LOGIN', message: 'Account removed' } };
     assert.equal(await invoke('userDelete', 'user/user_a/delete', () => result, { user_id: 'user_a' }), result);
     assert.equal(warnings, 1);
+    const { logScheduled } = require('../dist/src/services/logResponse');
+    await logScheduled({ functionName: 'batchHourly', warn() { warnings++; } },
+        { action: 'match/warn', target: 'match_1', success: true, message: 'Warning posted' });
+    assert.equal(warnings, 2);
 });
 
 test('permission error subjects are assigned before logging and specific errors survive', async () => {
@@ -122,4 +126,33 @@ test('membership checks respect explicit revocation, boolean team permissions an
         const row = { state, is_admin: true, is_participant: true, is_member: true };
         for (const check of [isAdmin, isParticipant, isMember]) assert.equal(check(row), false);
     }
+});
+
+test('targets are separate from navigation and error subjects, and reads log only failures', async () => {
+    const { recordTarget } = require('../dist/src/services/requestScope');
+    await invoke('ladderDelete', 'ladder/ladder_a/delete', () => ({
+        jsonBody: { success: true, subject: 'club_b', message: 'Ladder archived' }
+    }), { ladder_id: 'ladder_a' });
+    await invoke('messageCreate', 'message/create', () => {
+        recordTarget('message_1');
+        return { jsonBody: { success: true, subject: 'group_b', message: 'Message sent' } };
+    });
+    await invoke('entityGet', 'entity/get', () => {
+        recordTarget('ladder_missing');
+        return { status: 404, jsonBody: { success: false, message: 'Not found' } };
+    });
+    await invoke('entityList', 'entity/list', () => ({
+        status: 403, jsonBody: { success: false, message: 'Access denied' }
+    }));
+    assert.deepEqual(rows.map(r => [r.target, r.subject]), [
+        ['ladder_a', 'club_b'], ['message_1', 'group_b'], ['ladder_missing', 'NOT_FOUND'], [undefined, 'FORBIDDEN']
+    ]);
+});
+
+test('diagnostics only include bounded service codes and HTTP status', () => {
+    const { errorDetails } = require('../dist/src/services/diagnostics');
+    assert.deepEqual(errorDetails({code: 'ServerBusy', statusCode: 503, message: 'private', body: 'secret',
+        request: { headers: { Authorization: 'secret' } }}), {code: 'ServerBusy', status: 503});
+    for (const error of [null, 'private', Error('private'), {code: 'person@example.com', status: 'private'}])
+        assert.deepEqual(errorDetails(error), {});
 });

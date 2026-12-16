@@ -1,3 +1,5 @@
+import { recordTarget } from "./requestScope";
+import { errorDetails } from "./diagnostics";
 import { isAdmin, isParticipant, isArchived, archivedResponse } from "./permissions";
 import { signatureFailure } from "./signatureError";
 import { roundRobinDraw } from "./roundRobinDraw";
@@ -109,7 +111,7 @@ export async function notify(
             userIds, exceptUserId, heading: name, content, path, collapseId: id,
         }, context);
     } catch (error) {
-        context.warn("Elim push delivery failed", error);
+        context.warn("Elim push delivery failed", errorDetails(error));
     }
 }
 
@@ -664,6 +666,7 @@ export async function withCompResult(
             await publishDraw(input.id, context, input.renewGuard);
         if (typeof current.pending_result === "string")
             await repairResult(input.id, JSON.parse(current.pending_result), context);
+        if (typeof input.data.match_id === "string") recordTarget(input.data.match_id);
         return run({ ...input, elim: (await get("comp", input.id))! });
     });
 }

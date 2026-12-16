@@ -49,6 +49,7 @@ const reply = (status, message, subject) => ({ status, jsonBody: { message, subj
 const original = Module._load;
 let published = 0;
 const pushes = [];
+const activity = [];
 const images = new Map();
 const entityNotices = [];
 
@@ -67,6 +68,7 @@ const client = {
 };
 
 Module._load = function (id, ...args) {
+    if (id.endsWith('/logResponse')) return { logScheduled: async (_, row) => activity.push(row) };
     if (id === '@azure/functions') return { app: { http() {} } };
     if (id.endsWith('/clubEntityRequests')) return {
         client,
@@ -155,6 +157,7 @@ test('league season handles releases, results, expiry and fresh pairs on rollove
     const released = () => pushes.filter(push => push.content.includes('ready to play'));
     assert.equal(released().length, 5);
     await advanceDueLeagueRounds(context);
+    assert.equal(activity.length, 0);
     assert.equal(released().length, 5);
 
     const doubles = matches.find(match => match.league_points === 2);
@@ -193,6 +196,10 @@ test('league season handles releases, results, expiry and fresh pairs on rollove
     assert.equal((await get('round', third)).state, 'pending');
     now = Date.parse('2027-01-08T20:00:00Z');
     await advanceDueLeagueRounds(context);
+    assert.deepEqual(activity.at(-1), {
+        action: 'league/advance', target: seasonId, subject: league,
+        success: true, message: 'League schedule advanced'
+    });
     assert.equal((await get('round', third)).opened_at, now);
     assert.equal(released().length, 15);
     assert.equal((await get('round', second)).state, 'complete');
@@ -202,7 +209,9 @@ test('league season handles releases, results, expiry and fresh pairs on rollove
     await advanceDueLeagueRounds(context);
     assert.equal((await get('season', seasonId)).scoring_closed, true);
     assert.equal((await get('round', third)).state, 'complete');
+    const logged = activity.length;
     await advanceDueLeagueRounds(context);
+    assert.equal(activity.length, logged);
     assert.equal(released().length, 15);
     assert.equal((await run('end', creator, league)).status, 200);
     const standing = await get(seasonId, doublesPair);

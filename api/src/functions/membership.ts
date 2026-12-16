@@ -1,3 +1,4 @@
+import { errorDetails } from "../services/diagnostics";
 import { isAdmin, isParticipant, isArchived, archivedResponse } from "../services/permissions";
 import { signatureFailure } from '../services/signatureError';
 import { notificationName } from '../services/notificationName';
@@ -157,7 +158,7 @@ async function updateMembership(
 				'Merge'
 			);
 		} catch (error) {
-			context.warn('Membership operation guard release failed', error);
+			context.warn('Membership operation guard release failed', errorDetails(error));
 		}
 	}
 }

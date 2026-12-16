@@ -86,7 +86,6 @@ export async function userCreate(request: HttpRequest, context: InvocationContex
 
     await doGuidsToPrivate();
 
-    context.log(`Created user ${userId} with device ${deviceId}`);
 
     return {
         status: 201,

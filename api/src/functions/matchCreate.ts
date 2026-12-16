@@ -1,3 +1,4 @@
+import { errorDetails } from "../services/diagnostics";
 import { isAdmin, isParticipant, isArchived, archivedResponse } from "../services/permissions";
 import { signatureFailure } from "../services/signatureError";
 import { doCompetitorUsers } from "../services/doCompetitorUsers";
@@ -219,7 +220,7 @@ export async function matchCreate(request: HttpRequest, context: InvocationConte
                         await guidsClient.deleteEntity(pk, rk);
                     } catch (cleanupError: any) {
                         if (cleanupError?.statusCode !== 404)
-                            context.warn("Could not remove an incomplete challenge link", cleanupError);
+                            context.warn("Could not remove an incomplete challenge link", errorDetails(cleanupError));
                     }
                 }
             }
@@ -232,7 +233,7 @@ export async function matchCreate(request: HttpRequest, context: InvocationConte
                 restore.push(["update", { partitionKey: ladderId, rowKey: id, state }, "Merge", { etag: String(current.etag) }]);
             }
             if (restore.length) await guidsClient.submitTransaction(restore);
-            context.warn("Challenge creation failed before the match was saved", error);
+            context.warn("Challenge creation failed before the match was saved", errorDetails(error));
             return { status: 503, jsonBody: { success: false, message: "The challenge could not be saved. Please try again" } };
         }
     }

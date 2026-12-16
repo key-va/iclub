@@ -1,3 +1,4 @@
+import { errorDetails } from "../services/diagnostics";
 import { signatureFailure } from "../services/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
@@ -100,7 +101,7 @@ export async function userOtp(request: HttpRequest, context: InvocationContext):
     try {
         await sendOtpEmail(address, code);
     } catch (error: any) {
-        context.error("OTP email failed", { code: error?.code, statusCode: error?.statusCode });
+        context.error("OTP email failed", errorDetails(error));
         await cancelOtp(mailbox, challenge).catch(() => context.error("Could not cancel undelivered OTP challenge"));
         return { status: 503, jsonBody: { success: false, message: "The verification email could not be sent. Please try again" } };
     }

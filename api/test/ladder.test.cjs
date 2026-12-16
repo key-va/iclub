@@ -12,7 +12,10 @@ const key = (pk, rk) => `${pk}|${rk}`;
 const entity = (pk, rk, attributes = {}) => rows.set(key(pk,rk), { partitionKey: pk, rowKey: rk, timestamp: new Date(), ...attributes });
 const relation = (a,b,attributes={}) => { entity(a,b,attributes); entity(b,a,attributes); };
 const get = (pk,rk) => rows.get(key(pk,rk));
+const activity = [];
 class TableClient {
+    constructor(url, table) { this.table = table; }
+    async createEntity(row) { assert.equal(this.table, 'logs'); activity.push(row); }
     async getEntity(pk,rk) { const row = get(pk,rk); if (!row) throw Object.assign(new Error('Missing'),{statusCode:404}); return {...row, etag: String(versions.get(key(pk,rk)) ?? 0)}; }
     async updateEntity(row, mode, options) {
         const id=key(row.partitionKey,row.rowKey), current=get(row.partitionKey,row.rowKey);
@@ -57,7 +60,7 @@ const join=load('ladderJoin'), accept=load('ladderAccept'), create=load('matchCr
 const complete=load('matchComplete'), forfeit=load('matchForfeit'), retire=load('pairRetire'), message=load('messageCreate'), batch=load('batchHourly');
 const {doCompleteMatch}=require('../dist/src/services/doCompleteMatch.js');
 const {doFindDueMatches}=require('../dist/src/services/doFindDueMatches.js');
-const context={log(){},warn(){}};
+const context={invocationId:'timer-1',log(){},warn(){}};
 const L='ladder_test', A='user_a', B='user_b', C='user_c', D='user_d', ADMIN='user_admin';
 const req=(caller,data,params={})=>({params,url:'https://test/api',json:async()=>({caller_id:caller,device_id:'device_test',signature:'test',data})});
 const call=(handler,caller,data,params={})=>handler(req(caller,data,params),context);
@@ -85,7 +88,7 @@ function mirrored() {
         assert.deepEqual(attrs(row),attrs(opposite));
     }
 }
-beforeEach(()=>{rows.clear();versions.clear();pushes.length=0;rejectSignature=false;failMatchWrite=false;});
+beforeEach(()=>{activity.length=0;rows.clear();versions.clear();pushes.length=0;rejectSignature=false;failMatchWrite=false;});
 after(()=>{Module._load=originalLoad;});
 
 test('individual requests stay pending; only admin can pair two distinct pending users',async()=>{
@@ -194,14 +197,20 @@ test('scheduled processing handles doubles deadlines, bot pushes and cooling rel
     doubles();const id=await challenge();get('match',id).timestamp=new Date(Date.now()-3*86400000);
     assert.equal((await doFindDueMatches('pending'))[0].defenderId,'pair_top');
     await batch({},context);assert.equal(get('match',id).state,'complete');
+    assert.equal(activity[0].action,'match/forfeit');
+    assert.equal(activity[0].partitionKey,'bot_0000-00-00_00-00-00_bootstrap00b');
+    assert.equal(activity[0].invocation_id,'timer-1');
+    assert.equal(activity[0].target,id);
+    assert.equal(activity[0].success,true);
     assert.equal(get(id,'pair_top').result,'forfeiter');assert.deepEqual(new Set(pushes.at(-1).userIds),new Set([A,B,C,D]));
     get(L,'pair_top').timestamp=new Date(Date.now()-3*86400000);await batch({},context);assert.equal(get(L,'pair_top').state,'active');mirrored();
+    assert.ok(activity.some(row=>row.action==='ladder/release' && row.target==='pair_top' && row.subject===L));
 });
 
 test('active doubles matches expire after play period; 12-hour warnings target four players',async()=>{
     doubles();const id=await challenge();await call(matchAccept,B,undefined,{match_id:id});
     get('match',id).timestamp=new Date(Date.now()-(9*24-11.5)*3600000);await batch({},context);
-    assert.equal(get('match',id).state,'active');assert.match(pushes.at(-1).content,/warning/);assert.equal(pushes.at(-1).userIds.length,4);
+    assert.equal(get('match',id).state,'active');assert.ok(activity.some(row=>row.action==='match/warn' && row.target===id));assert.match(pushes.at(-1).content,/warning/);assert.equal(pushes.at(-1).userIds.length,4);
     get('match',id).timestamp=new Date(Date.now()-10*86400000);await batch({},context);assert.equal(get('match',id).state,'complete');
 });
 

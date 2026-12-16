@@ -1,3 +1,4 @@
+import { errorDetails } from "../services/diagnostics";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { withTeam, reply } from "../services/teamActions";
 import { doSyncTeam } from "../services/doSyncTeam";
@@ -16,7 +17,7 @@ export async function teamSync(request: HttpRequest, context: InvocationContext)
                 summary,
             );
         } catch (error) {
-            context.warn("Team synchronisation failed", error);
+            context.warn("Team synchronisation failed", errorDetails(error));
             return reply(
                 502,
                 "Team refresh failed. Player roles and messages are unchanged. Refresh and try again",

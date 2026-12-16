@@ -1,3 +1,4 @@
+import { errorDetails } from "../services/diagnostics";
 import { isAdmin } from "../services/permissions";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { withTeam, get, push, reply } from "../services/teamActions";
@@ -31,7 +32,7 @@ export async function teamActivate(request: HttpRequest, context: InvocationCont
                 teamMapping(team).provider,
             ).snapshot(teamMapping(team));
         } catch (error) {
-            context.warn("Initial team synchronisation failed", error);
+            context.warn("Initial team synchronisation failed", errorDetails(error));
             return reply(
                 502,
                 "Team details could not be loaded from TROLS. The request is still pending",

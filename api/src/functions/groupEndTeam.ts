@@ -1,3 +1,4 @@
+import { recordTarget } from "../services/requestScope";
 import { isAdmin } from "../services/permissions";
 import { app, type HttpRequest, type InvocationContext } from "@azure/functions";
 import { withGroup } from "../services/clubEntityRequests";
@@ -13,6 +14,7 @@ export function groupEndTeam(request: HttpRequest, context: InvocationContext) {
             const teamId = data.team_id;
             if (typeof teamId !== "string" || !teamId.startsWith("team_") || !await get(id, teamId))
                 return reply(404, "Team not found in this group");
+            recordTarget(teamId);
             return locked(teamId, async () => {
                 const team = await get("team", teamId);
                 if (team?.state !== "active" && team?.state !== "complete") return reply(409, "The team must be active");

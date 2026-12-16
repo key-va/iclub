@@ -1,3 +1,4 @@
+import { errorDetails } from "./diagnostics";
 import type { InvocationContext } from "@azure/functions";
 import { EmailClient } from "@azure/communication-email";
 import { DefaultAzureCredential } from "@azure/identity";
@@ -20,7 +21,7 @@ export async function sendAccountNotice(address: string, change: "email" | numbe
         await sendEmail(address, subject, `${subject}. If you didn't request this, contact support by replying to this email.`);
     } catch (error: any) {
         // The account change is already committed. Never prompt a repeat mutation.
-        context.error("Account notification failed", { code: error?.code, statusCode: error?.statusCode });
+        context.error("Account notification failed", errorDetails(error));
     }
 }
 

@@ -67,6 +67,12 @@ The storage model is a generic property graph with two row shapes.
 
 ---
 
+### Activity and diagnostics
+
+- Use the HTTP hook to log outcomes in `logs`. Keep the affected entity in `target` and the response destination or error code in `subject`. Call `recordTarget` with an entity ID if the route and subject do not identify the affected record.
+- Record `invocation_id` for Azure diagnostics. Skip successful about, manifest, blob access and generic reads. Record scheduled actions under the bot ID and skip idle runs.
+- Use `errorDetails` for handled SDK errors. Keep request bodies, credentials, private URLs and raw exception objects out of logs.
+
 ### Permissions
 
 - Use the shared predicates in `api/src/services/permissions.ts` on the relevant relation. Use only boolean permission flags. Round roles do not grant membership. A revoked flag or inactive relation cannot grant access.

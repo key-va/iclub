@@ -1,3 +1,5 @@
+import { logScheduled } from "../services/logResponse";
+import { errorDetails } from "../services/diagnostics";
 import { advanceDueLeagueRounds } from "./league";
 import { doCompetitorUsers } from "../services/doCompetitorUsers";
 import { app, InvocationContext, Timer } from "@azure/functions";
@@ -60,10 +62,15 @@ async function forfeitOverdueMatches(context: InvocationContext, state: MatchDea
     let forfeited = 0;
 
     for (const { matchId, name, defenderId } of await doFindDueMatches(state)) {
-        context.log(`Batch: forfeiting overdue ${state} match ${matchId} (${name}) on behalf of defender ${defenderId}`);
-
         const result = await doCompleteMatch({ matchId, forfeiterId: defenderId }, context);
 
+        await logScheduled(context, {
+            action: "match/forfeit", target: matchId, success: result.ok,
+            subject: result.ok ? matchId : result.subject,
+            message: result.ok
+                ? (state === "pending" ? "Match forfeited after the acceptance deadline" : "Match forfeited after the play deadline")
+                : result.message
+        });
         if (result.ok) {
             await postBotMessage(context, matchId, name, `Time violation, ${state} match forfeited`);
             forfeited++;
@@ -72,7 +79,6 @@ async function forfeitOverdueMatches(context: InvocationContext, state: MatchDea
         }
     }
 
-    context.log(`Batch: overdue ${state} matches forfeited: ${forfeited}`);
 
     return forfeited > 0;
 }
@@ -87,12 +93,13 @@ async function warnDueMatches(context: InvocationContext, state: MatchDeadlineSt
     });
 
     for (const { matchId, name } of due) {
-        context.log(`Batch: warning about ${state} match ${matchId} (${name}) due within ${WARNING_HOURS} hours`);
-
         await postBotMessage(context, matchId, name, `Time violation warning, ${state} match will be forfeited`);
+        await logScheduled(context, {
+            action: "match/warn", target: matchId, subject: matchId, success: true,
+            message: state === "pending" ? "Acceptance deadline warning posted" : "Play deadline warning posted"
+        });
     }
 
-    context.log(`Batch: ${state} match warnings: ${due.length}`);
 
     return due.length > 0;
 }
@@ -121,14 +128,15 @@ async function releaseCoolingPlayers(context: InvocationContext): Promise<boolea
 
             const { partitionKey, rowKey, timestamp, etag, ...attributes } = relation;
 
-            context.log(`Batch: releasing ${rowKey} from cooling on ladder ${ladderId}`);
-
             await doUpsertRelation(ladderId, rowKey as string, { ...attributes, state: "active" });
+            await logScheduled(context, {
+                action: "ladder/release", target: rowKey as string, subject: ladderId,
+                success: true, message: "Cooling period ended"
+            });
             released++;
         }
     }
 
-    context.log(`Batch: cooling players released: ${released}`);
 
     return released > 0;
 }
@@ -136,16 +144,22 @@ async function releaseCoolingPlayers(context: InvocationContext): Promise<boolea
 // Hourly batch. Forfeits run first so a defender who has just lost starts cooling from this run.
 export async function batchHourly(_timer: Timer, context: InvocationContext): Promise<void> {
 
-    const changed = [
-        await forfeitOverdueMatches(context, "pending"),
-        await forfeitOverdueMatches(context, "active"),
-        await releaseCoolingPlayers(context),
-        await warnDueMatches(context, "pending"),
-        await warnDueMatches(context, "active")
-    ];
+    try {
+        const changed = [
+            await forfeitOverdueMatches(context, "pending"),
+            await forfeitOverdueMatches(context, "active"),
+            await releaseCoolingPlayers(context),
+            await warnDueMatches(context, "pending"),
+            await warnDueMatches(context, "active")
+        ];
 
-    if (changed.some(Boolean)) await doGuidsToPrivate();
-    await advanceDueLeagueRounds(context);
+        if (changed.some(Boolean)) await doGuidsToPrivate();
+        await advanceDueLeagueRounds(context);
+    } catch (error) {
+        await logScheduled(context, { action: "batch/hourly", success: false, message: "Hourly processing interrupted" });
+        context.error("Hourly processing failed", errorDetails(error));
+        throw error;
+    }
 }
 
 app.timer("batchHourly", {

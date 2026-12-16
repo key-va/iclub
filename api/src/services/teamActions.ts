@@ -1,3 +1,4 @@
+import { errorDetails } from "./diagnostics";
 import { isArchived, archivedResponse } from "./permissions";
 import { signatureFailure } from "./signatureError";
 import { HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
@@ -55,7 +56,7 @@ export async function push(
     try {
         await doSendPush({ userIds, heading, content, path }, context);
     } catch (error) {
-        context.warn("Team push delivery failed", error);
+        context.warn("Team push delivery failed", errorDetails(error));
     }
 }
 // Serialize mutations to the same team/round across function instances using the existing entity's ETag.
@@ -142,7 +143,7 @@ export async function runTeamOperation(context: InvocationContext, operation: ()
     try {
         return await operation();
     } catch (error: any) {
-        context.error("Team operation failed", error);
+        context.error("Team operation failed", errorDetails(error));
         return reply(
             error.statusCode === 409 ? 409 : 503,
             error.statusCode === 409

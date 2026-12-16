@@ -1,3 +1,4 @@
+import { recordTarget } from "../services/requestScope";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
@@ -62,6 +63,7 @@ export async function clubCreate(request: HttpRequest, context: InvocationContex
     } catch { return invalid("Choose a valid 512 × 512 JPEG image"); }
 
     const clubId = doNewGuid("club");
+    recordTarget(clubId);
     const assets = [
         { name: `${clubId}.jpg`, content: jpeg },
         ...[180, 192, 512].map((size, index) => ({ name: `${clubId}_${size}.png`, content: pngs[index] }))

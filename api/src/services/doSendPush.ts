@@ -1,3 +1,4 @@
+import { errorDetails } from "./diagnostics";
 import { InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
@@ -73,10 +74,10 @@ export async function doSendPush(message: PushMessage, context?: InvocationConte
                         // Conditional merge protects a subscription refreshed during sending.
                         try { await client.updateEntity({ partitionKey: row.partitionKey, rowKey: row.rowKey, push_endpoint: "", push_p256dh: "", push_auth: "" }, "Merge", { etag: row.etag }); }
                         catch { context?.warn("Could not clear expired push subscription."); }
-                    } else context?.warn(`Web Push failed (${err?.statusCode ?? "network/configuration"}).`);
+                    } else context?.warn("Web Push failed", errorDetails(err));
                 }
             }
         }
         return accepted;
-    } catch { context?.warn("Web Push dispatch failed."); return false; }
+    } catch (error) { context?.warn("Web Push dispatch failed", errorDetails(error)); return false; }
 }

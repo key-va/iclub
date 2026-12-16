@@ -1,3 +1,5 @@
+import { recordTarget } from "../services/requestScope";
+import { errorDetails } from "../services/diagnostics";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 
 import { DefaultAzureCredential } from "@azure/identity";
@@ -103,6 +105,7 @@ export async function systemRestore(
         return { status: 400, jsonBody: { success: false, message: "Select a club to restore" } };
     }
 
+    recordTarget(clubId);
     const blob = privateContainer.getBlockBlobClient(`${clubId}.restore`);
     const lease = blob.getBlobLeaseClient();
     try {
@@ -112,7 +115,7 @@ export async function systemRestore(
             return { status: 404, jsonBody: { success: false, message: "Club backup not found" } };
         if (error?.statusCode === 409)
             return { status: 409, jsonBody: { success: false, message: "The club backup is already in use" } };
-        context.error("Could not open club restore file.", error);
+        context.error("Could not open club restore file.", errorDetails(error));
         return { status: 500, jsonBody: { success: false, message: "The club backup could not be opened" } };
     }
 
@@ -164,12 +167,12 @@ export async function systemRestore(
     } catch (error) {
         if (error instanceof RestoreValidationError)
             return { status: 400, jsonBody: { success: false, message: error.message } };
-        context.error("Club restore failed.", error);
+        context.error("Club restore failed.", errorDetails(error));
         return { status: 500, jsonBody: { success: false, message: "Club restore failed. Try again with the same backup" } };
     } finally {
         clearInterval(renew);
         await renewal;
-        await lease.releaseLease().catch(error => context.warn("Could not release club restore lease.", error));
+        await lease.releaseLease().catch(error => context.warn("Could not release club restore lease.", errorDetails(error)));
     }
 }
 

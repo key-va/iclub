@@ -1,3 +1,4 @@
+import { errorDetails } from "../services/diagnostics";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { reply, teamRequest } from "../services/teamActions";
 import { providerFor } from "../services/trols";
@@ -19,7 +20,7 @@ export async function teamOptions(request: HttpRequest, context: InvocationConte
             await providerFor("trols").options(data),
         );
     } catch (error) {
-        context.warn("TROLS options failed", error);
+        context.warn("TROLS options failed", errorDetails(error));
         return reply(
             502,
             "Competition options could not be loaded. Try again",

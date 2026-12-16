@@ -82,7 +82,6 @@ export async function userLogin(request: HttpRequest, context: InvocationContext
     if (club && await doEnsureClubMember(club.clubId, userId)) await doGuidsToPrivate();
     await doUpsertAuth(userId, deviceId, { key });
 
-    context.log(`Login for ${userId} with device ${deviceId}`);
 
     return {
         status: 200,
