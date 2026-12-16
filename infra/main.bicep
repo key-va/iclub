@@ -276,6 +276,10 @@
            value: 'https://${branding.hostname}'
          }
          {
+           name: 'EVENT_URL'
+           value: '@Microsoft.KeyVault(VaultName=${keyVault.name};SecretName=bot-event-url)'
+         }
+         {
            name: 'INTRA_CLUB_BOT_KEY'
            value: '@Microsoft.KeyVault(VaultName=${keyVault.name};SecretName=intra-club-bot-key)'
          }
