@@ -9,8 +9,7 @@ const client = new TableClient(
     "guids",
     new DefaultAzureCredential(),
 );
-export const isTeamAdmin = (row: Record<string, any> | undefined) => isAdmin(row, true);
-export const isTeamMember = isMember;
+export { isAdmin as isTeamAdmin, isMember as isTeamMember };
 export async function teamContext(teamId: string) {
     const team = await client.getEntity("team", teamId);
     const relations: Record<string, any>[] = [];
@@ -42,24 +41,8 @@ export async function teamContext(teamId: string) {
         clubs[0]?.rowKey ??
         (typeof team.club_id === "string" ? team.club_id : undefined);
     const administrators = relations
-        .filter((row) => row.rowKey.startsWith("user_") && isTeamAdmin(row))
+        .filter((row) => row.rowKey.startsWith("user_") && isAdmin(row))
         .map((row) => row.rowKey as string);
-    // Only repair a legacy requester when no authoritative admin relation exists.
-    const legacyRequester = relations.find(
-        (row) => row.rowKey === team.requested_by,
-    );
-    const canRepairRequester =
-        !legacyRequester ||
-        (legacyRequester.state === "pending" &&
-            legacyRequester.role === undefined &&
-            legacyRequester.is_admin === undefined);
-    if (
-        !administrators.length &&
-        canRepairRequester &&
-        typeof team.requested_by === "string" &&
-        team.requested_by.startsWith("user_")
-    )
-        administrators.push(team.requested_by);
     return { teamId, team, relations, clubId, administrators };
 }
 export async function migrateTeamRelations(
@@ -85,7 +68,6 @@ export async function migrateTeamRelations(
         } = relations.find((row) => row.rowKey === id) ?? {};
         await doUpsertRelation(teamId, id, {
             ...attributes,
-            ...(role && role !== "is_admin" ? { role } : {}),
             ...(state && state !== "pending" ? { state } : {}),
             is_admin: true,
             is_member: true,
@@ -97,7 +79,7 @@ export function rankedTeamMembers(relations: Record<string, any>[]) {
     return relations.filter((row) =>
         row.rowKey.startsWith("user_") &&
         row.state !== "left" && row.state !== "pending" && row.state !== "rejecting" &&
-        isTeamMember(row) && Number(row.rank) > 0
+        isMember(row) && Number(row.rank) > 0
     ).sort((a, b) => Number(a.rank) - Number(b.rank));
 }
 

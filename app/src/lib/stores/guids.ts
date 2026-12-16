@@ -230,10 +230,14 @@ export const isRelation = (row: GuidRow) => row.pk.includes('_');
 export const isEntity = (row: GuidRow) => !isRelation(row);
 
 export const typeOf = (id: string) => id.split('_')[0];
-// Every entity page lives at /<type>/<id>, and its image is published as <id>.jpg
+// Teams share the current group image, including after the group changes it.
 export const hrefOf = (id: string) => `/${typeOf(id)}/${id}`;
 export function imageOf(id: string): string {
 	const type = typeOf(id);
+	if (type === 'team') {
+		const group = relationsOf(id).find(row => typeOf(row.rk) === 'group');
+		return group ? imageOf(group.rk) : '';
+	}
 	if (type === 'club') return `${PUBLIC_URL}/${id}.jpg`;
 	if (type === 'league') {
 		const updated = entityOf(id)?.image_updated_at;

@@ -1,8 +1,7 @@
 <script lang="ts">
 	import HelpText from '#lib/components/HelpText.svelte';
 	import RejectCreationRequest from '#lib/components/RejectCreationRequest.svelte';
-	import ActionLink from '../ActionLink.svelte';
-	import { teamDescription, isTeamAdmin, isTeamMember } from '../rounds/roundRules.ts';
+	import { teamDescription, isTeamMember } from '../rounds/roundRules.ts';
 	import EntityActions from '../EntityActions.svelte';
 	import ActionConfirmation from '../ActionConfirmation.svelte';
 	import { local } from '#lib/stores/local.ts';
@@ -34,14 +33,11 @@
 		<ActionConfirmation inline name="leave team" message={`leave ${team.name}?`}
 			action={() => leaveTeam(team.rk)} />
 	{/if}
-	{#if isTeamAdmin(mine)}
-		<ActionLink href={`/team/${team.rk}/edit`} />
-	{/if}
 {/snippet}
 
 <EntityActions
 	{section}
-	options={!grouped && ((team.state === 'active' && mine) || (team.state === 'pending' && isTeamAdmin(mine))) ? membershipOptions : undefined}
+	options={!grouped && team.state === 'active' && mine ? membershipOptions : undefined}
 	summary={teamDescription(team)}
 >
 	{#snippet help()}<HelpText topic="feature.team" />{/snippet}

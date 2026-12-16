@@ -249,9 +249,6 @@ export const acceptLadderMemberConfirmation = (id: string, user: string) =>
 export const acceptTeamMemberConfirmation = (id: string, user: string) =>
 	mutateWithSubject(`team/${id}/accept`, { user_id: user });
 
-export const updateTeam = (id: string, data: { image: string }) =>
-	mutateWithSubject(`team/${id}/update`, data);
-
 export const rejectJoinRequest = (id: string, userId: string) =>
 	mutate(`${typeOf(id)}/${id}/reject`, { user_id: userId });
 

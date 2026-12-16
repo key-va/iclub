@@ -148,7 +148,7 @@ test('entity pages list current admins above More Options', async () => {
         { pk: 'comp_test', rk: 'user_admin', is_admin: true, is_participant: true },
         { pk: 'ladder_test', rk: 'user_bob', is_admin: true, state: 'left' },
     ];
-    Object.assign(rows.find(row => row.pk === 'team_test' && row.rk === 'user_bob'), { state: '', role: 'is_admin' });
+    Object.assign(rows.find(row => row.pk === 'team_test' && row.rk === 'user_bob'), { state: '', is_admin: true });
     for (const [type, title] of [['ladder', 'Ladder'], ['comp', 'Competition'], ['team', 'Team'], ['group', 'Group']]) {
         const html = await output(type, 'user_admin', undefined, rows);
         const adminSection = html.match(new RegExp(`<section aria-label="${title} Admins">([\\s\\S]*?)</section>`));

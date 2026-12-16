@@ -111,11 +111,10 @@ test('permission error subjects are assigned before logging and specific errors 
     }
 });
 
-test('membership checks respect explicit revocation, legacy team roles and inactive relations', () => {
+test('membership checks respect explicit revocation, boolean team permissions and inactive relations', () => {
     const { isAdmin, isParticipant, isMember } = require('../dist/src/services/permissions');
     assert.equal(isAdmin({ role: 'is_admin' }), false);
-    assert.equal(isAdmin({ role: 'is_admin' }, true), true);
-    assert.equal(isAdmin({ role: 'is_admin', is_admin: false }, true), false);
+    assert.equal(isAdmin({ role: 'is_admin', is_admin: false }), false);
     assert.equal(isMember({ role: 'is_member', is_member: false }), false);
     assert.equal(isAdmin({ state: 'pending', is_admin: true }), true);
     assert.equal(isParticipant({ state: 'away', is_participant: true }), true);

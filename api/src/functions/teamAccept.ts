@@ -15,7 +15,7 @@ export async function teamAccept(request: HttpRequest, context: InvocationContex
         if (typeof user !== "string" || !user.startsWith("user_"))
             return reply(400, "Select a player");
         const membership = await get(teamId, user);
-        if (membership?.role === "is_member") {
+        if (membership?.is_member === true) {
             await doEnsureRoundUsers(teamId);
             await doGuidsToPrivate();
             return reply(
@@ -31,7 +31,7 @@ export async function teamAccept(request: HttpRequest, context: InvocationContex
                 409,
                 "This player needs a pending membership request",
             );
-        await doUpsertRelation(teamId, user, { role: "is_member" });
+        await doUpsertRelation(teamId, user, { is_member: true });
         await doEnsureRoundUsers(teamId);
         await doGuidsToPrivate();
         await push(

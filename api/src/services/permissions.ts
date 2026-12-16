@@ -8,15 +8,12 @@ function current(row: Row): boolean {
     return !!row && !isArchived(row) && row.state !== "left" && row.state !== "retired";
 }
 
-// Only callers that already support legacy role strings should opt in.
-export function isAdmin(row: Row, legacy = false): boolean {
-    return current(row) && (row.is_admin === true ||
-        (legacy && row.is_admin === undefined && row.role === "is_admin"));
+export function isAdmin(row: Row): boolean {
+    return current(row) && row.is_admin === true;
 }
 
 export function isMember(row: Row): boolean {
-    return current(row) && (isAdmin(row, true) || row.is_member === true ||
-        (row.is_member === undefined && row.role === "is_member"));
+    return current(row) && (row.is_admin === true || row.is_member === true);
 }
 
 export function isParticipant(row: Row): boolean {

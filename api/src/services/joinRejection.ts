@@ -11,7 +11,7 @@ type Row = Record<string, unknown> & {
 
 export function pendingApplicant(row: Row | undefined): row is Row {
     return row?.state === "pending" && row.is_participant !== true &&
-        row.is_member !== true && row.role !== "is_member";
+        row.is_member !== true;
 }
 
 export async function updateIfCurrent(row: Row, values: Record<string, unknown>, mode: "Merge" | "Replace" = "Merge") {
@@ -61,7 +61,7 @@ export async function rejectJoin(
         return reply(409, "This join request has already changed");
 
     const { partitionKey, rowKey, etag, timestamp, state, is_participant, ...attributes } = current;
-    if (attributes.is_admin === true || attributes.role === "is_admin") {
+    if (attributes.is_admin === true) {
         if (mirror) {
             if (!(await updateIfCurrent(mirror, attributes, "Replace")))
                 return reply(409, "This join request has already changed");

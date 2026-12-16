@@ -2,12 +2,11 @@
 	import SettingHelp from '#lib/components/SettingHelp.svelte';
 	import HelpText from '#lib/components/HelpText.svelte';
 	import PageActions from '#lib/components/PageActions.svelte';
-	import { prepareSquareImage } from '#lib/components/images/prepareSquareImage.ts';
 	import ActionConfirmation from '#lib/components/ActionConfirmation.svelte';
 
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { entityOf, relationsOf } from '#lib/stores/guids.ts';
+	import { entityOf, relationsOf, imageOf } from '#lib/stores/guids.ts';
 	import { goto } from '$app/navigation';
 	import { local } from '#lib/stores/local.ts';
 	import { branding } from '#lib/stores/branding.ts';
@@ -37,21 +36,7 @@
 	let loading = $state(false);
 	let error = $state('');
 	let sequence = 0;
-	let image = $state('');
-	let imageError = $state('');
 	let showHelp = $state(false);
-	let fileInput = $state<HTMLInputElement>();
-	async function pickImage() {
-		image = '';
-		imageError = '';
-		const file = fileInput?.files?.[0];
-		if (!file) return;
-		try {
-			image = await prepareSquareImage(file);
-		} catch {
-			imageError = 'That image could not be read';
-		}
-	}
 	async function load(level: 'association' | 'competition' | 'section') {
 		const current = ++sequence;
 		error = '';
@@ -102,7 +87,7 @@
 	<EntityHeader
 		title="Import a Team"
 		subtitle={$branding.name}
-		image={image || $branding.icon}
+		image={group ? imageOf(group.rk) : $branding.icon}
 		truncate={false}
 	/>
 	{#if !$branding.clubId}<div class="row right">
@@ -120,43 +105,10 @@
 					<option value={option.id}>{option.name}</option>
 				{/each}
 			</select>
-			<button
-				class="blue"
-				aria-label="image"
-				onclick={() => fileInput?.click()}
-			>
-				<svg
-					viewBox="0 0 24 24"
-					width="1rem"
-					height="1rem"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="3"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-					role="img"
-					aria-label="Camera"
-				>
-					<path d="M2.5 7h4l1.5-3h8l1.5 3h4v13h-19z" /><circle
-						cx="12"
-						cy="13.5"
-						r="4"
-					/>
-				</svg>
-			</button>
-			<input
-				hidden
-				type="file"
-				accept="image/*"
-				aria-label="Team image"
-				bind:this={fileInput}
-				onchange={pickImage}
-			/>
 		</div>
 		{#if showHelp}
 			<HelpText topic="feature.team" />
 			<SettingHelp setting="association" label="association" options={associations} />
-			<SettingHelp setting="image" label="image" />
 		{/if}
 		{#if association && !manual}<div class="row right">
 				<select
@@ -251,7 +203,6 @@
 					Retry
 				</button>
 			</div>{/if}
-		{#if imageError}<p role="alert">{imageError}</p>{/if}
 	</div>
 	<PageActions open={showHelp} onclick={() => (showHelp = !showHelp)}>
 		<ActionConfirmation
@@ -266,7 +217,6 @@
 					association,
 					...(manual ? { round_count: roundCount } : { competition, section, team }),
 					min_to_field: minToField,
-					...(image ? { image } : {})
 				})}
 			disabled={!canImport || (manual ? !validRounds : !team) || !validMinimum || loading || !$branding.clubId}
 		/>

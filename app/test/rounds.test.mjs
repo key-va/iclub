@@ -254,8 +254,8 @@ test("home/away display reads is_home from the team relation, preserving false a
 test("team admin/member helpers use boolean admin relations and respect explicit false", () => {
     assert.equal(rounds.isTeamAdmin({ is_admin: true }), true);
     assert.equal(rounds.isTeamMember({ is_admin: true }), true);
-    assert.equal(rounds.isTeamMember({ role: "is_member" }), true);
-    assert.equal(rounds.isTeamAdmin({ role: "is_admin" }), true); // pre-migration data
+    assert.equal(rounds.isTeamMember({ role: "is_member" }), false);
+    assert.equal(rounds.isTeamAdmin({ role: "is_admin" }), false);
     assert.equal(
         rounds.isTeamAdmin({ is_admin: false, role: "is_admin" }),
         false,

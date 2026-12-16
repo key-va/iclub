@@ -52,15 +52,14 @@ export function futureRoundDescription(round: GuidRow, role: unknown): string {
 	].filter(Boolean).join(' • ');
 }
 
+function current(relation?: Record<string, unknown>) {
+	return relation && !['left', 'archived', 'retired'].includes(String(relation.state));
+}
 export function isTeamAdmin(relation?: Record<string, unknown>): boolean {
-	return typeof relation?.is_admin === 'boolean'
-		? relation.is_admin
-		: relation?.role === 'is_admin';
+	return !!current(relation) && relation?.is_admin === true;
 }
 export const isTeamMember = (relation?: Record<string, unknown>) =>
-	isTeamAdmin(relation) ||
-	relation?.is_member === true ||
-	relation?.role === 'is_member';
+	!!current(relation) && (relation?.is_admin === true || relation?.is_member === true);
 export function teamRankOrder(member?: GuidRow) {
 	const rank = Number(member?.rank);
 	return rank > 0 ? rank : Infinity;

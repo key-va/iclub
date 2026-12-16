@@ -42,7 +42,7 @@ async function links(id: string): Promise<Row[]> {
 		result.push(row);
 	return result;
 }
-const admin = (row: Row) => isAdmin(row, true);
+const admin = isAdmin;
 const reply = (
 	status: number,
 	message: string,

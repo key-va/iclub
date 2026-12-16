@@ -133,7 +133,7 @@ Module._load = function (id) {
     if (id.endsWith("/trols")) return { providerFor: () => provider };
     return originalLoad.apply(this, arguments);
 };
-const teamActions = ["options", "create", "activate", "join", "accept", "sync", "update", "leave", "rank"];
+const teamActions = ["options", "create", "activate", "join", "accept", "sync", "leave", "rank"];
 for (const action of teamActions)
     require(`../dist/src/functions/team${action[0].toUpperCase()}${action.slice(1)}`);
 require("../dist/src/functions/groupAccept");
@@ -185,7 +185,7 @@ function seed(state = "active") {
     relation(
         T,
         A,
-        state === "pending" ? { state: "pending" } : { role: "is_admin" },
+        { is_admin: true, is_member: true },
     );
 }
 function round() {
@@ -197,7 +197,7 @@ function round() {
     });
     relation(T, "round_r");
     for (const id of [A, U, B]) {
-        relation(T, id, { role: id === A ? "is_admin" : "is_member" });
+        relation(T, id, { is_admin: id === A, is_member: true });
         relation("round_r", id, { role: "pending" });
     }
 }
@@ -237,7 +237,7 @@ beforeEach(() => {
     };
 });
 after(() => (Module._load = originalLoad));
-test("options do not write; signed creation resolves host club, validates selection and rejects duplicate requests", async () => {
+test("options are read-only and team creation requires a group", async () => {
     seed();
     rows.delete(key("team", T));
     rows.delete(key(C, T));
@@ -260,30 +260,9 @@ test("options do not write; signed creation resolves host club, validates select
     };
     get("user", A).name = "Alice Admin";
     assert.equal((await call("create", A, { ...data, min_to_field: 1.5 })).status, 400);
-    const result = await call("create", A, data);
-    assert.equal(result.status, 201);
-    assert.equal(pushes.at(-1).content, "Alice Admin has requested to create this team");
-    const id = result.jsonBody.subject;
-    assert.equal(get("team", id).state, "pending");
-    assert.equal(get("team", id).min_to_field, 4);
-    assert.equal(get("team", id).ext_provider, "trols");
-    assert.equal(get("team", id).ext_competition, "TN");
-    assert.equal(get("team", id).ext_team, "TN004");
-    assert.equal(get("team", id).provider, undefined);
-    assert.equal(get("team", id).club_id, undefined);
-    assert.ok(get(id, C));
-    assert.ok(get(C, id));
-    assert.equal(get(id, A).state, undefined);
-    assert.equal(get(id, A).is_admin, true);
-    assert.equal(get(A, id).is_admin, true);
-    assert.equal(get(id, A).is_member, true);
-    assert.equal(get(A, id).is_member, true);
-    assert.equal(get(id, A).role, undefined);
-    assert.equal((await call("create", A, data)).status, 409);
-    assert.equal(
-        (await call("create", A, { ...data, team: "wrong" })).status,
-        400,
-    );
+    assert.equal((await call("create", A, data)).status, 400);
+    assert.equal((await call("create", A, { association: "none", round_count: 5 })).status, 400);
+    assert.equal(editedImages.length, 0);
     rejectSignature = true;
     assert.equal((await call("create", A, data)).status, 401);
     mirrored();
@@ -319,8 +298,6 @@ test("membership requests require active team; only team admin accepts and all e
     seed("pending");
     assert.equal((await call("join", U)).status, 409);
     get("team", T).state = "active";
-    get(T, A).role = "is_admin";
-    get(A, T).role = "is_admin";
     round();
     rows.delete(key(T, U));
     rows.delete(key(U, T));
@@ -338,7 +315,7 @@ test("membership requests require active team; only team admin accepts and all e
     const accepted = await call("accept", A, { user_id: U });
     assert.equal(accepted.status, 200);
     assert.equal(accepted.jsonBody.subject, T);
-    assert.equal(get(T, U).role, "is_member");
+    assert.equal(get(T, U).is_member, true);
     assert.equal(get(T, U).state, undefined);
     assert.deepEqual(
         Object.keys(get("round_r", U)).filter(
@@ -514,7 +491,7 @@ test("concurrent selected-to-unavailable requests emit one notification; entity 
 });
 test("only approved team members and team admins can sync", async () => {
     seed();
-    relation(T, U, { role: "is_member" });
+    relation(T, U, { is_member: true });
     relation(T, B, { state: "pending" });
     failFetch = true;
     for (const caller of [OUT, B, CLUBADMIN])
@@ -578,7 +555,7 @@ test("finals calendar dates support round availability and preserve responses wh
 });
 test("manual sync preserves round IDs, postponement identity, memberships, roles, messages and old valid results", async () => {
     seed();
-    relation(T, U, { role: "is_member" });
+    relation(T, U, { is_member: true });
     assert.equal((await call("sync", OUT)).status, 403);
     assert.equal((await call("sync", CLUBADMIN)).status, 403);
     assert.equal((await call("sync", A)).status, 200);
@@ -604,7 +581,7 @@ test("manual sync preserves round IDs, postponement identity, memberships, roles
     assert.equal(get("round", id).ext_date, "2026-11-24");
     assert.equal(get(id, U).role, "selected");
     assert.ok(get(id, "message_m"));
-    assert.equal(get(T, U).role, "is_member");
+    assert.equal(get(T, U).is_member, true);
     const newRound = [...rows.values()].find(
         (r) => r.partitionKey === "round" && r.rowKey !== id,
     );
@@ -634,7 +611,7 @@ test("same external encounter owned by two Intra Club teams creates different in
     seed();
     await doSyncTeam(T);
     entity("team", "team_other", { ...mapping, state: "active" });
-    relation("team_other", B, { role: "is_member" });
+    relation("team_other", B, { is_member: true });
     await doSyncTeam("team_other");
     const rounds = [...rows.values()].filter((r) => r.partitionKey === "round");
     assert.equal(rounds.length, 2);
@@ -647,7 +624,7 @@ test("signed non-members may post round messages; sync preserves them and signat
     seed();
     await doSyncTeam(T);
     const r = [...rows.values()].find((r) => r.partitionKey === "round");
-    relation(T, U, { role: "is_member" });
+    relation(T, U, { is_member: true });
     relation(T, B, { is_member: true });
     relation(T, CLUBADMIN, { state: "pending" });
     const response = await messageCreate(
@@ -694,7 +671,7 @@ test("round messages require a single owning team before writing", async () => {
 
 test("retry after interrupted ownership/membership mirrors repairs links while preserving round ID and response", async () => {
     seed();
-    relation(T, U, { role: "is_member" });
+    relation(T, U, { is_member: true });
     await doSyncTeam(T);
     const round = [...rows.values()].find((r) => r.partitionKey === "round");
     rows.delete(key(T, round.rowKey));
@@ -714,29 +691,12 @@ test("retry after interrupted ownership/membership mirrors repairs links while p
     mirrored();
 });
 
-test("club approval can recover an interrupted activation before initial sync completed", async () => {
+test("a requester attribute alone cannot confer team administration", async () => {
     seed("active");
     relation(T, A, { state: "pending" });
-    assert.equal((await call("activate", CLUBADMIN)).status, 200);
-    assert.equal(get(T, A).is_admin, true);
-    assert.equal(get(A, T).is_admin, true);
-    assert.equal(get(T, A).role, undefined);
-    assert.ok(get("team", T).last_synced);
+    assert.equal((await call("activate", CLUBADMIN)).status, 409);
+    assert.equal(get(T, A).is_admin, undefined);
     mirrored();
-});
-
-test("duplicate detection includes an incomplete team creation with no club relation", async () => {
-    seed();
-    rows.delete(key(T, C));
-    rows.delete(key(C, T));
-    const result = await call("create", A, {
-        association: "brta",
-        competition: "TN",
-        section: "TN001",
-        team: "TN004",
-    });
-    assert.equal(result.status, 409);
-    assert.equal(result.jsonBody.subject, T);
 });
 
 test("sync names rounds by number and opponent and stores ownership only in mirrored relations", async () => {
@@ -761,7 +721,7 @@ test("sync names rounds by number and opponent and stores ownership only in mirr
 
 test("refresh removes legacy ownership attribute and renames in place, retaining roles and messages", async () => {
     seed();
-    relation(T, U, { role: "is_member" });
+    relation(T, U, { is_member: true });
     await doSyncTeam(T);
     const r = [...rows.values()].find((row) => row.partitionKey === "round");
     r.team_id = T;
@@ -819,7 +779,7 @@ test("migration retains omitted legacy rounds and does not let their deprecated 
     assert.equal(get("round", omitted.rowKey).ext_date, "2026-11-17");
     const other = "team_other";
     entity("team", other, { ...mapping, state: "active" });
-    relation(other, B, { role: "is_member" });
+    relation(other, B, { is_member: true });
     get("round", omitted.rowKey).team_id = other;
     await doSyncTeam(other);
     assert.equal(get(other, omitted.rowKey), undefined);
@@ -944,7 +904,7 @@ test("source attributes use ext_ while rounds expose normalized app state/result
 
 test("legacy field migration preserves IDs, scores, source mapping, availability and messages; duplicates still fail", async () => {
     seed();
-    relation(T, U, { role: "is_member" });
+    relation(T, U, { is_member: true });
     const legacyId = "round_legacy";
     const { externalRoundKey } = require("../dist/src/services/doSyncTeam");
     entity("round", legacyId, {
@@ -978,23 +938,12 @@ test("legacy field migration preserves IDs, scores, source mapping, availability
     assert.equal(migrated.ext_status, undefined);
     assert.equal(get(legacyId, U).role, "selected");
     assert.ok(get(legacyId, "message_legacy"));
-    assert.equal(
-        (
-            await call("create", A, {
-                association: "brta",
-                competition: "TN",
-                section: "TN001",
-                team: "TN004",
-            })
-        ).status,
-        409,
-    );
     mirrored();
 });
 
 test("outcome migration preserves entity IDs and local relationships, and retains unrelated team-round attributes", async () => {
     seed();
-    relation(T, U, { role: "is_member" });
+    relation(T, U, { is_member: true });
     source.rounds[0] = {
         ...source.rounds[0],
         status: "completed",
@@ -1129,7 +1078,7 @@ test("home and away are mirrored boolean is_home values with no direction field 
 
 test("legacy directions migrate to the team-round relation even for omitted rounds, preserving outcome and other links", async () => {
     seed();
-    relation(T, U, { role: "is_member" });
+    relation(T, U, { is_member: true });
     await doSyncTeam(T);
     const r = [...rows.values()].find((row) => row.partitionKey === "round");
     r.home_away = "away";
@@ -1149,77 +1098,10 @@ test("legacy directions migrate to the team-round relation even for omitted roun
     mirrored();
 });
 
-test("new team requests and approval use club/admin relations and leave only team attributes on the entity", async () => {
-    seed();
-    for (const [k, row] of [...rows])
-        if (row.rowKey === T || row.partitionKey === T) rows.delete(k);
-    const created = await call("create", A, {
-        association: "brta",
-        competition: "TN",
-        section: "TN001",
-        team: "TN004",
-        min_to_field: 6,
-    });
-    assert.equal(created.status, 201);
-    const id = created.jsonBody.subject;
-    const pending = get("team", id);
-    assert.equal(pending.state, "pending");
-    assert.equal(pending.min_to_field, 6);
-    assert.equal(pending.club_id, undefined);
-    assert.equal(pending.requested_by, undefined);
-    assert.equal(pending.operation_until, undefined);
-    assert.equal(pending.operation_guard, 0);
-    assert.ok(pending.external_key);
-    assert.ok(get(id, C));
-    assert.ok(get(C, id));
-    assert.equal(get(id, A).is_admin, true);
-    assert.equal(get(A, id).is_admin, true);
-    assert.equal(get(id, A).is_member, true);
-    assert.equal(get(A, id).is_member, true);
-    assert.equal(get(id, A).role, undefined);
-    assert.equal((await call("activate", A, {}, id)).status, 403);
-    assert.equal(
-        (await call("activate", CLUBADMIN, {}, id)).status,
-        200,
-    );
-    assert.equal((await call("join", U, {}, id)).status, 200);
-    assert.equal(
-        (await call("accept", A, { user_id: U }, id)).status,
-        200,
-    );
-    const round = [...rows.values()].find(
-        (row) => row.partitionKey === "round",
-    );
-    assert.equal((await role(A, A, "available", round.rowKey)).status, 200);
-    assert.equal((await role(A, A, "selected", round.rowKey)).status, 200);
-    assert.equal(get(round.rowKey, A).role, "selected");
-    assert.equal(get(A, round.rowKey).role, "selected");
-    assert.equal((await role(U, U, "available", round.rowKey)).status, 200);
-    assert.equal((await role(A, U, "selected", round.rowKey)).status, 200);
-    const team = get("team", id);
-    assert.equal(team.min_to_field, 6);
-    for (const field of Object.keys(team).filter(
-        (k) => !["partitionKey", "rowKey", "etag"].includes(k),
-    ))
-        assert.ok(
-            [
-                "name",
-                "state",
-                "external_key",
-                "last_synced",
-                "operation_guard",
-                "min_to_field",
-            ].includes(field) || field.startsWith("ext_"),
-            field,
-        );
-    assert.equal(team.operation_guard, 0);
-    mirrored();
-});
-
-test("migration removes team foreign references, converts legacy admins and keeps guard expiry on the team", async () => {
+test("migration removes team foreign references, preserves explicit administrators and keeps guard expiry on the team", async () => {
     seed();
     get("team", T).operation_until = 0;
-    relation(T, U, { role: "is_member" });
+    relation(T, U, { is_member: true });
     await call("sync", A);
     const team = get("team", T);
     assert.equal(team.club_id, undefined);
@@ -1232,7 +1114,7 @@ test("migration removes team foreign references, converts legacy admins and keep
     assert.equal(get(T, A).is_member, true);
     assert.equal(get(A, T).is_member, true);
     assert.equal(get(T, A).role, undefined);
-    assert.equal(get(T, U).role, "is_member");
+    assert.equal(get(T, U).is_member, true);
     assert.ok(get(T, C));
     assert.ok(get(C, T));
     team.operation_guard = Date.now() + 60000;
@@ -1265,6 +1147,7 @@ test("club/admin relations remain authoritative over stale club_id and requested
     rows.delete(key(T, C));
     rows.delete(key(C, T));
     relation(T, other);
+    relation(T, A, { state: "pending" });
     relation(T, B, { is_admin: true }); // authoritative prospective admin; stale requested_by remains A
     assert.equal((await call("activate", CLUBADMIN)).status, 403);
     assert.equal((await call("activate", OUT)).status, 200);
@@ -1291,32 +1174,10 @@ test("an explicit admin revocation cannot be overridden by legacy role or reques
 
 
 
-test('team admins can update only the icon while name and source fields stay fixed', async () => {
- seed();const image=Buffer.from([0xff,0xd8,0xff,0x01]);
- const response=await call('update',A,{image:image.toString('base64')});
- assert.equal(response.status,200);assert.equal(response.jsonBody.subject,T);
- assert.equal(get('team',T).name,'Lobs');assert.equal(get('team',T).external_team,mapping.external_team);
- assert.equal(editedImages.at(-1).name,`${T}.jpg`);assert.deepEqual(editedImages.at(-1).image,image);
- source.standings[0].rank=2;assert.equal((await call('sync',A)).status,200);
- assert.equal(get('team',T).name,'Lobs');assert.equal(get('team',T).ext_rank,2);mirrored();
-});
-test('team icon editing enforces team-admin authority and rejects name changes and invalid input', async () => {
- seed();relation(T,U,{role:'is_member'});
- for(const caller of [U,OUT,CLUBADMIN])assert.equal((await call('update',caller,{image:'bad'})).status,403);
- for(const data of [{},{name:'Changed'},{name:'',image:'/9j/'},{image:'bad'},{image:3},{ext_external_team:'other'}]){
-  assert.equal((await call('update',A,data)).status,400);assert.equal(get('team',T).name,'Lobs');
- }
- assert.equal(editedImages.length,0);
- get('team',T).state='pending';
- assert.equal((await call('update',A,{image:'/9j/AA=='})).status,200);
- assert.equal(editedImages.length,1);
- rejectSignature=true;assert.equal((await call('update',A,{image:'bad'})).status,401);assert.equal(get('team',T).name,'Lobs');
-});
-
 test("Team and round actions each register one POST route", () => {
     const expected = [
         "team/options", "team/create", "round/{round_id}/role", "round/{round_id}/end",
-        ...["activate", "join", "accept", "sync", "update", "leave", "rank"]
+        ...["activate", "join", "accept", "sync", "leave", "rank"]
             .map(action => `team/{team_id}/${action}`),
     ];
     const registered = [...routes.keys()].filter(route => /^(team|round)\//.test(route));
@@ -1372,8 +1233,10 @@ test("group seasons import one current team, carry ranks and preserve completed 
     const groupCall = (action, caller, data = {}) => routes.get(`group/{group_id}/${action}`).handler(
         request(caller, data, { group_id: group }), context);
     const teams = () => [...rows.values()].filter(row => row.partitionKey === group && row.rowKey.startsWith("team_"));
+    assert.equal((await call("create", A, { ...selections, image: "/9j/AA==" })).status, 400);
     assert.equal((await call("create", B, selections)).status, 403);
     assert.equal((await call("create", A, selections)).jsonBody.subject, group);
+    assert.equal(editedImages.length, 0);
     const first = teams()[0].rowKey;
     assert.equal(get("team", first).state, "active");
     assert.equal(get("group", group).name, "Lobs");
@@ -1422,6 +1285,7 @@ test("manual seasons create numbered rounds directly without TROLS", async () =>
     assert.equal((await call("create", A, { ...requestData, round_count: 1.5 })).status, 400);
     assert.equal((await call("create", B, requestData)).status, 403);
     assert.equal((await call("create", A, requestData)).status, 201);
+    assert.equal(editedImages.length, 0);
     const team = [...rows.values()].find(row => row.partitionKey === group && row.rowKey.startsWith("team_")).rowKey;
     const rounds = () => [...rows.values()].filter(row => row.partitionKey === team && row.rowKey.startsWith("round_"))
         .map(row => get("round", row.rowKey)).sort((a, b) => a.number - b.number);
