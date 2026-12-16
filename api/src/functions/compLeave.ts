@@ -3,7 +3,7 @@ import { withOpenComp, clearSeed, entrantRows, entryUsers, props, reply, saveMem
 
 export async function compLeave(request: HttpRequest, context: InvocationContext) {
     return withOpenComp(request, context, false, async ({ id, elim, caller, mine, members }) => {
-        if (mine?.state === "rejecting") return reply(409, "Your request is being cleared");
+        if (mine?.state === "rejecting") return reply(409, "The join request is being removed");
         if (!mine) return reply(409, "This player is not an accepted entrant");
         if (elim.format === "doubles" && mine.is_participant === true) {
             const entrants = entrantRows(elim, members);
@@ -19,7 +19,7 @@ export async function compLeave(request: HttpRequest, context: InvocationContext
                 await saveMembership(id, changes);
                 return reply(200, "Pair withdrawn", id);
             }
-            return reply(409, "Your doubles pair could not be found");
+            return reply(409, "Doubles pair not found");
         }
         await saveMembership(id, clearSeed(members, mine, { state: "left", is_participant: false }));
         return reply(200, "Entry withdrawn", id);

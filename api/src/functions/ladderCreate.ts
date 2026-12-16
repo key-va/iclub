@@ -52,13 +52,13 @@ export async function ladderCreate(request: HttpRequest, context: InvocationCont
     try {
         body = await request.json() as typeof body;
     } catch {
-        return { status: 400, jsonBody: { success: false, message: "Invalid JSON payload" } };
+        return { status: 400, jsonBody: { success: false, message: "The request could not be read. Please try again" } };
     }
 
     const { caller_id, device_id, signature, data } = body ?? {};
 
     if (typeof caller_id !== "string" || !caller_id || (!device_id && !caller_id.startsWith("bot_")) || !signature) {
-        return { status: 400, jsonBody: { success: false, message: "caller_id and signature are required; user callers also require device_id" } };
+        return { status: 400, jsonBody: { success: false, message: "The request could not be verified" } };
     }
 
     // 1. Verify the request signature
@@ -76,14 +76,14 @@ export async function ladderCreate(request: HttpRequest, context: InvocationCont
     const name = typeof rawName === "string" ? rawName.trim() : "";
 
     if (!name) {
-        return { status: 400, jsonBody: { success: false, message: "name is required" } };
+        return { status: 400, jsonBody: { success: false, message: "Enter a name" } };
     }
 
     // Optional ladder image: a Base64 JPEG (raw or as a data URL)
     let image: Buffer | undefined;
 
     if (rawImage !== undefined) {
-        const invalid = { status: 400, jsonBody: { success: false, message: "image must be a JPEG of 1MB or less" } };
+        const invalid = { status: 400, jsonBody: { success: false, message: "Choose a JPEG image of 1 MB or less" } };
 
         if (typeof rawImage !== "string") return invalid;
 
@@ -96,7 +96,7 @@ export async function ladderCreate(request: HttpRequest, context: InvocationCont
 
     for (const key of Object.keys(rawSettings)) {
         if (!(key in settingRules)) {
-            return { status: 400, jsonBody: { success: false, message: `${key} is not a ladder setting` } };
+            return { status: 400, jsonBody: { success: false, message: "The ladder contains an unsupported setting" } };
         }
     }
 
@@ -107,10 +107,10 @@ export async function ladderCreate(request: HttpRequest, context: InvocationCont
 
         if ("values" in rule) {
             if (typeof value !== "string" || !rule.values.includes(value)) {
-                return { status: 400, jsonBody: { success: false, message: `${key} must be one of ${rule.values.join(", ")}` } };
+                return { status: 400, jsonBody: { success: false, message: `Choose a valid ${key.replace(/_/g, " ")}` } };
             }
         } else if (typeof value !== "number" || !Number.isInteger(value) || value < rule.min || value > rule.max) {
-            return { status: 400, jsonBody: { success: false, message: `${key} must be a whole number from ${rule.min} to ${rule.max}` } };
+            return { status: 400, jsonBody: { success: false, message: `Enter a whole number from ${rule.min} to ${rule.max} for the ${key === "cool_period" ? "waiting period" : "playing period"}` } };
         }
 
         settings[key] = value;
@@ -118,7 +118,7 @@ export async function ladderCreate(request: HttpRequest, context: InvocationCont
 
     // Hostname branding also owns club approval context; never trust a submitted club ID.
     const brand = await doClubForOrigin(request.headers.get("origin") ?? "");
-    if (!brand) return { status: 400, jsonBody: { success: false, message: "Open your club website to create a ladder" } };
+    if (!brand) return { status: 400, jsonBody: { success: false, message: "Open the club website to create a ladder" } };
     const clubId = brand.clubId;
 
     const ladderId = doNewGuid("ladder");
@@ -180,7 +180,7 @@ export async function ladderCreate(request: HttpRequest, context: InvocationCont
         status: 201,
         jsonBody: {
             success: true,
-            message: `Okay, ladder ${name} created`,
+            message: `Ladder ${name} created`,
             subject: ladderId,
             data: { ladder_id: ladderId }
         }

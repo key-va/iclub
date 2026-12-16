@@ -35,13 +35,13 @@ export async function userUpdate(request: HttpRequest, context: InvocationContex
     try {
         body = await request.json() as typeof body;
     } catch {
-        return { status: 400, jsonBody: { success: false, message: "Invalid JSON payload" } };
+        return { status: 400, jsonBody: { success: false, message: "The request could not be read. Please try again" } };
     }
 
     const { caller_id, device_id, signature, data } = body ?? {};
 
     if (typeof caller_id !== "string" || !caller_id || (!device_id && !caller_id.startsWith("bot_")) || !signature) {
-        return { status: 400, jsonBody: { success: false, message: "caller_id and signature are required; user callers also require device_id" } };
+        return { status: 400, jsonBody: { success: false, message: "The request could not be verified" } };
     }
 
     // 1. Verify the request signature
@@ -68,7 +68,7 @@ export async function userUpdate(request: HttpRequest, context: InvocationContex
 
     // 3. Only a user may update themselves
     if (caller_id !== userId) {
-        return { status: 403, jsonBody: { success: false, message: "You can only update your own details" } };
+        return { status: 403, jsonBody: { success: false, message: "Only the account owner can update this profile" } };
     }
 
     const name = data?.name?.trim();
@@ -76,15 +76,15 @@ export async function userUpdate(request: HttpRequest, context: InvocationContex
     const phone = data?.phone?.replace(/[\s\-().+]/g, "");
 
     if (data?.name !== undefined && !name) {
-        return { status: 400, jsonBody: { success: false, message: "name cannot be empty" } };
+        return { status: 400, jsonBody: { success: false, message: "Enter a name" } };
     }
 
     if (data?.email !== undefined && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        return { status: 400, jsonBody: { success: false, message: "email is not a valid address" } };
+        return { status: 400, jsonBody: { success: false, message: "Enter a valid email address" } };
     }
 
     if (phone && !/^\d{8,15}$/.test(phone)) {
-        return { status: 400, jsonBody: { success: false, message: "phone must be 8 to 15 digits including country code" } };
+        return { status: 400, jsonBody: { success: false, message: "Enter a phone number with 8 to 15 digits, including the country code" } };
     }
 
     // Optional profile image: a Base64 JPEG (raw or as a data URL)
@@ -94,13 +94,13 @@ export async function userUpdate(request: HttpRequest, context: InvocationContex
         image = Buffer.from(data.image.replace(/^data:image\/jpe?g;base64,/i, ""), "base64");
 
         if (image.length === 0 || image.length > maxImageBytes) {
-            return { status: 400, jsonBody: { success: false, message: "image must be a JPEG of 1MB or less" } };
+            return { status: 400, jsonBody: { success: false, message: "Choose a JPEG image of 1 MB or less" } };
         }
 
         const isJpeg = image[0] === 0xff && image[1] === 0xd8 && image[2] === 0xff;
 
         if (!isJpeg) {
-            return { status: 400, jsonBody: { success: false, message: "image must be a JPEG of 1MB or less" } };
+            return { status: 400, jsonBody: { success: false, message: "Choose a JPEG image of 1 MB or less" } };
         }
     }
 
@@ -119,14 +119,14 @@ export async function userUpdate(request: HttpRequest, context: InvocationContex
 
         for await (const match of matches) {
             if (match.rowKey !== userId) {
-                return { status: 409, jsonBody: { success: false, message: `That ${field} is already in use` } };
+                return { status: 409, jsonBody: { success: false, message: field === "email" ? "That email address is already in use" : "That phone number is already in use" } };
             }
         }
     }
 
     if (email && (typeof data?.proof !== "string" ||
         !await consumeOtp(email, data.proof, emailChangeSubject(userId)))) {
-        return { status: 400, jsonBody: { success: false, message: "Verify the new email address with a fresh code" } };
+        return { status: 400, jsonBody: { success: false, message: "Request a new code to verify the new email address" } };
     }
 
     // 4. Apply the changes (merge over what exists)
@@ -166,11 +166,12 @@ export async function userUpdate(request: HttpRequest, context: InvocationContex
     context.log(`Updated user ${userId}`);
 
     // 6. Respond
+    const displayName = name ?? entity.name;
     return {
         status: 200,
         jsonBody: {
             success: true,
-            message: `Okay, user ${name ?? entity.name} updated`,
+            message: displayName ? `Profile updated for ${displayName}` : "Profile updated",
             subject: userId
         }
     };

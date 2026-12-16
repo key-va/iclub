@@ -14,12 +14,12 @@ export async function systemBlobAccess(request: HttpRequest, context: Invocation
         { caller_id?: string; device_id?: string; signature?: string; timestamp?: number } | null;
     const timestamp = body?.timestamp;
     if (typeof timestamp !== "number" || !Number.isSafeInteger(timestamp) || Math.abs(Date.now() - timestamp) > 120_000) {
-        return { status: 400, headers, jsonBody: { success: false, subject: "REQUEST_EXPIRED", message: "Storage access request has expired" } };
+        return { status: 400, headers, jsonBody: { success: false, subject: "REQUEST_EXPIRED", message: "Access request expired. Check the device clock and try again" } };
     }
     if (typeof body?.caller_id !== "string" || !body.caller_id.startsWith("user_") ||
         typeof body.device_id !== "string" || !body.device_id.startsWith("device_") ||
         typeof body.signature !== "string") {
-        return { status: 401, headers, jsonBody: { success: false, subject: "INVALID_SIGNATURE", message: "A valid device signature is required" } };
+        return { status: 401, headers, jsonBody: { success: false, subject: "INVALID_SIGNATURE", message: "The device could not be verified" } };
     }
     try {
         await doSignatureVerification({
@@ -42,7 +42,7 @@ export async function systemBlobAccess(request: HttpRequest, context: Invocation
         return { status: 200, headers, jsonBody: { success: true, data: { sas, expires: expiresOn.getTime() } } };
     } catch {
         context.error("Blob access issuance failed");
-        return { status: 503, headers, jsonBody: { success: false, message: "Storage access is unavailable" } };
+        return { status: 503, headers, jsonBody: { success: false, message: "Club data is temporarily unavailable" } };
     }
 }
 

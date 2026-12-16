@@ -10,16 +10,16 @@ import { doSignatureVerification } from "../services/doSignatureVerification";
 
 export async function matchWithdraw(request: HttpRequest, context: InvocationContext) {
     const id = request.params.match_id;
-    if (!id?.startsWith("match_")) return reply(400, "match_id is required");
+    if (!id?.startsWith("match_")) return reply(400, "Select a match");
     let body;
     try {
         body = await request.json() as { caller_id?: string; device_id?: string; signature?: string };
     } catch {
-        return reply(400, "Invalid JSON payload");
+        return reply(400, "The request could not be read. Please try again");
     }
     const { caller_id, device_id, signature } = body ?? {};
     if (typeof caller_id !== "string" || !caller_id || !signature || (!device_id && !caller_id.startsWith("bot_")))
-        return reply(400, "Caller credentials are required");
+        return reply(400, "The request could not be verified");
     try {
         await doSignatureVerification({ body, callerId: caller_id, deviceId: device_id, url: request.url, signature }, context);
     } catch (error) {
@@ -35,7 +35,7 @@ export async function matchWithdraw(request: HttpRequest, context: InvocationCon
     if (!ladder || !challenger || !defender)
         return reply(409, "Only ladder challenges can be withdrawn");
     const challengers = await doCompetitorUsers(client, challenger);
-    if (!challengers.includes(caller_id)) return reply(403, "Only the challenger can withdraw");
+    if (!challengers.includes(caller_id)) return reply(403, "Only the challenger can withdraw this challenge");
 
     if (match.state === "pending" || (match.state === "withdrawing" && !match.withdraw_challenger_etag)) {
         const [first, second] = await Promise.all([get(ladder, challenger), get(ladder, defender)]);
@@ -60,9 +60,9 @@ export async function matchWithdraw(request: HttpRequest, context: InvocationCon
             const reservation = await get(ladder, player);
             if (reservation?.etag !== etag || reservation?.state !== "busy") continue;
             if (mirror?.state === "busy" && !(await updateIfCurrent(mirror, { state: "active" })))
-                return reply(409, "The ladder changed. Retry withdrawal.");
+                return reply(409, "The ladder changed. Refresh and try withdrawing the challenge again");
             if (!(await updateIfCurrent(reservation, { state: "active" })))
-                return reply(409, "The ladder changed. Retry withdrawal.");
+                return reply(409, "The ladder changed. Refresh and try withdrawing the challenge again");
         }
         const { partitionKey, rowKey, timestamp, etag, withdraw_challenger_etag, withdraw_defender_etag, ...attributes } = current;
         if (await updateIfCurrent(current, { ...attributes, state: "withdrawn" }, "Replace")) {
@@ -77,7 +77,7 @@ export async function matchWithdraw(request: HttpRequest, context: InvocationCon
             return reply(200, "Challenge withdrawn", id);
         }
     }
-    if ((await get("match", id))?.state !== "withdrawn") return reply(409, "Retry withdrawal");
+    if ((await get("match", id))?.state !== "withdrawn") return reply(409, "The challenge could not be withdrawn. Refresh and try again");
     await doGuidsToPrivate();
     return reply(200, "Challenge withdrawn", id);
 }

@@ -80,7 +80,7 @@ export function matchCourtBook(request: HttpRequest, context: InvocationContext)
             if (existing.status === "confirmed" && typeof existing.reference === "string" && typeof existing.summary === "string")
                 return publish(existing.reference, existing.summary);
             if (existing.status === "submitted")
-                return reply(409, "Play Tennis may have booked this court. Check the provider before trying again.");
+                return reply(409, "The court may already be booked. Check Play Tennis before trying again");
             if (existing.status !== "preparing" || Number(existing.expiresAt) > Date.now())
                 return reply(409, "A court booking is already in progress for this match");
             await bookings.updateEntity(preparation, "Merge", { etag: existing.etag });
@@ -96,22 +96,22 @@ export function matchCourtBook(request: HttpRequest, context: InvocationContext)
             const confirm = await preparePlayTennisBooking(clubId, venue, date, start, court, session.ID);
             const match = await get("match", id);
             if (!match || match.court_booking_reference || !["pending", "active"].includes(String(match.state)))
-                return reply(409, "The match can no longer be booked");
+                return reply(409, "Court booking is no longer available for this match");
             const currentClaim = await bookings.getEntity(partition, id);
             if (currentClaim.claim !== claim || currentClaim.status !== "preparing")
-                return reply(409, "Another request is preparing this court booking");
+                return reply(409, "A court booking is already being prepared for this match");
             await bookings.updateEntity({ ...identity, status: "submitted" }, "Merge", { etag: currentClaim.etag });
             submitted = true;
             const reference = await confirm();
             if (!reference)
-                return reply(502, "Play Tennis did not return a booking reference. Check the provider before trying again.");
+                return reply(502, "No booking reference was received. Check Play Tennis before trying again");
             const time = `${String(Math.floor(start / 60)).padStart(2, "0")}:${String(start % 60).padStart(2, "0")}`;
             const summary = `${court.Name} • ${date} • ${time}`;
             await bookings.updateEntity({ ...identity, status: "confirmed", reference, summary }, "Merge");
             return await publish(reference, summary);
         } catch (error) {
             if (submitted)
-                return reply(502, "The booking may have succeeded. Refresh the match and check Play Tennis before trying again.");
+                return reply(502, "The booking may have succeeded. Refresh the match and check Play Tennis before trying again");
             const message = error instanceof Error && error.message === "Only free Play Tennis bookings can be confirmed in Intra Club"
                 ? error.message : "Play Tennis could not prepare this court booking";
             return reply(502, message);
@@ -170,7 +170,7 @@ export function matchCourtCancel(request: HttpRequest, context: InvocationContex
             } catch {
                 // Recheck with the provider on retry before attempting another cancellation.
                 await bookings.updateEntity({ ...identity, expiresAt: 0 }, "Merge");
-                return reply(502, "Play Tennis could not verify the cancellation. The booking is still shown on the match.");
+                return reply(502, "Play Tennis could not confirm the cancellation. The booking is still shown on the match");
             }
             await bookings.updateEntity({ ...identity, status: "cancelled" }, "Merge");
         }

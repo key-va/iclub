@@ -122,7 +122,7 @@ test('singles match names use full player names and retain the missing-name fall
     const r=await call(create,C,data);assert.equal(r.status,201);
     assert.equal(get('match',r.jsonBody.subject).name,'Andre Agassi vs Pete Sampras');
     assert.equal(pushes.at(-1).heading,'Andre Agassi vs Pete Sampras');
-    assert.equal(r.jsonBody.message,'Okay, match Andre Agassi vs Pete Sampras created');
+    assert.equal(r.jsonBody.message,'Match Andre Agassi vs Pete Sampras created');
     get(L,A).state='active';get(L,C).state='active';
     get('user',C).name='  ';delete get('user',A).name;
     const fallback=await call(create,C,data);assert.equal(fallback.status,201);
@@ -409,7 +409,7 @@ test('concurrent singles challenges reserve both entrants in one transaction', a
         ladder_id: L, challenger_id: challenger, defender_id: defender
     });
     for (const [one, two, message] of [
-        [[D, B], [D, C], 'You already have an ongoing match'],
+        [[D, B], [D, C], 'A match is already in progress'],
         [[C, A], [D, A], 'The opponent already has an ongoing match']
     ]) {
         const results = await Promise.all([issue(...one), issue(...two)]);
@@ -441,7 +441,7 @@ test('either doubles partner reserves the same pair and a failed write releases 
     failMatchWrite = false;
     const results = await Promise.all([issue(C), issue(D)]);
     assert.deepEqual(results.map(result => result.status).sort(), [201, 409]);
-    assert.equal(results.find(result => result.status === 409).jsonBody.message, 'You already have an ongoing match');
+    assert.equal(results.find(result => result.status === 409).jsonBody.message, 'A match is already in progress');
     assert.equal([...rows.values()].filter(row => row.partitionKey === 'match').length, 1);
     assert.equal(pushes.length, 1);
     mirrored();

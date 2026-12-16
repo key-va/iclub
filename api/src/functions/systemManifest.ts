@@ -5,8 +5,8 @@ export async function systemManifest(request: HttpRequest): Promise<HttpResponse
     const origin = request.query.get("origin");
     let club: Awaited<ReturnType<typeof doClubForOrigin>>;
     try { club = origin ? await doClubForOrigin(origin) : null; }
-    catch { return { status: 503, jsonBody: { success: false, message: "Branding is unavailable" } }; }
-    if (!club) return { status: 404, jsonBody: { success: false, message: "No club configured for this origin" } };
+    catch { return { status: 503, jsonBody: { success: false, message: "Club branding is temporarily unavailable" } }; }
+    if (!club) return { status: 404, jsonBody: { success: false, message: "No club is configured for this website" } };
     return {
         status: 200,
         headers: { "Content-Type": "application/manifest+json", "Cache-Control": "no-cache" },

@@ -33,7 +33,7 @@ async function getRow(pk: string, rk: string): Promise<Record<string, unknown> |
 const playerName = (name: unknown) => String(name ?? "").trim() || "Player";
 
 function ongoingMatch(challenger: Record<string, unknown> | undefined, defender: Record<string, unknown> | undefined, isChallenger: boolean) {
-    const message = challenger?.state === "busy" ? (isChallenger ? "You already have an ongoing match" : "The challenger already has an ongoing match")
+    const message = challenger?.state === "busy" ? (isChallenger ? "A match is already in progress" : "The challenger already has an ongoing match")
         : defender?.state === "busy" ? "The opponent already has an ongoing match" : undefined;
     return message ? { status: 409, jsonBody: { success: false, message } } : undefined;
 }
@@ -50,7 +50,7 @@ export async function matchCreate(request: HttpRequest, context: InvocationConte
     try {
         body = await request.json() as typeof body;
     } catch {
-        return { status: 400, jsonBody: { success: false, message: "Invalid JSON payload" } };
+        return { status: 400, jsonBody: { success: false, message: "The request could not be read. Please try again" } };
     }
 
     const { caller_id, device_id, signature, data } = body ?? {};
@@ -59,16 +59,16 @@ export async function matchCreate(request: HttpRequest, context: InvocationConte
     const defenderId = data?.defender_id;
 
     if (typeof caller_id !== "string" || !caller_id || (!device_id && !caller_id.startsWith("bot_")) || !signature) {
-        return { status: 400, jsonBody: { success: false, message: "caller_id and signature are required; user callers also require device_id" } };
+        return { status: 400, jsonBody: { success: false, message: "The request could not be verified" } };
     }
 
     if (typeof ladderId !== "string" || !ladderId.startsWith("ladder_")) {
-        return { status: 400, jsonBody: { success: false, message: "ladder_id is required" } };
+        return { status: 400, jsonBody: { success: false, message: "Select a ladder" } };
     }
 
     if (typeof challengerId !== "string" || !/^(user|pair)_/.test(challengerId) ||
         typeof defenderId !== "string" || !/^(user|pair)_/.test(defenderId)) {
-        return { status: 400, jsonBody: { success: false, message: "challenger_id and defender_id are required" } };
+        return { status: 400, jsonBody: { success: false, message: "Select a challenger and an opponent" } };
     }
 
     if (challengerId === defenderId) {
@@ -101,7 +101,7 @@ export async function matchCreate(request: HttpRequest, context: InvocationConte
     if (challengerUsers.length !== (competitorType === "pair" ? 2 : 1) ||
         defenderUsers.length !== (competitorType === "pair" ? 2 : 1) ||
         challengerUsers.some(id => defenderUsers.includes(id))) {
-        return { status: 409, jsonBody: { success: false, message: "Invalid or overlapping competitors" } };
+        return { status: 409, jsonBody: { success: false, message: "Choose two different competitors with no players in common" } };
     }
     const callerRelation = await getRow(ladderId, caller_id);
     const isLadderAdmin = callerRelation?.is_admin === true;
@@ -160,7 +160,7 @@ export async function matchCreate(request: HttpRequest, context: InvocationConte
         }
 
         if (!inReach) {
-            return { status: 409, jsonBody: { success: false, message: "The defender is out of reach" } };
+            return { status: 409, jsonBody: { success: false, message: "The opponent is outside the allowed challenge range" } };
         }
     }
 
@@ -187,7 +187,7 @@ export async function matchCreate(request: HttpRequest, context: InvocationConte
             getRow(ladderId, challengerId), getRow(ladderId, defenderId)
         ]);
         return ongoingMatch(currentChallenger, currentDefender, challengerUsers.includes(caller_id)) ?? {
-            status: 409, jsonBody: { success: false, message: "The ladder changed. Refresh and try again." }
+            status: 409, jsonBody: { success: false, message: "The ladder changed. Refresh and try again" }
         };
     }
 
@@ -231,7 +231,7 @@ export async function matchCreate(request: HttpRequest, context: InvocationConte
             }
             if (restore.length) await guidsClient.submitTransaction(restore);
             context.warn("Challenge creation failed before the match was saved", error);
-            return { status: 503, jsonBody: { success: false, message: "The challenge could not be saved. Please try again." } };
+            return { status: 503, jsonBody: { success: false, message: "The challenge could not be saved. Please try again" } };
         }
     }
 
@@ -252,7 +252,7 @@ export async function matchCreate(request: HttpRequest, context: InvocationConte
         status: 201,
         jsonBody: {
             success: true,
-            message: `Okay, match ${name} created`,
+            message: `Match ${name} created`,
             subject: matchId,
             data: { match_id: matchId }
         }

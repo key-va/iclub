@@ -12,7 +12,7 @@ export async function teamActivate(request: HttpRequest, context: InvocationCont
         if (!clubId || (await get(clubId, caller_id))?.is_admin !== true)
             return reply(
                 403,
-                "Only the associated club administrator can activate this team",
+                "Only an administrator of the team’s club can activate this team",
             );
         if (graph.relations.some(row => row.rowKey.startsWith("group_")))
             return reply(409, "Group admins import teams from the group page");
@@ -22,7 +22,7 @@ export async function teamActivate(request: HttpRequest, context: InvocationCont
         )
             return reply(409, "Only a pending team can be activated");
         if (!graph.administrators.length)
-            return reply(409, "Team request has no administrator");
+            return reply(409, "The team request has no administrator");
         // A failed external fetch leaves approval pending, with no imported records.
         let snapshot;
         try {
@@ -33,7 +33,7 @@ export async function teamActivate(request: HttpRequest, context: InvocationCont
             context.warn("Initial team synchronisation failed", error);
             return reply(
                 502,
-                "TROLS could not be loaded; the team is still pending. Retry approval.",
+                "Team details could not be loaded from TROLS. The request is still pending",
             );
         }
         await migrateTeamRelations(graph);

@@ -25,13 +25,13 @@ export async function userDelete(request: HttpRequest, context: InvocationContex
     try {
         body = await request.json() as typeof body;
     } catch {
-        return { status: 400, jsonBody: { success: false, message: "Invalid JSON payload" } };
+        return { status: 400, jsonBody: { success: false, message: "The request could not be read. Please try again" } };
     }
 
     const { caller_id, device_id, signature } = body ?? {};
 
     if (typeof caller_id !== "string" || !caller_id || (!device_id && !caller_id.startsWith("bot_")) || !signature) {
-        return { status: 400, jsonBody: { success: false, message: "caller_id and signature are required; user callers also require device_id" } };
+        return { status: 400, jsonBody: { success: false, message: "The request could not be verified" } };
     }
 
     // 1. Verify the request signature
@@ -46,7 +46,7 @@ export async function userDelete(request: HttpRequest, context: InvocationContex
 
     // 2. Only a user may delete themselves
     if (caller_id !== userId) {
-        return { status: 403, jsonBody: { success: false, message: "You can only delete your own account" } };
+        return { status: 403, jsonBody: { success: false, message: "Only the account owner can delete this account" } };
     }
 
     // 3. Keep the user's entity and relations (history such as matches still refers to them),
@@ -89,7 +89,7 @@ export async function userDelete(request: HttpRequest, context: InvocationContex
         status: 200,
         jsonBody: {
             success: true,
-            message: "Okay, user removed",
+            message: "Account deleted",
             subject: "/login"
         }
     };

@@ -44,22 +44,22 @@ export async function ladderAccept(request: HttpRequest, context: InvocationCont
     try {
         body = await request.json() as typeof body;
     } catch {
-        return { status: 400, jsonBody: { success: false, message: "Invalid JSON payload" } };
+        return { status: 400, jsonBody: { success: false, message: "The request could not be read. Please try again" } };
     }
 
     const { caller_id, device_id, signature, data } = body ?? {};
     const userId = data?.user_id;
 
     if (typeof caller_id !== "string" || !caller_id || (!device_id && !caller_id.startsWith("bot_")) || !signature) {
-        return { status: 400, jsonBody: { success: false, message: "caller_id and signature are required; user callers also require device_id" } };
+        return { status: 400, jsonBody: { success: false, message: "The request could not be verified" } };
     }
 
     if (typeof userId !== "string" && !Array.isArray(data?.user_ids)) {
-        return { status: 400, jsonBody: { success: false, message: "user_id or user_ids is required" } };
+        return { status: 400, jsonBody: { success: false, message: "Select the players to accept" } };
     }
 
     if (userId !== undefined && (typeof userId !== "string" || !userId.startsWith("user_"))) {
-        return { status: 400, jsonBody: { success: false, message: "user_id is required" } };
+        return { status: 400, jsonBody: { success: false, message: "Select a player" } };
     }
 
     // 1. Verify the request signature
@@ -98,7 +98,7 @@ export async function ladderAccept(request: HttpRequest, context: InvocationCont
         const ids = data?.user_ids;
         if (!Array.isArray(ids) || ids.length !== 2 || ids[0] === ids[1] ||
             ids.some(id => typeof id !== "string" || !id.startsWith("user_"))) {
-            return { status: 400, jsonBody: { success: false, message: "Doubles requires two distinct user_ids" } };
+            return { status: 400, jsonBody: { success: false, message: "Select two different players for doubles" } };
         }
 
         const users = await Promise.all(ids.map(async id => {
@@ -110,7 +110,7 @@ export async function ladderAccept(request: HttpRequest, context: InvocationCont
         }
         const memberships = await Promise.all(ids.map(id => getRelation(ladderId, id)));
         if (memberships.some(r => r?.state !== "pending" || r?.is_participant === true)) {
-            return { status: 409, jsonBody: { success: false, message: "Both users must be pending" } };
+            return { status: 409, jsonBody: { success: false, message: "Both players need a pending join request" } };
         }
 
         // Do not pair a user who is already in another active pair on this ladder.
@@ -123,7 +123,7 @@ export async function ladderAccept(request: HttpRequest, context: InvocationCont
                 const pairId = relation.rowKey;
                 for (const id of ids) {
                     if (await getRelation(pairId, id)) {
-                        return { status: 409, jsonBody: { success: false, message: "A user is already paired on this ladder" } };
+                        return { status: 409, jsonBody: { success: false, message: "One of these players is already in a pair on this ladder" } };
                     }
                 }
             }
@@ -174,20 +174,20 @@ export async function ladderAccept(request: HttpRequest, context: InvocationCont
             path: `ladder/${ladderId}`, collapseId: ladderId
         }, context);
         return { status: 200, jsonBody: {
-            success: true, message: `Okay, ${name} accepted at rank ${rank}`,
+            success: true, message: `${name} accepted at rank ${rank}`,
             subject: ladderId, data: { pair_id: pairId, rank }
         } };
     }
 
     if (typeof userId !== "string") {
-        return { status: 400, jsonBody: { success: false, message: "user_id is required for singles" } };
+        return { status: 400, jsonBody: { success: false, message: "Select one player for singles" } };
     }
 
     // 4. The player must be waiting to join
     const playerRelation = await getRelation(ladderId, userId);
 
     if (playerRelation?.state !== "pending" || playerRelation.is_participant === true) {
-        return { status: 409, jsonBody: { success: false, message: "That player is not waiting to join" } };
+        return { status: 409, jsonBody: { success: false, message: "This player has no pending join request" } };
     }
 
     // 5. Add the player at the bottom, publish and let them know
@@ -228,7 +228,7 @@ export async function ladderAccept(request: HttpRequest, context: InvocationCont
         status: 200,
         jsonBody: {
             success: true,
-            message: `Okay, player accepted at rank ${rank}`,
+            message: `Player accepted at rank ${rank}`,
             subject: ladderId,
             data: { rank }
         }

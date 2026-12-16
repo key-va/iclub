@@ -42,13 +42,13 @@ export async function matchComplete(request: HttpRequest, context: InvocationCon
     try {
         body = await request.json() as typeof body;
     } catch {
-        return { status: 400, jsonBody: { success: false, message: "Invalid JSON payload" } };
+        return { status: 400, jsonBody: { success: false, message: "The request could not be read. Please try again" } };
     }
 
     const { caller_id, device_id, signature, data } = body ?? {};
 
     if (typeof caller_id !== "string" || !caller_id || (!device_id && !caller_id.startsWith("bot_")) || !signature) {
-        return { status: 400, jsonBody: { success: false, message: "caller_id and signature are required; user callers also require device_id" } };
+        return { status: 400, jsonBody: { success: false, message: "The request could not be verified" } };
     }
 
     const challengerScore = toSets(data?.challenger_score);
@@ -59,7 +59,7 @@ export async function matchComplete(request: HttpRequest, context: InvocationCon
     }
 
     if (setsWon(challengerScore, defenderScore) === setsWon(defenderScore, challengerScore)) {
-        return { status: 400, jsonBody: { success: false, message: "The scores cannot be a draw" } };
+        return { status: 400, jsonBody: { success: false, message: "The score must decide a winner" } };
     }
 
     // 1. Verify the request signature

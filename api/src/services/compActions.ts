@@ -444,7 +444,7 @@ export async function score(
 ) {
     const id = elim.rowKey;
     if (!["active", "complete"].includes(String(elim.state)))
-        return reply(409, "The draw has to be ready before scoring");
+        return reply(409, "Scoring opens when the draw is ready");
     if (!matchId.startsWith("match_") || !(await get(id, matchId)))
         return reply(404, "Competition match not found");
     const match = await get("match", matchId);
@@ -477,7 +477,7 @@ export async function score(
     const a = forfeit ? [] : games(data.first_score);
     const b = forfeit ? [] : games(data.second_score);
     if (!a || !b || a.length !== b.length)
-        return reply(400, `Enter a whole-number score from 0 to ${maxGames} for both sides in each played set`);
+        return reply(400, `Enter whole numbers from 0 to ${maxGames} for both sides in each set played`);
     if (!forfeit && elim.match_format === "single_set" && !isSingleSetResult(a, b))
         return reply(400, "Enter a completed single set score (6–0 to 6–4, 7–5 or 7–6)");
     const firstWon = setsWon(a, b);
@@ -504,7 +504,7 @@ export async function score(
         return reply(409, "This match already has a result");
     if (elim.comp_system === "round_robin") {
         if (elim.state === "complete" && action === "correct")
-            return reply(409, "This Round Robin is complete");
+            return reply(409, "The round robin is complete");
         if (match.state === "waiting")
             return reply(409, "This round has not opened yet");
     } else {
@@ -523,7 +523,8 @@ export async function score(
     };
     await updateComp(id, { pending_result: JSON.stringify(pending) }, []);
     await repairResult(id, pending, context);
-    return reply(200, "Result recorded", matchId);
+    const message = forfeit ? "Match forfeited" : action === "correct" ? "Match score corrected" : "Match score submitted";
+    return reply(200, message, matchId);
 }
 
 type CompRequest = {
@@ -546,12 +547,12 @@ export async function withComp(request: HttpRequest, context: InvocationContext,
             data?: Record<string, unknown>;
         };
     } catch {
-        return reply(400, "Invalid JSON payload");
+        return reply(400, "The request could not be read. Please try again");
     }
     const { caller_id: caller, device_id, signature, data = {} } = body ?? {};
     if (!data || typeof data !== "object" || Array.isArray(data)
         || typeof caller !== "string" || typeof device_id !== "string" || typeof signature !== "string")
-        return reply(400, "A signed request and valid data are required");
+        return reply(400, "The competition request could not be verified");
     try {
         await doSignatureVerification({ body, callerId: caller, deviceId: device_id, signature, url: request.url }, context);
     } catch (error) {
@@ -560,13 +561,13 @@ export async function withComp(request: HttpRequest, context: InvocationContext,
     const user = caller.startsWith("user_") ? await get("user", caller) : undefined;
     if (!user) return reply(403, "A user account is required");
     const id = request.params.comp_id;
-    if (!id?.startsWith("comp_")) return reply(400, "comp_id is required");
+    if (!id?.startsWith("comp_")) return reply(400, "Select a competition");
     const elim = await get("comp", id);
     if (!elim) return reply(404, "Competition not found");
     if (!["elimination", "round_robin"].some(system => system === (elim.comp_system ?? elim.competition_type)))
         return reply(409, "Choose a supported competition type");
     if (elim.state === "pending") return reply(409, "The competition is awaiting club approval");
-    if (elim.state === "rejected") return reply(409, "The comp creation request was rejected");
+    if (elim.state === "rejected") return reply(409, "The competition request was rejected");
     const leaseLength = 300_000;
     let guard = Date.now() + leaseLength;
     if (Number(elim.operation_guard ?? 0) > Date.now())
@@ -576,7 +577,7 @@ export async function withComp(request: HttpRequest, context: InvocationContext,
             partitionKey: "comp", rowKey: id, operation_guard: guard,
         }, "Merge", { etag: elim.etag });
     } catch (error) {
-        if (hasStatus(error, 412)) return reply(409, "The competition changed. Please retry");
+        if (hasStatus(error, 412)) return reply(409, "The competition changed. Refresh and try again");
         throw error;
     }
 
@@ -614,7 +615,7 @@ export async function withOpenComp(
 ) {
     return withComp(request, context, async (input) => {
         if (adminOnly && !input.admin)
-            return reply(403, "Only a competition admin can do this");
+            return reply(403, "Only a competition administrator can perform this action");
         await migrateComp(input.elim, input.renewGuard);
         if (input.elim.state !== "open") return reply(409, "Entries and seeding are closed");
         return run(input);

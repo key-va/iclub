@@ -110,7 +110,7 @@ export async function doCompleteMatch(input: CompleteMatchInput, context: Invoca
     }
 
     if (forfeiterId && forfeiterId !== challengerId && forfeiterId !== defenderId) {
-        return { ok: false, status: 400, message: "Forfeiter must be a match competitor" };
+        return { ok: false, status: 400, message: "Only a player in the match can forfeit" };
     }
     const challengerGames = challengerScore ?? [];
     const defenderGames = defenderScore ?? [];
@@ -215,7 +215,7 @@ export async function doCompleteMatch(input: CompleteMatchInput, context: Invoca
     return {
         ok: true,
         status: 200,
-        message: forfeiterId ? "Okay, match forfeited" : "Okay, score submitted",
+        message: forfeiterId ? "Match forfeited" : "Match score submitted",
         matchName: `${match.name}`,
         challengerId,
         defenderId,

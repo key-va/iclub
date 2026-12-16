@@ -200,7 +200,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
     const { data, caller, caller_id, notify } = signed;
     const action = request.params.action;
     const club = await doClubForOrigin(request.headers.get("origin") ?? "");
-    if (!club) return reply(400, "Open your club website to manage a league");
+    if (!club) return reply(400, "Open the club website to manage a league");
     if (action === "create" && !request.params.league_id) {
         const name = typeof data.name === "string" ? data.name.trim() : "";
         if (!name || name.length > 80 || !isMatchFormat(data.match_format))
@@ -212,7 +212,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
         await doGuidsToPrivate(club.clubId);
         const admins = (await relations(club.clubId)).filter(row => row.is_admin === true).map(row => row.rowKey);
         await notify(admins, name, "A league is awaiting club approval", id);
-        return reply(200, "League requested", id);
+        return reply(200, "League creation request submitted", id);
     }
     const id = request.params.league_id;
     const league = id && await get("league", id);
@@ -228,7 +228,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
     const membership = await get(id, caller_id);
     const admin = membership?.is_admin === true;
     if (!admin && !["join", "leave", "score"].includes(action))
-        return reply(403, "Only a league admin can do this");
+        return reply(403, "Only a league administrator can perform this action");
 
     const result = await withLeagueGuard(league, context, async renew => {
         if (league.pending_replacement) {
@@ -263,7 +263,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
                 return reply(400, "Choose a participant and a pending replacement");
             const applicant = await get(id, incoming);
             if (applicant?.state !== "pending" || applicant.is_participant === true || !await get("user", incoming))
-                return reply(409, "This player is no longer pending");
+                return reply(409, "This player no longer has a pending request");
             const replacement = await planLeagueReplacement(season.rowKey, outgoing, incoming, renew, recoverResult);
             if (!replacement) return reply(409, "This player is no longer in the season lineup");
             await client.updateEntity({ partitionKey: "league", rowKey: id,
@@ -293,7 +293,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
                     !Number.isSafeInteger(from) || !Number.isSafeInteger(to) || to < 1 || Math.abs(to - from) !== 1)
                     return reply(400, "Choose an adjacent bracket");
                 const current = entrantBracket(existing.division);
-                if (current !== from && current !== to) return reply(409, "This entrant’s bracket changed. Refresh and try again");
+                if (current !== from && current !== to) return reply(409, "The entrant’s bracket changed. Refresh and try again");
                 await doUpsertRelation(id, entrant, {
                     is_admin: existing.is_admin === true, state: "accepted", is_participant: true,
                     division: to
@@ -332,7 +332,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
                         .map(row => row.rowKey);
                     if (admins.length)
                         await notify(admins, String(league.name), `${caller.name || "A player"} has requested to join`, id);
-                    return reply(200, "Join requested", id);
+                    return reply(200, "Join request submitted", id);
                 }
             }
         } else if (action === "start") {
@@ -346,7 +346,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
                 .filter(row => row.rowKey.startsWith("user_") && row.is_participant === true)
                 .map(row => ({ id: row.rowKey, division: entrantBracket(row.division) }));
             if (!roster.length || assignedBrackets(roster).some(([, players]) => players.length !== 6 && players.length !== 8))
-                return reply(400, "Each occupied bracket must have six or eight accepted players");
+                return reply(400, "Each bracket with players needs six or eight accepted entrants");
             if (season?.state !== "drawing") {
                 await doUpsertEntity("season", seasonId, { name: `Season ${number}`, number, state: "drawing" });
             }
@@ -400,7 +400,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
                 const pending = JSON.parse(String(match.pending_league_result));
                 await saveMatchResult(match, pending.winner, pending.played, pending.scores);
                 await doGuidsToPrivate(club.clubId);
-                return reply(200, "Pending result recorded", match.rowKey);
+                return reply(200, "Pending league result recorded", match.rowKey);
             }
             const oldResult = match.state === "complete";
             if (match.state === "incomplete" || (!oldResult && (round.state === "closing" || round.state === "complete" || roundDue(round))))
@@ -436,7 +436,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
                     context.warn("League result notification failed", error);
                 }
             }
-            return reply(200, "Result recorded", match.rowKey);
+            return reply(200, oldResult ? (admin ? "League result updated" : "League result already recorded") : "League result recorded", match.rowKey);
         } else if (action === "end") {
             if (season?.state === "complete") {
                 await doGuidsToPrivate(club.clubId);
@@ -486,12 +486,20 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
                 }
             }
             await client.updateEntity({ partitionKey: "season", rowKey: season.rowKey, state: "complete" }, "Merge");
-        } else return reply(404, "Unknown league action");
+        } else return reply(404, "This league action is unavailable");
 
         await doGuidsToPrivate(club.clubId);
-        return reply(200, "League updated", id);
+        const outcome: Record<string, string> = {
+            join: membership?.is_participant === true ? "Already entered in this league" : "League join request already pending",
+            leave: "Left the league",
+            accept: "League entry accepted",
+            reject: "League join request rejected",
+            revert: "League entry returned to pending status",
+            end: "League season ended"
+        };
+        return reply(200, outcome[action] ?? "League updated", id);
     });
-    return result ?? reply(409, "Another league action is in progress");
+    return result ?? reply(409, "Another league update is in progress. Try again shortly");
 }
 
 app.http("leagueCreate", { methods: ["POST"], route: "league/{action}", authLevel: "anonymous", handler: leagueAction });

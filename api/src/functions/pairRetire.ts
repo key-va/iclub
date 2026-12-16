@@ -26,10 +26,10 @@ export async function pairRetire(request: HttpRequest, context: InvocationContex
     const pairId = request.params.pair_id;
     let body: { caller_id?: string; device_id?: string; signature?: string };
     try { body = await request.json() as typeof body; }
-    catch { return { status: 400, jsonBody: { success: false, message: "Invalid JSON payload" } }; }
+    catch { return { status: 400, jsonBody: { success: false, message: "The request could not be read. Please try again" } }; }
     const { caller_id, device_id, signature } = body ?? {};
     if (typeof caller_id !== "string" || !caller_id || (!device_id && !caller_id.startsWith("bot_")) || !signature || !pairId?.startsWith("pair_")) {
-        return { status: 400, jsonBody: { success: false, message: "pair_id, caller_id and signature are required; user callers also require device_id" } };
+        return { status: 400, jsonBody: { success: false, message: "The pair request could not be verified" } };
     }
     try {
         await doSignatureVerification({ body, callerId: caller_id, deviceId: device_id, url: request.url, signature }, context);
@@ -40,13 +40,13 @@ export async function pairRetire(request: HttpRequest, context: InvocationContex
     const links = [];
     for await (const link of client.listEntities({ queryOptions: { filter: odata`PartitionKey eq ${pairId}` } })) links.push(link);
     const ladderLink = links.find(link => link.rowKey?.startsWith("ladder_"));
-    if (!ladderLink) return { status: 409, jsonBody: { success: false, message: "Pair has no ladder" } };
+    if (!ladderLink) return { status: 409, jsonBody: { success: false, message: "This pair is not linked to a ladder" } };
     const ladderId = ladderLink.rowKey!;
     const users = await doCompetitorUsers(client, pairId);
     if (!users.includes(caller_id) && (await row(ladderId, caller_id))?.is_admin !== true) {
         return { status: 403, jsonBody: { success: false, message: "Only a pair member or ladder admin can retire the pair" } };
     }
-    if (ladderLink.is_participant !== true) return { status: 409, jsonBody: { success: false, message: "Pair is already retired" } };
+    if (ladderLink.is_participant !== true) return { status: 409, jsonBody: { success: false, message: "This pair has already retired" } };
     const [callerName, ladder] = await Promise.all([notificationName(client, caller_id), row("ladder", ladderId)]);
     // Finish every unresolved match before removing the ranked competitor; never delete history or membership.
     for (const link of links.filter(link => link.rowKey?.startsWith("match_"))) {
@@ -76,6 +76,6 @@ export async function pairRetire(request: HttpRequest, context: InvocationContex
     await doGuidsToPrivate();
     await doSendPush({ userIds: users, exceptUserId: caller_id, heading: String(ladder?.name ?? "Ladder"),
         content: `${callerName} retired. You are waiting to be paired again.`, path: `ladder/${ladderId}`, collapseId: pairId }, context);
-    return { status: 200, jsonBody: { success: true, message: "Okay, pair retired and both users returned to pending", subject: ladderId } };
+    return { status: 200, jsonBody: { success: true, message: "Pair retired. Both players returned to pending status", subject: ladderId } };
 }
 app.http("pairRetire", { methods: ["POST"], route: "pair/{pair_id}/retire", authLevel: "anonymous", handler: pairRetire });

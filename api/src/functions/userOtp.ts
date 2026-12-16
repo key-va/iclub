@@ -34,14 +34,14 @@ export async function userOtp(request: HttpRequest, context: InvocationContext):
     try {
         body = await request.json() as typeof body;
     } catch {
-        return { status: 400, jsonBody: { success: false, message: "Invalid JSON payload" } };
+        return { status: 400, jsonBody: { success: false, message: "The request could not be read. Please try again" } };
     }
 
     const { email, phone } = body?.data ?? {};
     const contact = (typeof email === "string" && email.trim().toLowerCase()) || phone;
 
     if (typeof contact !== "string" || !contact) {
-        return { status: 400, jsonBody: { success: false, message: "email or phone is required" } };
+        return { status: 400, jsonBody: { success: false, message: "Enter an email address or phone number" } };
     }
 
     let changeSubject: string | undefined;
@@ -49,7 +49,7 @@ export async function userOtp(request: HttpRequest, context: InvocationContext):
         const { caller_id, device_id, signature } = body;
         if (typeof caller_id !== "string" || !caller_id.startsWith("user_") ||
             !signature || typeof email !== "string" || !email.trim()) {
-            return { status: 400, jsonBody: { success: false, message: "A signed email change is required" } };
+            return { status: 400, jsonBody: { success: false, message: "Sign in to change the email address" } };
         }
         try {
             await doSignatureVerification({
@@ -78,11 +78,11 @@ export async function userOtp(request: HttpRequest, context: InvocationContext):
         ? contact
         : user?.email;
     if (typeof address !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
-        return { status: 400, jsonBody: { success: false, message: "A valid email address is required" } };
+        return { status: 400, jsonBody: { success: false, message: "Enter a valid email address" } };
     }
 
     if (changeSubject && user) {
-        return { status: 409, jsonBody: { success: false, message: "That email is already in use" } };
+        return { status: 409, jsonBody: { success: false, message: "That email address is already in use" } };
     }
     // Phone login and direct email requests share the destination mailbox limits.
     const mailbox = address.trim().toLowerCase();
@@ -94,7 +94,7 @@ export async function userOtp(request: HttpRequest, context: InvocationContext):
     }
     if (!issued) {
         return { status: 429, headers: { "Retry-After": "30" },
-            jsonBody: { success: false, subject: "RATE_LIMITED", message: "Please wait 30 seconds before requesting another code" } };
+            jsonBody: { success: false, subject: "RATE_LIMITED", message: "Wait 30 seconds before requesting another code" } };
     }
     const { challenge, code } = issued;
     try {
@@ -102,7 +102,7 @@ export async function userOtp(request: HttpRequest, context: InvocationContext):
     } catch (error: any) {
         context.error("OTP email failed", { code: error?.code, statusCode: error?.statusCode });
         await cancelOtp(mailbox, challenge).catch(() => context.error("Could not cancel undelivered OTP challenge"));
-        return { status: 503, jsonBody: { success: false, message: "Could not send the verification email. Please retry." } };
+        return { status: 503, jsonBody: { success: false, message: "The verification email could not be sent. Please try again" } };
     }
     return {
         status: 200,
@@ -117,7 +117,7 @@ export async function userOtpVerify(request: HttpRequest): Promise<HttpResponseI
     const { email, phone, challenge, otp } = body?.data ?? {};
     const contact = (typeof email === "string" && email.trim().toLowerCase()) || phone;
     if (typeof contact !== "string" || typeof challenge !== "string" || typeof otp !== "string")
-        return { status: 400, jsonBody: { success: false, message: "Contact, challenge and code are required" } };
+        return { status: 400, jsonBody: { success: false, message: "Request a verification code and enter it to continue" } };
     let mailbox = contact;
     if (typeof email !== "string" || !email.trim()) {
         mailbox = "";
@@ -135,7 +135,7 @@ export async function userOtpVerify(request: HttpRequest): Promise<HttpResponseI
         return limited(error);
     }
     if (!proof)
-        return { status: 401, jsonBody: { success: false, message: "Invalid or expired code. Request a new code if needed." } };
+        return { status: 401, jsonBody: { success: false, message: "The code is incorrect or expired. Check the code or request a new one" } };
     return {
         status: 200,
         headers: { "Cache-Control": "no-store" },

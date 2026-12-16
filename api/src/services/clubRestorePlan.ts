@@ -20,7 +20,7 @@ function ownedIds(rows: GraphRow[], snapshots: Map<string, GraphRow[]>, clubId: 
 }
 
 export function planClubRestore(clubId: string, backup: unknown, current: GraphRow[]) {
-    if (!Array.isArray(backup)) throw new RestoreValidationError("Restore file must contain a JSON array.");
+    if (!Array.isArray(backup)) throw new RestoreValidationError("The backup must contain a list of records");
     const desired = new Map<string, GraphRow>();
     for (const row of backup) {
         if (!row || Array.isArray(row) || !validKey(row.pk) || !validKey(row.rk) ||
@@ -28,10 +28,10 @@ export function planClubRestore(clubId: string, backup: unknown, current: GraphR
                 ["partitionKey", "rowKey", "timestamp", "etag", "odata.etag", "rejection_recipients",
                     "withdraw_challenger_etag", "withdraw_defender_etag"].includes(key) ||
                 !["string", "boolean", "number"].includes(typeof value))) {
-            throw new RestoreValidationError("Restore file contains an invalid row.");
+            throw new RestoreValidationError("The backup contains an invalid record");
         }
         const key = restoreRowKey(row);
-        if (desired.has(key)) throw new RestoreValidationError("Restore file contains duplicate row keys.");
+        if (desired.has(key)) throw new RestoreValidationError("The backup contains duplicate records");
         desired.set(key, row);
     }
 
@@ -40,14 +40,14 @@ export function planClubRestore(clubId: string, backup: unknown, current: GraphR
     const selected = backupGraphs.get(clubId);
     if (backupGraphs.size !== 1 || !selected || selected.length !== incoming.length ||
         incoming.some(row => !row.pk.includes("_") && typeOf(row.rk) !== row.pk)) {
-        throw new RestoreValidationError("Restore file must contain only the requested club snapshot.");
+        throw new RestoreValidationError("The backup must contain only the selected club");
     }
 
     for (const { pk, rk, ts, et, ...attributes } of incoming) {
         if (!pk.includes("_")) continue;
         const mirror = desired.get(restoreRowKey({ pk: rk, rk: pk }));
         if (!mirror || Object.entries(attributes).some(([key, value]) => mirror[key] !== value)) {
-            throw new RestoreValidationError("Restore file contains an unmatched relationship.");
+            throw new RestoreValidationError("The backup contains an incomplete relationship");
         }
     }
 
@@ -68,7 +68,7 @@ export function planClubRestore(clubId: string, backup: unknown, current: GraphR
     const owned = new Set([...currentOwned, ...incomingOwned]);
     for (const id of owned) {
         if (foreignOwned.has(id) || (!currentOwned.has(id) && live.has(restoreRowKey({ pk: typeOf(id), rk: id })))) {
-            throw new RestoreValidationError("Restore scope conflicts with an existing activity.");
+            throw new RestoreValidationError("The backup conflicts with an existing activity");
         }
     }
 
@@ -97,7 +97,7 @@ export function planClubRestore(clubId: string, backup: unknown, current: GraphR
         if (!scope.has(pk) && !scope.has(rk)) return false;
         if (inScope(pk) && inScope(rk)) return true;
         if (stale.has(pk) || stale.has(rk)) {
-            throw new RestoreValidationError("An activity to remove is linked outside the restore scope.");
+            throw new RestoreValidationError("An activity marked for removal is linked to another club");
         }
         return false;
     });

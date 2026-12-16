@@ -29,7 +29,7 @@ export async function withCourtMatch(
     const input = await teamRequest(request, context);
     if ("status" in input) return input;
     const id = request.params.match_id;
-    if (!id?.startsWith("match_")) return reply(400, "A match is required");
+    if (!id?.startsWith("match_")) return reply(400, "Select a match");
     return runTeamOperation(context, async () => {
         const match = await get("match", id);
         if (!match) return reply(404, "Match not found");
@@ -38,7 +38,7 @@ export async function withCourtMatch(
         const player = links.some(row => row.rowKey === input.caller_id &&
             ["challenger", "defender", "participant", "competitor"].includes(String(row.role)));
         const admin = owner && (await get(owner.rowKey, input.caller_id))?.is_admin === true;
-        if (!player && !admin) return reply(403, "Only match players and activity admins can manage courts");
+        if (!player && !admin) return reply(403, "Only match players and activity administrators can manage court bookings");
         const clubId = await findOwningClub(client, id);
         const club = clubId ? await get("club", clubId) : undefined;
         const venue = club?.play_tennis_venue;
@@ -56,12 +56,12 @@ export function withMatchCourt(
     return withCourtMatch(request, context, async (input) => {
         const { match, ownerId } = input;
         if (match.state !== "pending" && match.state !== "active")
-            return reply(409, "Only pending and active matches can check courts");
+            return reply(409, "Court availability can only be checked for pending or active matches");
         const date = input.data.date;
         const parsedDate = typeof date === "string" ? Date.parse(date) : NaN;
         if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
             !Number.isFinite(parsedDate) || new Date(parsedDate).toISOString().slice(0, 10) !== date)
-            return reply(400, "A valid date is required");
+            return reply(400, "Choose a valid date");
 
         const clock = new Intl.DateTimeFormat("sv-SE", {
             timeZone: "Australia/Melbourne", year: "numeric", month: "2-digit", day: "2-digit",
@@ -76,7 +76,7 @@ export function withMatchCourt(
         const deadline = match.state === "active" && ladder && Number.isFinite(accepted) ? accepted + playPeriod * 86_400_000 : undefined;
         const [lastDay, lastTime] = deadline === undefined ? [] : clock.format(deadline).split(" ");
         if (date < today || (lastDay ? date > lastDay : parsedDate - Date.parse(today) > playPeriod * 86_400_000))
-            return reply(400, "Date is outside the match booking window");
+            return reply(400, "The date is outside the match booking window");
 
         const [endHour, endMinute] = lastTime?.split(":").map(Number) ?? [];
         const starts = Array.from({ length: 12 }, (_, index) => (8 + index) * 60)

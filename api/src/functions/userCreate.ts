@@ -28,7 +28,7 @@ export async function userCreate(request: HttpRequest, context: InvocationContex
     try {
         body = await request.json() as typeof body;
     } catch {
-        return { status: 400, jsonBody: { success: false, message: "Invalid JSON payload" } };
+        return { status: 400, jsonBody: { success: false, message: "The request could not be read. Please try again" } };
     }
 
     const { name, email: rawEmail, phone, key, proof } = body?.data ?? {};
@@ -36,7 +36,7 @@ export async function userCreate(request: HttpRequest, context: InvocationContex
 
     if (typeof name !== "string" || !name.trim() || !email || typeof key !== "string" || !key ||
         typeof proof !== "string" || (phone !== undefined && typeof phone !== "string")) {
-        return { status: 400, jsonBody: { success: false, message: "name, email, key and verification proof are required" } };
+        return { status: 400, jsonBody: { success: false, message: "Check the name and email address and repeat verification" } };
     }
 
     try {
@@ -50,7 +50,7 @@ export async function userCreate(request: HttpRequest, context: InvocationContex
             throw new Error("Not an EC key");
         }
     } catch {
-        return { status: 400, jsonBody: { success: false, message: "key must be a Base64 SPKI EC public key" } };
+        return { status: 400, jsonBody: { success: false, message: "This device could not be registered. Try signing in again" } };
     }
 
     // An existing email (or phone) means the caller should log in instead
@@ -64,13 +64,13 @@ export async function userCreate(request: HttpRequest, context: InvocationContex
     });
 
     for await (const _ of existing) {
-        return { status: 409, jsonBody: { success: false, message: "A user with that email or phone already exists, please log in" } };
+        return { status: 409, jsonBody: { success: false, message: "An account already uses this email address or phone number. Please sign in" } };
     }
 
     const userId = doNewGuid("user");
     const club = await doClubForOrigin(request.headers?.get("origin") ?? "");
     if (!await consumeOtp(email, proof, "")) {
-        return { status: 401, jsonBody: { success: false, message: "Invalid or expired verification. Request a new code." } };
+        return { status: 401, jsonBody: { success: false, message: "Verification failed or expired. Request a new code" } };
     }
 
     const deviceId = doNewGuid("device");
@@ -92,7 +92,7 @@ export async function userCreate(request: HttpRequest, context: InvocationContex
         status: 201,
         jsonBody: {
             success: true,
-            message: `Okay, user ${name} created`,
+            message: `Account created for ${name}`,
             subject: userId,
             data: { user_id: userId, device_id: deviceId }
         }

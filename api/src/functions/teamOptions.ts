@@ -11,18 +11,18 @@ export async function teamOptions(request: HttpRequest, context: InvocationConte
             (k) => data[k] !== undefined && typeof data[k] !== "string",
         )
     )
-        return reply(400, "Invalid selection");
+        return reply(400, "Choose a valid competition option");
     try {
         return reply(
             200,
-            "Competition options",
+            "Competition options loaded",
             await providerFor("trols").options(data),
         );
     } catch (error) {
         context.warn("TROLS options failed", error);
         return reply(
             502,
-            "Competition options could not be loaded. Please retry.",
+            "Competition options could not be loaded. Try again",
         );
     }
 }

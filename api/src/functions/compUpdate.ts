@@ -10,17 +10,17 @@ export async function compUpdate(request: HttpRequest, context: InvocationContex
     const input = await loadEntity(request, "comp", signed);
     if ("status" in input) return input;
     const { id, group: comp, mine } = input;
-    if (mine?.is_admin !== true) return reply(403, "Only a comp admin can edit this comp");
-    if (comp.state !== "pending") return reply(409, "This comp can be edited while awaiting club approval");
+    if (mine?.is_admin !== true) return reply(403, "Only a competition administrator can edit this competition");
+    if (comp.state !== "pending") return reply(409, "A competition can only be edited while awaiting club approval");
 
     const edits = entityEdits(signed.data, false);
     if ("status" in edits) return edits;
     const { name, image } = edits;
     if (name !== undefined && !(await updateIfCurrent(comp, { name })))
-        return reply(409, "The comp changed. Refresh and retry.");
+        return reply(409, "The competition changed. Refresh and try again");
     if (image) await doAssetToPublic(image, `${id}.jpg`);
     await doGuidsToPrivate();
-    return reply(200, "Comp updated", id);
+    return reply(200, "Competition updated", id);
 }
 
 app.http("compUpdate", {

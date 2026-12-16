@@ -33,7 +33,7 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
         if (!requester) return reply(403, "A user account is required");
         const manual = data.association === "none";
         const roundCount = data.round_count;
-        if (manual && data.group_id === undefined) return reply(400, "A group is required");
+        if (manual && data.group_id === undefined) return reply(400, "Select a group");
         if (manual && (typeof roundCount !== "number" || !Number.isSafeInteger(roundCount) ||
             roundCount < 1 || roundCount > 100))
             return reply(400, "Number of rounds must be a whole number from 1 to 100");
@@ -45,12 +45,12 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
             return reply(400, "Complete all competition selections");
         const minToField = data.min_to_field === undefined ? 4 : data.min_to_field;
         if (typeof minToField !== "number" || !Number.isSafeInteger(minToField) || minToField < 1)
-            return reply(400, "Minimum to field must be a positive whole number");
+            return reply(400, "Enter a minimum team size of at least one player");
         const brand = await doClubForOrigin(
             request.headers.get("origin") ?? "",
         );
         if (!brand)
-            return reply(400, "Open your club website to request a team");
+            return reply(400, "Open the club website to request a team");
         let mapping;
         try {
             mapping = manual ? undefined : await providerFor("trols").resolve(data);
@@ -64,7 +64,7 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
         let image: Buffer | undefined;
         if (data.image !== undefined) {
             if (typeof data.image !== "string")
-                return reply(400, "Invalid team image");
+                return reply(400, "Choose a valid team image");
             image = Buffer.from(
                 data.image.replace(/^data:image\/jpe?g;base64,/i, ""),
                 "base64",
@@ -75,12 +75,12 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
                 image[1] !== 216 ||
                 image[2] !== 255
             )
-                return reply(400, "Image must be a JPEG of 1MB or less");
+                return reply(400, "Choose a JPEG image of 1 MB or less");
         }
         if (data.group_id !== undefined) {
             const groupId = data.group_id;
             if (typeof groupId !== "string" || !groupId.startsWith("group_"))
-                return reply(400, "A group is required");
+                return reply(400, "Select a group");
             if (!await get("group", groupId) || !await get(brand.clubId, groupId))
                 return reply(404, "Group not found in this club");
             return locked(groupId, async () => {
@@ -109,7 +109,7 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
                         snapshot = await providerFor(mapping.provider).snapshot(mapping);
                     } catch (error) {
                         context.warn("Initial team synchronisation failed", error);
-                        return reply(502, "TROLS could not be loaded. Retry the import.");
+                        return reply(502, "Team details could not be loaded from TROLS. Try the import again");
                     }
                 }
                 const id = current?.rowKey ?? doNewGuid("team");
@@ -145,13 +145,13 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
                 });
             }, "group");
         }
-        if (!mapping) return reply(400, "A group is required");
+        if (!mapping) return reply(400, "Select a group");
         // A short club-entity lease protects duplicate checks across independent API instances.
         const club = await client.getEntity("club", brand.clubId);
         if (Number(club.team_request_until) > Date.now())
             return reply(
                 409,
-                "Another team request is being saved; please retry",
+                "Another team request is being saved. Try again shortly",
             );
         try {
             await client.updateEntity(
@@ -167,7 +167,7 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
             if (e.statusCode === 412)
                 return reply(
                     409,
-                    "Another team request is being saved; please retry",
+                    "Another team request is being saved. Try again shortly",
                 );
             throw e;
         }
@@ -193,7 +193,7 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
                 ) {
                     return reply(
                         409,
-                        "This team has already been requested for your club",
+                        "This club already has a request for this team",
                         { team_id: old.rowKey },
                         old.rowKey,
                     );
@@ -230,7 +230,7 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
             );
             return reply(
                 201,
-                "Team requested; waiting for club approval",
+                "Team request submitted for club approval",
                 undefined,
                 id,
             );

@@ -20,7 +20,7 @@ export async function userDevices(request: HttpRequest, context: InvocationConte
     if (typeof caller_id !== "string" || !caller_id.startsWith("user_") ||
         typeof device_id !== "string" || !device_id.startsWith("device_") ||
         typeof signature !== "string" || typeof data?.revokeOthers !== "boolean") {
-        return { status: 400, jsonBody: { success: false, message: "Invalid device request" } };
+        return { status: 400, jsonBody: { success: false, message: "The device request could not be processed" } };
     }
     try {
         await doSignatureVerification({
@@ -37,21 +37,25 @@ export async function userDevices(request: HttpRequest, context: InvocationConte
         if (row.rowKey.startsWith("device_")) devices.push(row.rowKey);
     }
 
-    let count = devices.length;
+    let removed = 0;
     if (data.revokeOthers && devices.some(id => id !== device_id)) {
         const account = await auths.getEntity<{ email?: string }>("user", caller_id);
         try {
             for (const id of devices) {
                 if (id === device_id) continue;
                 await auths.deleteEntity(caller_id, id);
-                count--;
+                removed++;
             }
         } finally {
-            const removed = devices.length - count;
             if (removed && account.email) await sendAccountNotice(account.email, removed, context);
         }
     }
-    return { status: 200, jsonBody: { success: true, message: "Okay", data: { count } } };
+    const count = devices.length - removed;
+    const message = !data.revokeOthers
+        ? `${count} registered ${count === 1 ? "device" : "devices"}`
+        : removed === 0 ? "No other devices to remove"
+        : removed === 1 ? "1 other device removed" : `${removed} other devices removed`;
+    return { status: 200, jsonBody: { success: true, message, data: { count } } };
 }
 
 app.http("userDevices", {

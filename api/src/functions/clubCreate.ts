@@ -19,47 +19,47 @@ const invalid = (message: string): HttpResponseInit => ({ status: 400, jsonBody:
 export async function clubCreate(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
     let body: { caller_id?: string; signature?: string; data?: Record<string, unknown> };
     try { body = await request.json() as typeof body; }
-    catch { return invalid("Invalid JSON payload"); }
+    catch { return invalid("The request could not be read. Please try again"); }
     try { doBotVerification({ callerId: body?.caller_id, signature: body?.signature }); }
-    catch (error) { return { status: 401, jsonBody: { success: false, message: error instanceof Error ? error.message : "Unauthorised" } }; }
-    if (!body?.data || typeof body.data !== "object" || Array.isArray(body.data)) return invalid("data is required");
+    catch { return { status: 401, jsonBody: { success: false, message: "The request could not be verified" } }; }
+    if (!body?.data || typeof body.data !== "object" || Array.isArray(body.data)) return invalid("Club details are required");
     const { admin_user_id, image, ...attributes } = body.data;
     const { name, url, foreground, background } = attributes;
-    if (typeof name !== "string" || !name.trim()) return invalid("name is required");
-    if (typeof url !== "string") return invalid("url must be a hostname without scheme, port or path");
+    if (typeof name !== "string" || !name.trim()) return invalid("Enter a name");
+    if (typeof url !== "string") return invalid("Enter the club website domain only, such as club.example.com");
     const hostname = url.trim().toLowerCase();
     if (hostname.length > 253 || !hostname.includes(".") || !hostname.split(".").every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) {
-        return invalid("url must be a hostname without scheme, port or path");
+        return invalid("Enter the club website domain only, such as club.example.com");
     }
-    if (![foreground, background].every(value => typeof value === "string" && /^#[\da-f]{6}$/i.test(value))) return invalid("foreground and background must be six-digit hex colours");
-    if (typeof admin_user_id !== "string" || !admin_user_id.startsWith("user_")) return invalid("admin_user_id must identify an existing user");
+    if (![foreground, background].every(value => typeof value === "string" && /^#[\da-f]{6}$/i.test(value))) return invalid("Choose valid six-digit hex colours for the text and background");
+    if (typeof admin_user_id !== "string" || !admin_user_id.startsWith("user_")) return invalid("Select an existing account as club administrator");
     const reserved = new Set(["pk", "rk", "partitionKey", "rowKey", "timestamp", "etag", "ts", "et", "__proto__", "constructor", "prototype", "caller_id", "device_id", "signature"]);
     for (const [key, value] of Object.entries(attributes)) {
-        if (reserved.has(key) || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) return invalid(`Invalid club attribute: ${key}`);
-        if (!["string", "number", "boolean"].includes(typeof value) || (typeof value === "number" && !Number.isFinite(value))) return invalid(`Club attribute ${key} must be a string, number or boolean`);
+        if (reserved.has(key) || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) return invalid(`The club details contain an unsupported field`);
+        if (!["string", "number", "boolean"].includes(typeof value) || (typeof value === "number" && !Number.isFinite(value))) return invalid(`The club details contain an unsupported value`);
     }
-    if (typeof image !== "string" || image.length > Math.ceil(maxImageBytes / 3) * 4 + 32) return invalid("image must be a Base64 512x512 JPEG of at most 2 MB");
+    if (typeof image !== "string" || image.length > Math.ceil(maxImageBytes / 3) * 4 + 32) return invalid("Choose a 512 × 512 JPEG image of 2 MB or less");
     const encoded = image.replace(/^data:image\/jpe?g;base64,/i, "");
-    if (encoded.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)) return invalid("image must be valid Base64 JPEG data");
+    if (encoded.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)) return invalid("The image could not be read. Choose a JPEG image");
     const jpeg = Buffer.from(encoded, "base64");
-    if (!jpeg.length || jpeg.length > maxImageBytes || jpeg.toString("base64") !== encoded) return invalid("image must be a Base64 512x512 JPEG of at most 2 MB");
+    if (!jpeg.length || jpeg.length > maxImageBytes || jpeg.toString("base64") !== encoded) return invalid("Choose a 512 × 512 JPEG image of 2 MB or less");
 
     try { await client.getEntity("user", admin_user_id); }
     catch (error: any) {
-        if (error?.statusCode === 404) return { status: 404, jsonBody: { success: false, message: "Admin user not found" } };
+        if (error?.statusCode === 404) return { status: 404, jsonBody: { success: false, message: "Club administrator account not found" } };
         throw error;
     }
     for await (const row of client.listEntities({ queryOptions: { filter: odata`PartitionKey eq ${"club"} and url eq ${hostname}` } })) {
-        return { status: 409, jsonBody: { success: false, message: "A club already uses this hostname", subject: "CLUB_HOSTNAME_TAKEN", data: { club_id: row.rowKey } } };
+        return { status: 409, jsonBody: { success: false, message: "Another club already uses this domain", subject: "CLUB_HOSTNAME_TAKEN", data: { club_id: row.rowKey } } };
     }
 
     let pngs: Buffer[];
     try {
         const source = sharp(jpeg, { limitInputPixels: 512 * 512, failOn: "warning" }).rotate();
         const metadata = await source.metadata();
-        if (metadata.format !== "jpeg" || metadata.width !== 512 || metadata.height !== 512) return invalid("image must be a 512x512 JPEG");
+        if (metadata.format !== "jpeg" || metadata.width !== 512 || metadata.height !== 512) return invalid("Choose a 512 × 512 JPEG image");
         pngs = await Promise.all([180, 192, 512].map(size => source.clone().resize(size, size).png().toBuffer()));
-    } catch { return invalid("image must be a valid, complete 512x512 JPEG"); }
+    } catch { return invalid("Choose a valid 512 × 512 JPEG image"); }
 
     const clubId = doNewGuid("club");
     const assets = [
@@ -85,9 +85,9 @@ export async function clubCreate(request: HttpRequest, context: InvocationContex
     try { await doGuidsToPrivate(); }
     catch {
         context.error("Club created but club snapshot export failed", clubId);
-        return { status: 503, jsonBody: { success: false, message: "Club created, but club snapshot export failed; republish the graph before retrying creation", subject: "CLUB_EXPORT_FAILED", data: { club_id: clubId, created: true } } };
+        return { status: 503, jsonBody: { success: false, message: "Club created, but publication failed. Republish the club data before trying again", subject: "CLUB_EXPORT_FAILED", data: { club_id: clubId, created: true } } };
     }
-    return { status: 201, jsonBody: { success: true, message: `Okay, club ${name.trim()} created`, subject: clubId, data: { club_id: clubId, admin_user_id, assets: assets.map(asset => asset.name) } } };
+    return { status: 201, jsonBody: { success: true, message: `Club ${name.trim()} created`, subject: clubId, data: { club_id: clubId, admin_user_id, assets: assets.map(asset => asset.name) } } };
 }
 
 app.http("clubCreate", { methods: ["POST"], route: "club/create", authLevel: "anonymous", handler: clubCreate });

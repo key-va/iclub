@@ -6,7 +6,7 @@ export async function ladderReject(request: HttpRequest, context: InvocationCont
     const signed = await signedEntityRequest(request, context, "ladder");
     if ("status" in signed) return signed;
     const id = request.params.ladder_id;
-    if (!id?.startsWith("ladder_")) return reply(400, "ladder_id is required");
+    if (!id?.startsWith("ladder_")) return reply(400, "Select a ladder");
     const ladder = await get("ladder", id);
     if (!ladder) return reply(404, "Ladder not found");
     if (ladder.state !== "active") return reply(409, "The ladder must be active");

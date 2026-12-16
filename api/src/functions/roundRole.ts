@@ -14,7 +14,7 @@ export async function roundRole(
     try {
         body = await request.json();
     } catch {
-        return reply(400, "Invalid JSON payload");
+        return reply(400, "The request could not be read. Please try again");
     }
     const { caller_id, device_id, signature, data = {} } = body ?? {};
     if (
@@ -23,7 +23,7 @@ export async function roundRole(
         !signature ||
         (!device_id && !caller_id.startsWith("bot_"))
     )
-        return reply(400, "Caller credentials are required");
+        return reply(400, "The request could not be verified");
     try {
         await doSignatureVerification(
             {
@@ -38,7 +38,7 @@ export async function roundRole(
     } catch (error) {
         return signatureFailure(error);
     }
-    if (!data || typeof data !== "object") return reply(400, "Invalid data");
+    if (!data || typeof data !== "object") return reply(400, "Check the submitted details and try again");
     const id = request.params.round_id;
     const user = data.user_id ?? caller_id;
     const role = data.role;
@@ -49,7 +49,7 @@ export async function roundRole(
         !user.startsWith("user_") ||
         !["pending", "available", "unavailable", "selected"].includes(role)
     )
-        return reply(400, "Valid round_id, user_id and role are required");
+        return reply(400, "Choose a round, player and role");
     try {
         const round = await get("round", id);
         if (!round) return reply(404, "Round not found");
@@ -57,12 +57,12 @@ export async function roundRole(
             relation.rowKey.startsWith("team_"),
         );
         if (owners.length !== 1)
-            return reply(409, "Round must belong to exactly one team");
+            return reply(409, "The round must belong to a single team");
         const teamId = owners[0].rowKey;
         return await locked(teamId, async () => {
             const team = await get("team", teamId);
             if (team?.state !== "active" || !(await get(teamId, id)))
-                return reply(409, "Round must belong to an active team");
+                return reply(409, "The round must belong to an active team");
             const currentRound = await get("round", id);
             if (!currentRound) return reply(404, "Round not found");
             if (currentRound.state === "eliminated")
@@ -95,13 +95,13 @@ export async function roundRole(
                 if (!admin)
                     return reply(403, "Only an administrator can return a player marked as playing to available");
             } else if (user !== caller_id && (!admin || role === "pending"))
-                return reply(403, "You may only update your own availability");
+                return reply(403, "Availability can only be changed by the player concerned");
             if (admin && old === "selected" && role === "unavailable")
                 return reply(409, "Return the player to available before marking them out");
             if (old === role) {
                 await doUpsertRelation(id, user, { role });
                 await doGuidsToPrivate();
-                return reply(200, "Role unchanged", undefined, id);
+                return reply(200, "Round role unchanged", undefined, id);
             }
             if (
                 role !== "selected" &&
@@ -111,7 +111,7 @@ export async function roundRole(
                     ) ||
                     (old === "selected" && role !== "unavailable" && role !== "available"))
             )
-                return reply(409, "This round role transition is not allowed");
+                return reply(409, "This role change is not allowed");
             const unavailablePlayer =
                 old === "selected" && role === "unavailable"
                     ? await get("user", user)
@@ -149,8 +149,8 @@ export async function roundRole(
         return reply(
             error.statusCode === 409 ? 409 : 503,
             error.statusCode === 409
-                ? error.message
-                : "Role update could not be completed; refresh and retry",
+                ? "Another update is in progress. Try again shortly"
+                : "The round role could not be updated. Refresh and try again",
         );
     }
 }

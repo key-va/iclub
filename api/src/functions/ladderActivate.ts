@@ -26,13 +26,13 @@ export async function ladderActivate(request: HttpRequest, context: InvocationCo
     try {
         body = await request.json() as typeof body;
     } catch {
-        return { status: 400, jsonBody: { success: false, message: "Invalid JSON payload" } };
+        return { status: 400, jsonBody: { success: false, message: "The request could not be read. Please try again" } };
     }
 
     const { caller_id, device_id, signature } = body ?? {};
 
     if (typeof caller_id !== "string" || !caller_id || (!device_id && !caller_id.startsWith("bot_")) || !signature) {
-        return { status: 400, jsonBody: { success: false, message: "caller_id and signature are required; user callers also require device_id" } };
+        return { status: 400, jsonBody: { success: false, message: "The request could not be verified" } };
     }
 
     // 1. Verify the request signature
@@ -113,7 +113,7 @@ export async function ladderActivate(request: HttpRequest, context: InvocationCo
         status: 200,
         jsonBody: {
             success: true,
-            message: `Okay, ladder ${entity.name} is now active`,
+            message: `Ladder ${entity.name} activated`,
             subject: ladderId
         }
     };

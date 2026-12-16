@@ -33,13 +33,13 @@ export async function ladderUpdate(request: HttpRequest, context: InvocationCont
     try {
         body = await request.json() as typeof body;
     } catch {
-        return { status: 400, jsonBody: { success: false, message: "Invalid JSON payload" } };
+        return { status: 400, jsonBody: { success: false, message: "The request could not be read. Please try again" } };
     }
 
     const { caller_id, device_id, signature, data } = body ?? {};
 
     if (typeof caller_id !== "string" || !caller_id || (!device_id && !caller_id.startsWith("bot_")) || !signature) {
-        return { status: 400, jsonBody: { success: false, message: "caller_id and signature are required; user callers also require device_id" } };
+        return { status: 400, jsonBody: { success: false, message: "The request could not be verified" } };
     }
 
     // 1. Verify the request signature
@@ -77,7 +77,7 @@ export async function ladderUpdate(request: HttpRequest, context: InvocationCont
     const name = data?.name?.trim();
 
     if (data?.name !== undefined && !name) {
-        return { status: 400, jsonBody: { success: false, message: "name cannot be empty" } };
+        return { status: 400, jsonBody: { success: false, message: "Enter a name" } };
     }
 
     let image: Buffer | undefined;
@@ -88,13 +88,13 @@ export async function ladderUpdate(request: HttpRequest, context: InvocationCont
         const isJpeg = image[0] === 0xff && image[1] === 0xd8 && image[2] === 0xff;
 
         if (image.length === 0 || image.length > maxImageBytes || !isJpeg) {
-            return { status: 400, jsonBody: { success: false, message: "image must be a JPEG of 1MB or less" } };
+            return { status: 400, jsonBody: { success: false, message: "Choose a JPEG image of 1 MB or less" } };
         }
     }
 
     // 5. Apply the changes (merge over what exists)
     if (name && !(await updateIfCurrent(entity, { name }))) {
-        return { status: 409, jsonBody: { success: false, message: "The ladder changed. Please retry." } };
+        return { status: 409, jsonBody: { success: false, message: "The ladder changed. Refresh and try again" } };
     }
 
     if (image) {
@@ -110,7 +110,7 @@ export async function ladderUpdate(request: HttpRequest, context: InvocationCont
         status: 200,
         jsonBody: {
             success: true,
-            message: `Okay, ladder ${name ?? entity.name} updated`,
+            message: `Ladder ${name ?? entity.name} updated`,
             subject: ladderId
         }
     };

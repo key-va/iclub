@@ -67,6 +67,7 @@ test('missing devices, bot callers and altered or expired signatures do not issu
     const revoked = await request({ ...body(), device_id: 'device_missing' });
     assert.equal(revoked.status, 401);
     assert.equal(revoked.jsonBody.subject, 'DEVICE_REVOKED');
+    assert.equal(revoked.jsonBody.message, 'This device is no longer registered. Please sign in again');
     assert.equal((await request({ ...body(), caller_id: 'bot_one' })).status, 401);
     const signed = body();
     const invalid = await request({ ...signed, timestamp: signed.timestamp + 1 });

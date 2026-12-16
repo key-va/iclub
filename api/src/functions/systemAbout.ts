@@ -8,14 +8,14 @@ export async function systemAbout(request: HttpRequest): Promise<HttpResponseIni
     try {
         if (origin) club = await doClubForOrigin(origin);
     } catch {
-        return { status: 503, jsonBody: { success: false, message: "Club lookup is unavailable" } };
+        return { status: 503, jsonBody: { success: false, message: "Club details are temporarily unavailable" } };
     }
     return {
         status: 200,
         headers: { "Cache-Control": "no-store", Vary: "Origin" },
         jsonBody: {
             success: true,
-            message: "Okay, Intra Club is up and running",
+            message: "Intra Club is available",
             data: {
                 version: "261212",
                 WEB_PUSH_PUBLIC_KEY: doWebPushConfig()?.publicKey ?? null,

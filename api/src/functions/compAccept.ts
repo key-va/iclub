@@ -8,7 +8,7 @@ export async function compAccept(request: HttpRequest, context: InvocationContex
             const ids = data.user_ids;
             if (!Array.isArray(ids) || ids.length !== 2 || new Set(ids).size !== 2 ||
                 !ids.every((id): id is string => typeof id === "string" && id.startsWith("user_")))
-                return reply(400, "Select two distinct pending players");
+                return reply(400, "Select two different players with pending requests");
 
             // The competition partition commits the two requests and pair entry together.
             for (const pair of members.filter(row => row.rowKey.startsWith("pair_") && row.is_participant === true)) {
@@ -34,7 +34,7 @@ export async function compAccept(request: HttpRequest, context: InvocationContex
         }
         const member = members.find(row => row.rowKey.startsWith("user_") && row.rowKey === data.user_id);
         if (!member || (member.state !== "pending" && member.is_participant !== true))
-            return reply(409, "This player has no pending request");
+            return reply(409, "This player has no pending join request");
         await saveMembership(id, new Map([[member.rowKey, { ...props(member), state: "accepted", is_participant: true }]]));
         if (member.state === "pending")
             await notify(context, [member.rowKey], caller, String(elim.name), "Join request accepted. Ready up!", `comp/${id}`, id);

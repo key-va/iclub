@@ -17,13 +17,13 @@ export async function groupAccept(request: HttpRequest, context: InvocationConte
             !userId.startsWith("user_") ||
             !(await get("user", userId))
         )
-            return reply(400, "A valid user_id is required");
+            return reply(400, "Select a player");
         const applicant = await get(id, userId);
         if (applicant?.is_participant === true && applicant.state !== "left") {
             const inverse = await get(userId, id);
             const team = (await groupTeams(id)).find(row => row.state === "active" || row.state === "importing");
             if (inverse?.is_participant === true && !team)
-                return reply(409, "This player has no pending request");
+                return reply(409, "This player has no pending join request");
             const { partitionKey, rowKey, timestamp, etag, ...attributes } = applicant;
             await client.upsertEntity({ partitionKey: userId, rowKey: id, ...attributes }, "Replace");
             await addCurrentTeamMember(id, userId, applicant.is_admin === true);
@@ -31,7 +31,7 @@ export async function groupAccept(request: HttpRequest, context: InvocationConte
             return reply(200, "Player accepted", id);
         }
         if (!pendingApplicant(applicant))
-            return reply(409, "This player has no pending request");
+            return reply(409, "This player has no pending join request");
         const { partitionKey, rowKey, etag, timestamp, state, ...attributes } =
             applicant;
         const membership = { ...attributes, is_participant: true };

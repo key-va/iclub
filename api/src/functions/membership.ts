@@ -65,7 +65,7 @@ export async function membershipAction(
 	try {
 		body = await request.json();
 	} catch {
-		return reply(400, 'Invalid JSON payload');
+		return reply(400, 'The request could not be read. Please try again');
 	}
 	const { caller_id, device_id, signature } = body ?? {};
 	if (
@@ -77,7 +77,7 @@ export async function membershipAction(
 		!signature ||
 		!id?.startsWith(`${type}_`)
 	)
-		return reply(400, 'Entity, user, device and signature are required');
+		return reply(400, 'The membership request could not be verified');
 	try {
 		await doSignatureVerification(
 			{ body, callerId: caller_id, deviceId: device_id, url: request.url, signature },
@@ -87,25 +87,25 @@ export async function membershipAction(
 		return signatureFailure(error);
 	}
 	const target = removeMember ? body?.data?.user_id : caller_id;
-	if (typeof target !== 'string' || !target.startsWith('user_')) return reply(400, 'A valid member is required');
+	if (typeof target !== 'string' || !target.startsWith('user_')) return reply(400, 'Select a member');
 	if (removeMember && (await get(id, caller_id))?.is_admin !== true)
 		return reply(403, 'Only a group admin can remove a member');
 	if (type === 'team' && (await links(id)).some(row => row.rowKey.startsWith('group_')))
 		return reply(409, 'Manage membership on the group page');
 
 	const entity = await get(type, id);
-	if (!entity) return reply(404, `${type} not found`);
+	if (!entity) return reply(404, `${type[0].toUpperCase() + type.slice(1)} not found`);
 	const mine = await get(id, target);
-	if (mine?.state === 'rejecting') return reply(409, 'Your request is being cleared');
+	if (mine?.state === 'rejecting') return reply(409, 'The join request is being removed');
 	if (!mine || mine.state === 'left')
-		return reply(409, `You are not associated with this ${type}`);
+		return reply(409, `No membership found for this ${type}`);
 
 	const busyUntil = Math.max(
 		Number(entity.operation_guard) || 0,
 		Number(entity.operation_until) || 0
 	);
 	if (busyUntil > Date.now())
-		return reply(409, 'Another operation is in progress; refresh and retry');
+		return reply(409, 'Another update is in progress. Refresh and try again');
 	try {
 		await client.updateEntity(
 			{ partitionKey: type, rowKey: id, operation_guard: Date.now() + 180000 },
@@ -114,16 +114,16 @@ export async function membershipAction(
 		);
 	} catch (error: any) {
 		if (error.statusCode === 412 || error.statusCode === 409)
-			return reply(409, 'Another operation is in progress; refresh and retry');
+			return reply(409, 'Another update is in progress. Refresh and try again');
 		throw error;
 	}
 	try {
 		if (removeMember && (await get(id, caller_id))?.is_admin !== true)
 			return reply(403, 'Only a group admin can remove a member');
 		const current = await get(id, target);
-		if (current?.state === 'rejecting') return reply(409, 'Your request is being cleared');
+		if (current?.state === 'rejecting') return reply(409, 'The join request is being removed');
 		if (!current || current.state === 'left')
-			return reply(409, `You are not associated with this ${type}`);
+			return reply(409, `No membership found for this ${type}`);
 		const response = await changeMembership(
 			id,
 			context,
@@ -133,7 +133,7 @@ export async function membershipAction(
 			current,
 			target
 		);
-		return removeMember && response.status === 200 ? reply(200, 'Member removed', id) : response;
+		return removeMember && response.status === 200 ? reply(200, 'Member removed from the group', id) : response;
 	} finally {
 		try {
 			await client.updateEntity(
@@ -192,9 +192,9 @@ async function changeMembership(
 			'Only a current ladder participant can change away status'
 		);
 	if (action === 'away' && mine.state === 'away')
-		return reply(409, 'You are already away');
+		return reply(409, 'Already marked as away');
 	if (action === 'return' && mine.state !== 'away')
-		return reply(409, 'You are not away');
+		return reply(409, 'Away status is already off');
 
 	const notifications = [];
 	let callerName: string | undefined;
@@ -305,14 +305,14 @@ async function changeMembership(
 	return reply(
 		200,
 		action === 'leave'
-			? `You have left the ${type}`
+			? `Left the ${type}`
 			: action === 'away'
-				? 'You are now away'
+				? 'Away status enabled'
 				: entity.format === 'doubles'
 					? (await get(id, competitor))?.state === 'away'
-						? 'You have returned; your partner is still away'
-						: 'You have returned; the pair is cooling'
-					: 'You have returned and are cooling',
+						? 'Away status cleared. The doubles partner is still away'
+						: 'Away status cleared. The pair is in the waiting period before the next challenge'
+					: 'Away status cleared. The waiting period before the next challenge has started',
 		id
 	);
 }

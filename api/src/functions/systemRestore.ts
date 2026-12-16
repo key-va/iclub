@@ -94,13 +94,13 @@ export async function systemRestore(
 ): Promise<HttpResponseInit> {
     let body: { caller_id?: string; signature?: string; data?: { club_id?: string } };
     try { body = await request.json() as typeof body; }
-    catch { return { status: 400, jsonBody: { success: false, message: "Invalid JSON payload" } }; }
+    catch { return { status: 400, jsonBody: { success: false, message: "The request could not be read. Please try again" } }; }
     try { doBotVerification({ callerId: body?.caller_id, signature: body?.signature }); }
-    catch (error) { return { status: 401, jsonBody: { success: false, message: error instanceof Error ? error.message : "Unauthorised" } }; }
+    catch { return { status: 401, jsonBody: { success: false, message: "The request could not be verified" } }; }
 
     const clubId = body.data?.club_id;
     if (typeof clubId !== "string" || !/^club_[a-z0-9_-]{1,250}$/.test(clubId)) {
-        return { status: 400, jsonBody: { success: false, message: "A valid data.club_id is required." } };
+        return { status: 400, jsonBody: { success: false, message: "Select a club to restore" } };
     }
 
     const blob = privateContainer.getBlockBlobClient(`${clubId}.restore`);
@@ -109,11 +109,11 @@ export async function systemRestore(
         await lease.acquireLease(60);
     } catch (error: any) {
         if (error?.statusCode === 404)
-            return { status: 404, jsonBody: { success: false, message: "Club restore file not found." } };
+            return { status: 404, jsonBody: { success: false, message: "Club backup not found" } };
         if (error?.statusCode === 409)
-            return { status: 409, jsonBody: { success: false, message: "Club restore file is already leased." } };
+            return { status: 409, jsonBody: { success: false, message: "The club backup is already in use" } };
         context.error("Could not open club restore file.", error);
-        return { status: 500, jsonBody: { success: false, message: "Could not open club restore file." } };
+        return { status: 500, jsonBody: { success: false, message: "The club backup could not be opened" } };
     }
 
     let leaseError: unknown;
@@ -131,7 +131,7 @@ export async function systemRestore(
         const file = await blob.downloadToBuffer(0, undefined, { conditions: { leaseId: lease.leaseId } });
         let backup: unknown;
         try { backup = JSON.parse(file.toString("utf8").replace(/^\uFEFF/, "")); }
-        catch { throw new RestoreValidationError("Club restore file is not valid JSON."); }
+        catch { throw new RestoreValidationError("The club backup could not be read"); }
 
         const current: GraphRow[] = [];
         for await (const { partitionKey, rowKey } of tableClient.listEntities({
@@ -157,7 +157,7 @@ export async function systemRestore(
             status: 200,
             jsonBody: {
                 success: true,
-                message: `Okay, restored ${plan.writes.length} rows (${deleted} removed, ${exported} exported)`,
+                message: `Club restored. ${plan.writes.length} records written, ${deleted} removed, ${exported} published`,
                 data: { club_id: clubId, deleted, restored: plan.writes.length, exported }
             }
         };
@@ -165,7 +165,7 @@ export async function systemRestore(
         if (error instanceof RestoreValidationError)
             return { status: 400, jsonBody: { success: false, message: error.message } };
         context.error("Club restore failed.", error);
-        return { status: 500, jsonBody: { success: false, message: "Club restore failed. Retry with the same file." } };
+        return { status: 500, jsonBody: { success: false, message: "Club restore failed. Try again with the same backup" } };
     } finally {
         clearInterval(renew);
         await renewal;

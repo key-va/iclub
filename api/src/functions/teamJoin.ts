@@ -16,7 +16,7 @@ export async function teamJoin(request: HttpRequest, context: InvocationContext)
         if (mine && mine.state !== "left")
             return reply(
                 409,
-                "You already belong to this team or have a pending request",
+                "Team membership is already active or pending",
             );
         await doUpsertRelation(teamId, caller_id, { state: "pending" });
         await doGuidsToPrivate();
@@ -29,7 +29,7 @@ export async function teamJoin(request: HttpRequest, context: InvocationContext)
             `team/${teamId}`,
             context,
         );
-        return reply(200, "Membership requested", undefined, teamId);
+        return reply(200, "Membership request submitted", undefined, teamId);
     });
 }
 

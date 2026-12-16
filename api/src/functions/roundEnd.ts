@@ -7,16 +7,16 @@ export async function roundEnd(request: HttpRequest, context: InvocationContext)
     const input = await teamRequest(request, context);
     if ("status" in input) return input;
     const id = request.params.round_id;
-    if (!id?.startsWith("round_")) return reply(400, "round_id is required");
+    if (!id?.startsWith("round_")) return reply(400, "Select a round");
     return runTeamOperation(context, async () => {
         if (!await get("round", id)) return reply(404, "Round not found");
         const owners = (await relations(id)).filter(row => row.rowKey.startsWith("team_"));
-        if (owners.length !== 1) return reply(409, "Round must belong to exactly one team");
+        if (owners.length !== 1) return reply(409, "The round must belong to a single team");
         const teamId = owners[0].rowKey;
         return locked(teamId, async () => {
             const team = await get("team", teamId);
             if (team?.state !== "active" || !await get(teamId, id))
-                return reply(409, "Round must belong to an active team");
+                return reply(409, "The round must belong to an active team");
             const membership = await get(teamId, input.caller_id);
             if (membership?.state === "left" || !isTeamAdmin(membership))
                 return reply(403, "Only a team administrator can end a round");

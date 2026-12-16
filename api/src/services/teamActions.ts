@@ -104,11 +104,11 @@ export async function teamRequest(request: HttpRequest, context: InvocationConte
     try {
         body = await request.json();
     } catch {
-        return reply(400, "Invalid JSON payload");
+        return reply(400, "The request could not be read. Please try again");
     }
     const { caller_id, device_id, signature, data = {} } = body ?? {};
     if (!data || typeof data !== "object" || Array.isArray(data))
-        return reply(400, "Invalid data");
+        return reply(400, "Check the submitted details and try again");
     if (signed) {
         if (
             typeof caller_id !== "string" ||
@@ -116,7 +116,7 @@ export async function teamRequest(request: HttpRequest, context: InvocationConte
             !signature ||
             (!device_id && !caller_id.startsWith("bot_"))
         )
-            return reply(400, "Caller credentials are required");
+            return reply(400, "The request could not be verified");
         try {
             await doSignatureVerification(
                 {
@@ -143,8 +143,8 @@ export async function runTeamOperation(context: InvocationContext, operation: ()
         return reply(
             error.statusCode === 409 ? 409 : 503,
             error.statusCode === 409
-                ? error.message
-                : "Team update could not be completed; refresh and retry",
+                ? "Another update is in progress. Try again shortly"
+                : "The update could not be completed. Refresh and try again",
         );
     }
 }
@@ -168,7 +168,7 @@ export async function withTeam(
     return runTeamOperation(context, async () => {
         const teamId = request.params.team_id;
         if (typeof teamId !== "string" || !teamId.startsWith("team_"))
-            return reply(400, "team_id is required");
+            return reply(400, "Select a team");
         if (!(await get("team", teamId))) return reply(404, "Team not found");
         return locked(teamId, async () => {
             const graph = await teamContext(teamId);

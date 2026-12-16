@@ -47,9 +47,9 @@ export async function rejectJoin(
     context: InvocationContext,
 ) {
     if (typeof userId !== "string" || !userId.startsWith("user_"))
-        return reply(400, "A valid user_id is required");
+        return reply(400, "Select a player");
     if (!applicant || (applicant.state !== "rejecting" && !pendingApplicant(applicant)))
-        return reply(409, "This player has no pending request");
+        return reply(409, "This player has no pending join request");
 
     if (applicant.state === "pending" &&
         !(await updateIfCurrent(applicant, { state: "rejecting" })))

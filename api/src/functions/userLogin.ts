@@ -26,7 +26,7 @@ export async function userLogin(request: HttpRequest, context: InvocationContext
     try {
         body = await request.json() as typeof body;
     } catch {
-        return { status: 400, jsonBody: { success: false, message: "Invalid JSON payload" } };
+        return { status: 400, jsonBody: { success: false, message: "The request could not be read. Please try again" } };
     }
 
     const { email: rawEmail, phone, proof, key } = body?.data ?? {};
@@ -34,7 +34,7 @@ export async function userLogin(request: HttpRequest, context: InvocationContext
     const contact = email || phone;
 
     if (typeof contact !== "string" || !contact || typeof proof !== "string" || typeof key !== "string" || !key) {
-        return { status: 400, jsonBody: { success: false, message: "email or phone, verification proof and key are required" } };
+        return { status: 400, jsonBody: { success: false, message: "Enter an email address or phone number and repeat verification" } };
     }
 
     try {
@@ -48,7 +48,7 @@ export async function userLogin(request: HttpRequest, context: InvocationContext
             throw new Error("Not an EC key");
         }
     } catch {
-        return { status: 400, jsonBody: { success: false, message: "key must be a Base64 SPKI EC public key" } };
+        return { status: 400, jsonBody: { success: false, message: "This device could not be registered. Try signing in again" } };
     }
 
     const entities = tableClient.listEntities({
@@ -68,7 +68,7 @@ export async function userLogin(request: HttpRequest, context: InvocationContext
     const club = await doClubForOrigin(request.headers?.get("origin") ?? "");
     const mailbox = email || String(user?.email ?? "").trim().toLowerCase();
     if (!userId || !mailbox || !await consumeOtp(mailbox, proof, userId)) {
-        return { status: 401, jsonBody: { success: false, message: "Invalid or expired verification. Request a new code." } };
+        return { status: 401, jsonBody: { success: false, message: "Verification failed or expired. Request a new code" } };
     }
     const deviceId = doNewGuid("device");
 
@@ -81,7 +81,7 @@ export async function userLogin(request: HttpRequest, context: InvocationContext
         status: 200,
         jsonBody: {
             success: true,
-            message: `Okay, user ${user?.name} logged in`,
+            message: user?.name ? `${user.name} signed in` : "Signed in",
             subject: userId,
             data: { user_id: userId, device_id: deviceId }
         }

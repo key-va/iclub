@@ -46,18 +46,18 @@ export async function messageCreate(request: HttpRequest, context: InvocationCon
     try {
         body = await request.json() as typeof body;
     } catch {
-        return { status: 400, jsonBody: { success: false, message: "Invalid JSON payload" } };
+        return { status: 400, jsonBody: { success: false, message: "The request could not be read. Please try again" } };
     }
 
     const { caller_id, device_id, signature, data } = body ?? {};
 
     if (typeof caller_id !== "string" || !caller_id || (!device_id && !caller_id.startsWith("bot_")) || !signature) {
-        return { status: 400, jsonBody: { success: false, message: "caller_id and signature are required; user callers also require device_id" } };
+        return { status: 400, jsonBody: { success: false, message: "The request could not be verified" } };
     }
 
     const targets = [data?.match_id, data?.round_id, data?.group_id].filter(value => value !== undefined);
     if (targets.length !== 1 || typeof targets[0] !== "string" || !targets[0]) {
-        return { status: 400, jsonBody: { success: false, message: "Choose exactly one match_id, round_id or group_id" } };
+        return { status: 400, jsonBody: { success: false, message: "Select one match, round or group for this message" } };
     }
     const parentType = data?.group_id !== undefined ? "group" : data?.round_id !== undefined ? "round" : "match";
     const isRound = parentType === "round";
@@ -67,7 +67,7 @@ export async function messageCreate(request: HttpRequest, context: InvocationCon
     const text = typeof data?.text === "string" ? data.text.trim().replace(/\s+/g, " ") : "";
 
     if (text === "") {
-        return { status: 400, jsonBody: { success: false, message: "A message is required" } };
+        return { status: 400, jsonBody: { success: false, message: "Enter a message" } };
     }
 
     if (text.length > maxLength) {
@@ -111,7 +111,7 @@ export async function messageCreate(request: HttpRequest, context: InvocationCon
     }
     if (isRound) {
         if (teams.length !== 1) {
-            return { status: 409, jsonBody: { success: false, message: "Round must belong to exactly one team" } };
+            return { status: 409, jsonBody: { success: false, message: "The round must belong to a single team" } };
         }
         for await (const relation of guidsClient.listEntities({
             queryOptions: { filter: odata`PartitionKey eq ${teams[0]}` }
@@ -150,7 +150,7 @@ export async function messageCreate(request: HttpRequest, context: InvocationCon
         status: 201,
         jsonBody: {
             success: true,
-            message: "Okay, message sent",
+            message: "Message sent",
             subject: matchId,
             data: { message_id: messageId }
         }

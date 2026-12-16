@@ -9,7 +9,7 @@ export async function groupJoin(request: HttpRequest, context: InvocationContext
         if (mine && mine.state !== "left")
             return reply(
                 409,
-                "You already belong to this group or have a pending request",
+                "Group membership is already active or pending",
             );
         await doUpsertRelation(id, caller_id, {
             state: "pending",
@@ -27,7 +27,7 @@ export async function groupJoin(request: HttpRequest, context: InvocationContext
             `${caller.name || "A player"} has requested to join`,
             id,
         );
-        return reply(200, "Membership requested", id);
+        return reply(200, "Membership request submitted", id);
     });
 }
 

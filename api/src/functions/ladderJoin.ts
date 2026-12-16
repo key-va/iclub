@@ -26,13 +26,13 @@ export async function ladderJoin(request: HttpRequest, context: InvocationContex
     try {
         body = await request.json() as typeof body;
     } catch {
-        return { status: 400, jsonBody: { success: false, message: "Invalid JSON payload" } };
+        return { status: 400, jsonBody: { success: false, message: "The request could not be read. Please try again" } };
     }
 
     const { caller_id, device_id, signature } = body ?? {};
 
     if (typeof caller_id !== "string" || !caller_id || (!device_id && !caller_id.startsWith("bot_")) || !signature) {
-        return { status: 400, jsonBody: { success: false, message: "caller_id and signature are required; user callers also require device_id" } };
+        return { status: 400, jsonBody: { success: false, message: "The request could not be verified" } };
     }
 
     // 1. Verify the request signature
@@ -77,11 +77,11 @@ export async function ladderJoin(request: HttpRequest, context: InvocationContex
     }
 
     if (existing?.is_participant === true) {
-        return { status: 409, jsonBody: { success: false, message: "You are already on this ladder" } };
+        return { status: 409, jsonBody: { success: false, message: "Already on this ladder" } };
     }
 
     if (existing?.state === "pending" || existing?.state === "rejecting") {
-        return { status: 409, jsonBody: { success: false, message: "Your request to join is waiting for the ladder admin" } };
+        return { status: 409, jsonBody: { success: false, message: "A join request is already awaiting ladder approval" } };
     }
 
     // 4. Wait for a ladder admin to accept; keep existing attributes (for example is_admin) as the upsert replaces the row
@@ -117,7 +117,7 @@ export async function ladderJoin(request: HttpRequest, context: InvocationContex
         status: 200,
         jsonBody: {
             success: true,
-            message: `Okay, your request to join ${ladder.name} is waiting for the ladder admin`,
+            message: `Request to join ${ladder.name} submitted`,
             subject: ladderId
         }
     };

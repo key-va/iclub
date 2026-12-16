@@ -13,11 +13,11 @@ async function reject(
     admins: string[], caller: string, context: InvocationContext,
 ) {
     if (entity.state !== "pending" && entity.state !== "rejected")
-        return reply(409, `Only a pending ${type} can be rejected`);
+        return reply(409, `Only a pending ${type === "comp" ? "competition" : type} can be rejected`);
 
     const club = typeof entity.rejection_club === "string" ? entity.rejection_club : clubId;
     if (!club || (await get(club, caller))?.is_admin !== true)
-        return reply(403, `Only a club admin can reject this ${type}`);
+        return reply(403, `Only a club admin can reject this ${type === "comp" ? "competition" : type}`);
     const recipients = typeof entity.rejection_recipients === "string"
         ? entity.rejection_recipients.split(",").filter(Boolean) : admins;
 
@@ -42,7 +42,7 @@ async function reject(
         `Your pending request to create ${entity.name} was rejected. Please review the club rules or reach out to your club admin.`,
         context, caller, club,
     );
-    return reply(200, "Creation request rejected", caller);
+    return reply(200, `${type === "comp" ? "Competition" : type[0].toUpperCase() + type.slice(1)} request rejected`, caller);
 }
 
 export async function rejectCreation(request: HttpRequest, context: InvocationContext, type: EntityType) {
@@ -60,9 +60,9 @@ export async function rejectCreation(request: HttpRequest, context: InvocationCo
     const signed = await signedEntityRequest(request, context, type);
     if ("status" in signed) return signed;
     const id = request.params[`${type}_id`];
-    if (!id?.startsWith(`${type}_`)) return reply(400, `${type}_id is required`);
+    if (!id?.startsWith(`${type}_`)) return reply(400, `Select a ${type === "comp" ? "competition" : type}`);
     const entity = await get(type, id);
-    if (!entity) return reply(404, "Entity not found");
+    if (!entity) return reply(404, "Requested activity not found");
     const links = await relations(id);
     const clubs = links.filter(row => row.rowKey.startsWith("club_"));
     const admins = links.filter(row => row.rowKey.startsWith("user_") && row.is_admin === true);

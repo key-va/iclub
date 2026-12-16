@@ -151,7 +151,9 @@ test('email updates require a single-use proof for the new address and signed us
     assert.equal((await update('user_b', email, proof)).status, 400);
     assert.equal((await update('user_a', 'different@example.test', proof)).status, 400);
     assert.equal(rows.get('user_a').email, 'user_a@example.test');
-    assert.equal((await update('user_a', email.toUpperCase(), proof)).status, 200);
+    const updated = await update('user_a', email.toUpperCase(), proof);
+    assert.equal(updated.status, 200);
+    assert.equal(updated.jsonBody.message, 'Profile updated');
     assert.equal(rows.get('user_a').email, email);
     const notice = messages.at(-1);
     assert.deepEqual(notice.recipients.to, [{ address: 'user_a@example.test' }]);

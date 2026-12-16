@@ -7,19 +7,19 @@ export async function teamSync(request: HttpRequest, context: InvocationContext)
     return withTeam(request, context, async ({ teamId, team, mine }) => {
         if (team.state !== "active") return reply(409, "The team must be active");
         if (!isTeamMember(mine)) return reply(403, "Only approved team members can refresh data");
-        if (team.manual_round_count !== undefined) return reply(409, "This team has no external data to refresh");
+        if (team.manual_round_count !== undefined) return reply(409, "This team has no external schedule to refresh");
         try {
             const summary = await doSyncTeam(teamId);
             return reply(
                 200,
-                `Refreshed: ${summary.created} created, ${summary.updated} updated`,
+                `Team schedule refreshed. ${summary.created} ${summary.created === 1 ? "record" : "records"} created, ${summary.updated} updated`,
                 summary,
             );
         } catch (error) {
             context.warn("Team synchronisation failed", error);
             return reply(
                 502,
-                "Synchronisation failed. Refresh the page and retry; your player roles and messages are preserved.",
+                "Team refresh failed. Player roles and messages are unchanged. Refresh and try again",
             );
         }
     });

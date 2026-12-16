@@ -63,7 +63,7 @@ export async function signedEntityRequest(request: HttpRequest, context: Invocat
             data?: Record<string, unknown>;
         };
     } catch {
-        return reply(400, "Invalid JSON payload");
+        return reply(400, "The request could not be read. Please try again");
     }
     const { caller_id, device_id, signature, data = {} } = body ?? {};
     if (
@@ -74,7 +74,7 @@ export async function signedEntityRequest(request: HttpRequest, context: Invocat
         typeof signature !== "string" ||
         !signature
     )
-        return reply(400, "caller_id, device_id and signature are required");
+        return reply(400, "The request could not be verified");
     try {
         await doSignatureVerification(
             {
@@ -90,7 +90,7 @@ export async function signedEntityRequest(request: HttpRequest, context: Invocat
         return signatureFailure(error);
     }
     if (!data || typeof data !== "object" || Array.isArray(data))
-        return reply(400, "data must be an object");
+        return reply(400, "Check the submitted details and try again");
     const caller = caller_id.startsWith("user_")
         ? await get("user", caller_id)
         : undefined;
@@ -126,14 +126,14 @@ export function entityEdits(data: Record<string, unknown>, creating: boolean, is
     let image: Buffer | undefined;
     const fields = isCompCreate ? ["name", "image", "comp_system", "competition_type", "format", "match_format"] : ["name", "image"];
     if (Object.keys(data).some((key) => !fields.includes(key)))
-        return reply(400, isCompCreate ? "Unexpected competition fields" : "Only name and image can be supplied");
+        return reply(400, isCompCreate ? "Check the competition details and try again" : "Only the name and image can be changed");
     if (creating || data.name !== undefined) {
         name = typeof data.name === "string" ? data.name.trim() : "";
-        if (!name) return reply(400, "name is required");
+        if (!name) return reply(400, "Enter a name");
     }
     if (data.image !== undefined) {
         if (typeof data.image !== "string")
-            return reply(400, "image must be a JPEG of 1MB or less");
+            return reply(400, "Choose a JPEG image of 1 MB or less");
         image = Buffer.from(
             data.image.replace(/^data:image\/jpe?g;base64,/i, ""),
             "base64",
@@ -145,10 +145,10 @@ export function entityEdits(data: Record<string, unknown>, creating: boolean, is
             image[1] !== 0xd8 ||
             image[2] !== 0xff
         )
-            return reply(400, "image must be a JPEG of 1MB or less");
+            return reply(400, "Choose a JPEG image of 1 MB or less");
     }
     if (!creating && name === undefined && !image)
-        return reply(400, "Supply a name or image to update");
+        return reply(400, "Enter a name or choose an image");
     return { name, image };
 }
 
@@ -161,13 +161,13 @@ export async function createEntityRequest(request: HttpRequest, context: Invocat
     if (type === "comp" && (
         (data.format !== undefined && data.format !== "singles" && data.format !== "doubles") ||
         (data.match_format !== undefined && !isMatchFormat(data.match_format))
-    )) return reply(400, "Choose a supported format and match format");
+    )) return reply(400, "Select a supported competition format and match format");
     const edits = entityEdits(data, true, type === "comp");
     if ("status" in edits) return edits;
     const { name, image } = edits;
     const club = await doClubForOrigin(request.headers.get("origin") ?? "");
     if (!club)
-        return reply(400, `Open your club website to create a ${type === "comp" ? "competition" : type}`);
+        return reply(400, `Open the club website to create a ${type === "comp" ? "competition" : type}`);
     const id = doNewGuid(type);
     if (image) await doAssetToPublic(image, `${id}.jpg`);
     else {
@@ -203,7 +203,7 @@ export async function createEntityRequest(request: HttpRequest, context: Invocat
         `${caller.name || "A player"} has requested to create this ${type === "comp" ? "competition" : type}`,
         id,
     );
-    return reply(201, `${type === "group" ? "Group" : "Competition"} requested; waiting for club approval`, id);
+    return reply(201, `${type === "group" ? "Group" : "Competition"} request submitted for club approval`, id);
 }
 
 type SignedEntityRequest = Exclude<Awaited<ReturnType<typeof signedEntityRequest>>, HttpResponseInit>;
@@ -216,7 +216,7 @@ export async function loadEntity(
     const { caller_id } = signed;
     const id = request.params[`${type}_id`];
     if (typeof id !== "string" || !id.startsWith(`${type}_`))
-        return reply(400, `${type}_id is required`);
+        return reply(400, `Select a ${type === "comp" ? "competition" : type}`);
     const group = await get(type, id);
     if (!group) return reply(404, `${type === "group" ? "Group" : "Competition"} not found`);
     const links = await relations(id);
@@ -246,9 +246,9 @@ export async function activateEntityRequest(request: HttpRequest, context: Invoc
         clubs.length !== 1 ||
         (await get(clubs[0].rowKey, caller_id))?.is_admin !== true
     )
-        return reply(403, `Only a club admin can approve the ${type}`);
+        return reply(403, `Only a club admin can approve the ${type === "comp" ? "competition" : type}`);
     if (group.state !== "pending")
-        return reply(409, `Only a pending ${type} can be approved`);
+        return reply(409, `Only a pending ${type === "comp" ? "competition" : type} can be approved`);
     await client.updateEntity(
         { partitionKey: type, rowKey: id, state: type === "comp" ? "open" : "active" },
         "Merge",

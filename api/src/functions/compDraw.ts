@@ -4,7 +4,7 @@ import { withComp, entrantRows, client, get, migrateComp, mirrorEntry, props, pu
 
 export async function compDraw(request: HttpRequest, context: InvocationContext) {
     return withComp(request, context, async ({ id, elim, admin, members, renewGuard }) => {
-        if (!admin) return reply(403, "Only a competition admin can do this");
+        if (!admin) return reply(403, "Only a competition administrator can perform this action");
         await migrateComp(elim, renewGuard);
         const entrants = entrantRows(elim, members);
         if (elim.state === "active" || elim.state === "complete") {
@@ -16,7 +16,7 @@ export async function compDraw(request: HttpRequest, context: InvocationContext)
         }
         if (entrants.length < 2) return reply(400, "At least two accepted entrants are required");
         if (elim.state === "drawing" && elim.draw_version !== 1)
-            return reply(409, "This draw version is unavailable");
+            return reply(409, "This draw is unavailable");
         await client.updateEntity({
             partitionKey: "comp", rowKey: id, state: "drawing", draw_version: 1,
         }, "Merge");

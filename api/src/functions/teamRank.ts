@@ -10,10 +10,10 @@ export async function teamRank(request: HttpRequest, context: InvocationContext)
         if (team.state !== "active") return reply(409, "The team must be active");
         const userId = data.user_id;
         if (typeof userId !== "string" || !userId.startsWith("user_"))
-            return reply(400, "user_id is required");
+            return reply(400, "Select a player");
         const swap = data.swap;
         if (swap === undefined && typeof data.ranked !== "boolean")
-            return reply(400, "Supply a rank action or an adjacent rank swap");
+            return reply(400, "Choose a rank change or select adjacent ranks to swap");
 
         const member = graph.relations.find((row) => row.rowKey === userId);
         if (!member || ["left", "pending", "rejecting"].includes(member.state) ||
@@ -23,11 +23,11 @@ export async function teamRank(request: HttpRequest, context: InvocationContext)
         const ranked = rankedTeamMembers(graph.relations);
         if (swap !== undefined) {
             if (!swap || typeof swap !== "object" || Array.isArray(swap))
-                return reply(400, "An adjacent rank swap is required");
+                return reply(400, "Only adjacent ranks can be swapped");
             const { user_id, from, to } = swap as Record<string, unknown>;
             if (typeof user_id !== "string" || typeof from !== "number" || typeof to !== "number" ||
                 !Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 1 || to < 1 || from === to)
-                return reply(400, "An adjacent player and both ranks are required");
+                return reply(400, "Select the adjacent player and both ranks");
             const index = ranked.findIndex(row => row.rowKey === userId);
             const adjacentIndex = ranked.findIndex(row => row.rowKey === user_id);
             if (index < 0 || adjacentIndex < 0 || Math.abs(index - adjacentIndex) !== 1)

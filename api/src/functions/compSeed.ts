@@ -3,7 +3,7 @@ import { withOpenComp, entrantRows, props, reply, saveMembership } from "../serv
 
 export async function compSeed(request: HttpRequest, context: InvocationContext) {
     return withOpenComp(request, context, true, async ({ id, elim, data, members }) => {
-        if (elim.comp_system === "round_robin") return reply(409, "Round Robin does not use seeds");
+        if (elim.comp_system === "round_robin") return reply(409, "Round robin competitions do not use seeds");
         const entrants = entrantRows(elim, members);
         const member = entrants.find(row => row.rowKey === (elim.format === "doubles" ? data.pair_id : data.user_id));
         if (member?.is_participant !== true)
@@ -13,11 +13,11 @@ export async function compSeed(request: HttpRequest, context: InvocationContext)
         if (data.swap !== undefined) {
             const swap = data.swap;
             if (!swap || typeof swap !== "object" || Array.isArray(swap))
-                return reply(400, "An adjacent seed swap is required");
+                return reply(400, "Only adjacent seeds can be swapped");
             const { entrant_id, from, to } = swap as Record<string, unknown>;
             if (typeof entrant_id !== "string" || typeof from !== "number" || typeof to !== "number" ||
                 !Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 1 || to < 1 || Math.abs(from - to) !== 1)
-                return reply(400, "Supply the adjacent entrant and both seeds");
+                return reply(400, "Select the adjacent player and both seed positions");
             const adjacent = seeds.find(row => row.rowKey === entrant_id);
             if (!adjacent || adjacent.rowKey === member.rowKey)
                 return reply(409, "This entrant cannot swap seeds with that player");
