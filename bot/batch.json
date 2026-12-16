@@ -1,0 +1,22 @@
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {},
+  "triggers": {
+    "Hourly": {
+      "type": "Recurrence",
+      "recurrence": {
+        "frequency": "Hour",
+        "interval": 1
+      }
+    }
+  },
+  "actions": {
+    "Ready": {
+      "type": "Compose",
+      "inputs": "batch workflow ready",
+      "runAfter": {}
+    }
+  },
+  "outputs": {}
+}
