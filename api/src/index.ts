@@ -14,7 +14,7 @@ app.hook.preInvocation(hook => {
         const request = args[0] as HttpRequest;
         if (!request?.method) return handler(...args);
         const graphAction = request.method === "POST" &&
-            !["userLogin", "userCreate", "clubCreate"].includes(context.functionName);
+            !["userLogin", "userCreate", "clubCreate", "entityGet", "entityList"].includes(context.functionName);
         const origin = graphAction ? request.headers.get("origin") ?? undefined : undefined;
         return requestScope.run({ origin }, async () => {
             let result;

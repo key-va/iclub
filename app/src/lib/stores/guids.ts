@@ -288,4 +288,4 @@ export function isBrowsableEntity(entity: GuidRow | undefined): entity is GuidRo
 		(entity.state === 'active' || (entity.pk === 'comp' && entity.state === 'open'));
 }
 
-export const entities = derived(guids, ($guids) => $guids.items.filter((row) => !isRelation(row)));
+export const entities = derived(guids, ($guids) => $guids.items.filter((row) => !isRelation(row) && row.state !== 'archived'));

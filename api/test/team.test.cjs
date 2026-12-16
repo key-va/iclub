@@ -1345,7 +1345,7 @@ test("team join and creation rejection use separate admin permissions", async ()
     get("team", T).state = "pending";
     assert.equal((await reject("reject-creation", A)).status, 403);
     assert.equal((await reject("reject-creation", CLUBADMIN)).status, 200);
-    assert.equal(get("team", T), undefined);
+    assert.equal(get("team", T).state, "archived");
     assert.equal(get(C, T), undefined);
     assert.equal(get(T, A), undefined);
     assert.deepEqual(pushes.at(-1).userIds, [A]);

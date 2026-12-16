@@ -4,7 +4,6 @@ import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
 import { doSignatureVerification } from "../services/doSignatureVerification";
 import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { doAssetFromPublic } from "../services/doAssetFromPublic";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
@@ -44,9 +43,9 @@ export async function ladderDelete(request: HttpRequest, context: InvocationCont
         return signatureFailure(error);
     }
 
-    // 2. The ladder must exist
+    let ladder;
     try {
-        await guidsClient.getEntity("ladder", ladderId);
+        ladder = await guidsClient.getEntity("ladder", ladderId);
     } catch (err: any) {
         if (err?.statusCode === 404) {
             return { status: 404, jsonBody: { success: false, message: "Ladder not found" } };
@@ -54,16 +53,16 @@ export async function ladderDelete(request: HttpRequest, context: InvocationCont
         throw err;
     }
 
-    // 3. Only a ladder admin may delete it
+    // 3. Only a ladder admin may archive it
     try {
         const relation = await guidsClient.getEntity(ladderId, caller_id);
 
         if (relation.is_admin !== true) throw new Error("not admin");
     } catch {
-        return { status: 403, jsonBody: { success: false, message: "Only a ladder admin can delete the ladder" } };
+        return { status: 403, jsonBody: { success: false, message: "Only a ladder admin can archive the ladder" } };
     }
 
-    // 4. Remove every relation row in both directions, then the ladder entity
+    // Keep historical links and club ownership intact.
     // (deleting a missing row is a no-op, so repeating the call is safe)
     const related: string[] = [];
 
@@ -74,25 +73,27 @@ export async function ladderDelete(request: HttpRequest, context: InvocationCont
     }
 
     const clubs = related.filter(id => id.startsWith("club_"));
-    for (const other of related) {
-        await guidsClient.deleteEntity(other, ladderId);
-        await guidsClient.deleteEntity(ladderId, other);
+    if (ladder.state !== "archived") {
+        try {
+            await guidsClient.updateEntity(
+                { partitionKey: "ladder", rowKey: ladderId, state: "archived" },
+                "Merge", { etag: ladder.etag }
+            );
+        } catch (error: any) {
+            if (error?.statusCode !== 412) throw error;
+            return { status: 409, jsonBody: { success: false, message: "The ladder changed. Refresh and try again" } };
+        }
     }
 
-    await guidsClient.deleteEntity("ladder", ladderId);
-
-    await doAssetFromPublic(`${ladderId}.jpg`);
-
-    // 5. Publish
     await doGuidsToPrivate();
 
-    context.log(`Deleted ladder ${ladderId}`);
+    context.log(`Archived ladder ${ladderId}`);
 
     return {
         status: 200,
         jsonBody: {
             success: true,
-            message: "Ladder deleted",
+            message: `Ladder ${ladder.name} archived`,
             subject: clubs.length === 1 ? clubs[0] : caller_id
         }
     };

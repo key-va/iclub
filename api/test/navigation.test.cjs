@@ -12,6 +12,7 @@ class TableClient {
         if (this.table === 'guids' && queryOptions?.filter?.endsWith('ladder_shared'))
             for (const rowKey of ['club_a', 'club_b']) yield { partitionKey: 'ladder_shared', rowKey };
     }
+    async updateEntity(row, mode) { writes.push([this.table, row.partitionKey, row.rowKey, row.state, mode]); }
     async deleteEntity(pk, rk) { writes.push([this.table, pk, rk]); }
 }
 Module._load = function(id, parent, main) {
@@ -37,7 +38,7 @@ test('successful deletion returns an entity ID or navigation code while retainin
     const user = await userDelete(request('user_self', { user_id: 'user_self' }), context);
     assert.equal(user.status, 200);
     assert.equal(user.jsonBody.subject, 'LOGIN');
-    assert.equal(writes.find(row => row[0] === 'doUpsertEntity')[3].name, 'User Removed');
+    assert.deepEqual(writes.find(row => row[0] === 'doUpsertEntity')[3], { name: 'User Removed', state: 'archived' });
     const ladder = await ladderDelete(request('user_admin', { ladder_id: 'ladder_test' }), context);
     assert.equal(ladder.status, 200);
     assert.equal(ladder.jsonBody.subject, 'club_test');
@@ -45,7 +46,8 @@ test('successful deletion returns an entity ID or navigation code while retainin
         const result = await ladderDelete(request('user_admin', { ladder_id }), context);
         assert.equal(result.jsonBody.subject, 'user_admin');
     }
-    assert.ok(writes.some(row => row[0] === 'guids' && row[1] === 'ladder' && row[2] === 'ladder_test'));
+    assert.deepEqual(writes.filter(row => row[0] === 'guids'),
+        ['ladder_test', 'ladder_shared', 'ladder_unlinked'].map(id => ['guids', 'ladder', id, 'archived', 'Merge']));
 });
 
 test('unauthorised deletions still reject without writes or navigation subjects', async () => {

@@ -77,6 +77,8 @@ export async function ladderAccept(request: HttpRequest, context: InvocationCont
 
     try {
         ladder = await guidsClient.getEntity("ladder", ladderId);
+        if (ladder.state === "archived")
+            return { status: 409, jsonBody: { success: false, message: "This ladder has been archived" } };
     } catch (err: any) {
         if (err?.statusCode === 404) {
             return { status: 404, jsonBody: { success: false, message: "Ladder not found" } };

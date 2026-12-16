@@ -28,7 +28,9 @@ export const reply = (
 });
 export async function get(pk: string, rk: string) {
     try {
-        return await client.getEntity(pk, rk);
+        const row = await client.getEntity(pk, rk);
+        // Mutation lookups must never reopen an archived entity.
+        return row.state === "archived" ? undefined : row;
     } catch (e: any) {
         if (e.statusCode === 404) return undefined;
         throw e;

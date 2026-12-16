@@ -64,7 +64,7 @@ export async function doFindDueMatches(
         const since = Date.parse(String(match.court_booking_match_state === state
             ? match.court_booking_state_since ?? match.timestamp : match.timestamp));
 
-        if (!ladder || Number.isNaN(since)) continue;
+        if (!ladder || ladder.state === "archived" || Number.isNaN(since)) continue;
 
         const deadline = since + Number(ladder[key] ?? defaultDays) * DAY_MS;
 

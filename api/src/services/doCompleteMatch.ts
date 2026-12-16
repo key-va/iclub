@@ -97,6 +97,7 @@ export async function doCompleteMatch(input: CompleteMatchInput, context: Invoca
     const ladder = await getRow("ladder", ladderId);
 
     if (!ladder) return { ok: false, status: 404, message: "Ladder not found" };
+    if (ladder.state === "archived") return { ok: false, status: 409, message: "This ladder has been archived" };
 
     const { maxGames } = matchFormatRules(ladder.match_format);
     const scores = [...(challengerScore ?? []), ...(defenderScore ?? [])];

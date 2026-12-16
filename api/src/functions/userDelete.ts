@@ -52,10 +52,8 @@ export async function userDelete(request: HttpRequest, context: InvocationContex
     // 3. Keep the user's entity and relations (history such as matches still refers to them),
     // but anonymise the name.
     try {
-        const entity = await guidsClient.getEntity("user", userId);
-        const { partitionKey, rowKey, timestamp, etag, ...attributes } = entity;
-
-        await doUpsertEntity("user", userId, { ...attributes, name: "User Removed" });
+        await guidsClient.getEntity("user", userId);
+        await doUpsertEntity("user", userId, { name: "User Removed", state: "archived" });
     } catch (err: any) {
         if (err?.statusCode !== 404) throw err;
     }

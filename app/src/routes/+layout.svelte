@@ -7,7 +7,7 @@
 	import { onMount } from 'svelte';
 	import { beforeNavigate, goto, onNavigate } from '$app/navigation';
 	import { API_URL } from '#lib/config.ts';
-	import { guids, nameOf, hrefOf, imageOf } from '#lib/stores/guids.ts';
+	import { guids, nameOf, hrefOf, imageOf, entityOf } from '#lib/stores/guids.ts';
 	import { local, restoreLocalData } from '#lib/stores/local.ts';
 	import { startPush } from '#lib/stores/push.ts';
 	import EntityHeader from '#lib/components/EntityHeader.svelte';
@@ -52,6 +52,11 @@
 	const callerId = $derived($local.caller_id);
 	const isLoggedIn = $derived(Boolean($local.caller_id && $local.device_id && $local.connect_key));
 	const clubHref = $derived($branding.clubId ? hrefOf($branding.clubId) : null);
+	const archived = $derived.by(() => {
+		const id = page.url.pathname.split('/')[2];
+		const row = id && isLoggedIn ? entityOf(id) : undefined;
+		return row?.state === 'archived' ? row : undefined;
+	});
 	const isClubPage = $derived(Boolean(clubHref && page.url.pathname === clubHref));
 	const homeHref = $derived(
 		isLoggedIn && callerId ? hrefOf(callerId) : '/login'
@@ -222,7 +227,12 @@
 	{#if aboutPending || sessionPending}
 		<div role="status"><EntityHeader title="Loading" subtitle="please wait" /></div>
 	{:else if isLoggedIn || isClubPage || page.url.pathname === '/login'}
-		{@render children()}
+		{#if archived}
+			<EntityHeader title={archived.name ?? archived.rk}
+				subtitle={`This ${archived.pk === 'comp' ? 'competition' : archived.pk} has been archived.`} />
+		{:else}
+			{@render children()}
+		{/if}
 	{/if}
 </div>
 

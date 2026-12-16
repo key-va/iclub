@@ -84,6 +84,8 @@ export async function matchAccept(request: HttpRequest, context: InvocationConte
     }
 
     // 3. Only the defender or a ladder admin may accept
+    if ((await getRow("ladder", ladderId))?.state === "archived")
+        return { status: 409, jsonBody: { success: false, message: "This ladder has been archived" } };
     const callerRelation = await getRow(ladderId, caller_id);
 
     if (!(await doCompetitorUsers(guidsClient, defenderId)).includes(caller_id) && callerRelation?.is_admin !== true) {

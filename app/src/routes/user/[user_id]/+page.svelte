@@ -35,7 +35,7 @@
 	const user_id = $derived(page.params.user_id ?? '');
 	const user_entity = $derived(entityOf(user_id));
 	const relatedRows = $derived(
-		relationsOf(user_id).filter((row) => row.state !== 'left')
+		relationsOf(user_id).filter((row) => row.state !== 'left' && entityOf(row.rk)?.state !== 'archived')
 	);
 	const reviewTypes = ['ladder', 'comp', 'team', 'group', 'league'];
 	const viewingOwnPage = $derived(user_id === caller_id);

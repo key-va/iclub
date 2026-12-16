@@ -67,6 +67,13 @@ The storage model is a generic property graph with two row shapes.
 
 ---
 
+### Archived entities
+
+- Keep archived rows for history with `state: "archived"`. Exclude them from active views and disallow edits. Preserve ladder history and replace a deleted profile with User Removed while clearing authentication and replacing the avatar.
+- Rejected ladder, group, team and competition creation requests lose all incoming and outgoing relations. Keep the archived entity in storage. The intermediate rejected state supports cleanup retries.
+- Signed POST `entity/get` accepts `data.entity_id` and returns the entity and its outgoing rows. Signed POST `entity/list` accepts `data.entity_type` and returns only entity rows. Both use the visiting club's published snapshot. Do not expose disconnected records or read arbitrary partitions.
+- Continue awaiting publication and refreshing the app graph from JSON after mutations and every 15 seconds. Do not merge response rows into the app graph.
+
 ## 3) Backend API (Azure Functions, Node/TypeScript)
 
 Comp, group and team actions register explicit routes in separate action files, following the ladder handlers. Team request handling and locking live in `api/src/services/teamActions.ts`. Shared comp logic lives in `api/src/services/compActions.ts`. Group and comp creation and approval share `api/src/services/clubEntityRequests.ts`.

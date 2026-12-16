@@ -102,6 +102,16 @@ test('individual requests stay pending; only admin can pair two distinct pending
     assert.equal((await call(accept,ADMIN,{user_ids:[A,B]},{ladder_id:L})).status,409);mirrored();
 });
 
+test('archiving a ladder preserves a pending match but blocks further play', async () => {
+    doubles();
+    const id = await challenge();
+    get('ladder', L).state = 'archived';
+    assert.equal((await call(matchAccept, A, undefined, { match_id: id })).status, 409);
+    assert.equal((await call(retire, A, undefined, { pair_id: 'pair_top' })).status, 409);
+    assert.equal(get('match', id).state, 'pending');
+    assert.ok(get(L, 'pair_top'));
+});
+
 test('either partner can challenge and either defending partner can accept; only the defending side/admin accepts',async()=>{
     for (const challenger of [C,D]) for (const defender of [A,B]) {
         rows.clear();doubles();const id=await challenge(challenger);

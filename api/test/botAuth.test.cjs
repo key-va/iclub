@@ -17,6 +17,7 @@ class TableClient{
   const fields=filter?[...filter.text.matchAll(/(PartitionKey|url) eq /g)].map(m=>m[1]==='PartitionKey'?'partitionKey':m[1]):[];
   for(const row of [...stores[this.table].values()])if(fields.every((field,i)=>row[field]===filter.values[i]))yield {...row};
  }
+ async updateEntity(row,mode){assert.equal(mode,'Merge');Object.assign(stores[this.table].get(key(row.partitionKey,row.rowKey)),row);}
  async deleteEntity(pk,rk){deletes++;stores[this.table].delete(key(pk,rk));}
  async createEntity(row){stores[this.table].set(key(row.partitionKey,row.rowKey),{...row});}
  async submitTransaction(actions){
@@ -206,5 +207,7 @@ test('bot calls can omit device_id but still require the existing ladder-admin p
  const request={params:{ladder_id:'ladder_test'},url:'https://api.example/api/ladder/ladder_test/delete',json:async()=>({caller_id:botId,signature:botKey})};
  assert.equal((await ladderDelete(request,context)).status,403);assert.equal(deletes,0);
  seed('guids','ladder_test',botId,{is_admin:true});seed('guids',botId,'ladder_test',{is_admin:true});
- assert.equal((await ladderDelete(request,context)).status,200);assert.equal(stores.guids.has(key('ladder','ladder_test')),false);
+ assert.equal((await ladderDelete(request,context)).status,200);assert.equal(stores.guids.get(key('ladder','ladder_test')).state,'archived');
+ assert.equal(stores.guids.get(key('ladder','ladder_test')).name,'Test');
+ assert.equal(deletes,0);
 });

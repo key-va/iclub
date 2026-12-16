@@ -34,6 +34,7 @@ export async function matchWithdraw(request: HttpRequest, context: InvocationCon
     const defender = links.find(row => row.role === "defender")?.rowKey;
     if (!ladder || !challenger || !defender)
         return reply(409, "Only ladder challenges can be withdrawn");
+    if (!await get("ladder", ladder)) return reply(409, "This ladder has been archived");
     const challengers = await doCompetitorUsers(client, challenger);
     if (!challengers.includes(caller_id)) return reply(403, "Only the challenger can withdraw this challenge");
 

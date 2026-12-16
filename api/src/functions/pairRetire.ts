@@ -48,6 +48,8 @@ export async function pairRetire(request: HttpRequest, context: InvocationContex
     }
     if (ladderLink.is_participant !== true) return { status: 409, jsonBody: { success: false, message: "This pair has already retired" } };
     const [callerName, ladder] = await Promise.all([notificationName(client, caller_id), row("ladder", ladderId)]);
+    if (ladder?.state === "archived")
+        return { status: 409, jsonBody: { success: false, message: "This ladder has been archived" } };
     // Finish every unresolved match before removing the ranked competitor; never delete history or membership.
     for (const link of links.filter(link => link.rowKey?.startsWith("match_"))) {
         const matchId = link.rowKey!;

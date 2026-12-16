@@ -140,8 +140,8 @@
 		<HiddenOptions inline title="More Options">
 			<ActionConfirmation
 				inline
-				name="delete"
-				message={`delete ${ladder.name}? this cannot be undone`}
+				name="archive"
+				message={`archive ${ladder.name}? this cannot be undone`}
 				action={() => deleteLadder(ladderId)}
 			/>
 		</HiddenOptions>

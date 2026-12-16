@@ -9,7 +9,7 @@ let wrap;
 const original = Module._load;
 Module._load = function (id, ...args) {
     if (id === '@azure/functions') return { app: {
-        setup() {}, hook: { preInvocation(fn) { wrap = fn; } }
+        http() {}, setup() {}, hook: { preInvocation(fn) { wrap = fn; } }
     } };
     if (id === '@azure/data-tables') return {
         odata: (parts, ...values) => ({ values }),
@@ -34,11 +34,15 @@ Module._load = function (id, ...args) {
             }
         }
     };
+    if (id.endsWith('/doSignatureVerification')) return {
+        doSignatureVerification: async ({ signature }) => { if (signature !== 'valid') throw Error('bad signature'); }
+    };
     return original.call(this, id, ...args);
 };
 const { doGuidsToPrivate } = require('../dist/src/services/doGuidsToPrivate');
 require('../dist/src/services/doClubForOrigin');
 require('../dist/src/index');
+const { entityGet, entityList } = require('../dist/src/functions/entity');
 Module._load = original;
 
 const add = (...ids) => rows.push(...ids.map(id => ({ pk: id.split('_')[0], rk: id })));
@@ -144,4 +148,26 @@ test('HTTP mutations return only the subject and its visible outgoing rows, isol
     assert.equal((await invoke('https://a.example', { success: false, subject: 'DEVICE_REVOKED' })).jsonBody.data, undefined);
     const identity = { user_id: 'user_member', device_id: 'device_test' };
     assert.deepEqual((await invoke('https://a.example', { ...success(), data: identity }, true, 'userLogin')).jsonBody.data, identity);
+});
+
+test('signed entity reads preserve archived rows, scope by club and omit reverse links', async () => {
+    rows.length = 0;
+    rows.push({ pk: 'club', rk: 'club_a', url: 'a.example' }, { pk: 'club', rk: 'club_b', url: 'b.example' },
+        { pk: 'ladder', rk: 'ladder_a', name: 'Singles', state: 'archived' });
+    add('ladder_b', 'user_member');
+    link('club_a', 'ladder_a');
+    link('club_b', 'ladder_b');
+    link('club_a', 'user_member');
+    await doGuidsToPrivate();
+    const read = (fn, data, signature = 'valid') => fn({
+        headers: new Headers({ origin: 'https://a.example' }),
+        json: async () => ({ caller_id: 'user_member', device_id: 'device_a', signature, data })
+    }, {});
+    const result = await read(entityGet, { entity_id: 'ladder_a' });
+    assert.equal(result.jsonBody.subject, 'ladder_a');
+    assert.deepEqual(result.jsonBody.data, [rows[2], { pk: 'ladder_a', rk: 'club_a' }]);
+    assert.deepEqual((await read(entityList, { entity_type: 'ladder' })).jsonBody.data, [rows[2]]);
+    assert.equal((await read(entityGet, { entity_id: 'ladder_b' })).status, 404);
+    assert.equal((await read(entityList, { entity_type: 'ladder_a' })).status, 400);
+    assert.equal((await read(entityGet, { entity_id: 'ladder_a' }, 'invalid')).status, 401);
 });

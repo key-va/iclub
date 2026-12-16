@@ -987,7 +987,12 @@ test("a club admin can reject a pending comp creation and prevent later approval
     const rejected = await elimCall(id, "reject-creation", clubAdmin);
     assert.equal(rejected.status, 200);
     assert.equal(rejected.jsonBody.subject, clubAdmin);
-    assert.equal(get("comp", id), undefined);
+    assert.equal(get("comp", id).state, "archived");
+    assert.equal(get("comp", id).name, "Club knockout");
+    assert.equal(get("comp", id).rejection_recipients, undefined);
+    assert.equal(get("comp", id).rejection_club, undefined);
+    assert.equal(get("club_home", id), undefined);
+    assert.equal(get(id, "club_home"), undefined);
     assert.equal(get(id, elimAdmin), undefined);
     assert.equal(get(elimAdmin, id), undefined);
     assert.equal(get("user_visitor", id), undefined);

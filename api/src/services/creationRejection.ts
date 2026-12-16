@@ -34,7 +34,11 @@ async function reject(
     }
     for (const row of related) await deleteIfPresent(row.partitionKey, row.rowKey);
     const current = await get(type, id);
-    if (current?.state !== "rejected" || !(await deleteIfPresent(type, id, current.etag)))
+    if (current?.state !== "rejected")
+        return reply(409, "This creation request has already changed");
+    // Clear temporary retry metadata only after both directions have been removed.
+    const { partitionKey, rowKey, timestamp, etag, rejection_club, rejection_recipients, ...attributes } = current;
+    if (!(await updateIfCurrent(current, { ...attributes, state: "archived" }, "Replace")))
         return reply(409, "This creation request has already changed");
     await doGuidsToPrivate();
     await sendRejection(
@@ -42,7 +46,7 @@ async function reject(
         `Your pending request to create ${entity.name} was rejected. Please review the club rules or reach out to your club admin.`,
         context, caller, club,
     );
-    return reply(200, `${type === "comp" ? "Competition" : type[0].toUpperCase() + type.slice(1)} request rejected`, caller);
+    return reply(200, `${type === "comp" ? "Competition" : type[0].toUpperCase() + type.slice(1)} ${entity.name} creation request rejected`, caller);
 }
 
 export async function rejectCreation(request: HttpRequest, context: InvocationContext, type: EntityType) {

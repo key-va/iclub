@@ -94,6 +94,7 @@ export async function membershipAction(
 		return reply(409, 'Manage membership on the group page');
 
 	const entity = await get(type, id);
+	if (entity?.state === 'archived') return reply(409, 'This activity has been archived');
 	if (!entity) return reply(404, `${type[0].toUpperCase() + type.slice(1)} not found`);
 	const mine = await get(id, target);
 	if (mine?.state === 'rejecting') return reply(409, 'The join request is being removed');

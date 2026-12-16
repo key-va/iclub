@@ -59,6 +59,8 @@ export async function userUpdate(request: HttpRequest, context: InvocationContex
 
     try {
         entity = await guidsClient.getEntity("user", userId);
+        if (entity.state === "archived")
+            return { status: 409, jsonBody: { success: false, message: "This user has been archived" } };
     } catch (err: any) {
         if (err?.statusCode === 404) {
             return { status: 404, jsonBody: { success: false, message: "User not found" } };
