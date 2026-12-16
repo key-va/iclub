@@ -62,7 +62,8 @@ if [[ "$1" == import ]]; then
     az tag update --resource-id "$(resource "$kind")" --operation Merge \
       --tags "botDefinitionHash=$(digest "bot/$kind.json")" -o none
   done
-elif [[ "$hashes" != '{}' ]]; then
+else
+  # Redeploying also refreshes the callback secret after a signing key rotation.
   az deployment group create -g "$group" --name bot --template-file infra/bot.bicep \
     --parameters hashes="$hashes" -o none
 fi
