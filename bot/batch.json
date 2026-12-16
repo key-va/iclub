@@ -1,7 +1,23 @@
 {
   "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
   "contentVersion": "1.0.0.0",
-  "parameters": {},
+  "parameters": {
+    "api_url": {
+      "type": "String"
+    },
+    "storage_account": {
+      "type": "String"
+    },
+    "key_vault": {
+      "type": "String"
+    },
+    "identity_id": {
+      "type": "String"
+    },
+    "bot_id": {
+      "type": "String"
+    }
+  },
   "triggers": {
     "Hourly": {
       "type": "Recurrence",

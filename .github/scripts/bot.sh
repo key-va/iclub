@@ -10,6 +10,7 @@ esac
 group=$(jq -er --arg b "$branch" '.environments[$b].resource_group | strings | select(test("^[a-z0-9]+$"))' config.json)
 [[ ( "$branch" == next && "$group" == next ) || ( "$branch" == main && "$group" != next ) ]] || fail "Unexpected deployment target"
 scope=$(az group show -n "$group" --query id -o tsv)
+identity="$scope/providers/Microsoft.ManagedIdentity/userAssignedIdentities/${group}xumai"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 az resource list -g "$group" --resource-type Microsoft.Logic/workflows --query '[].name' -o tsv > "$work/names"
@@ -19,7 +20,27 @@ resource() { echo "$scope/providers/Microsoft.Logic/workflows/${group}xla-$1"; }
 read_workflow() {
   az rest --method get --url "$(resource "$1")?api-version=2019-05-01" > "$work/resource"
   # Azure adds the computed schedule on read. Keep the authored recurrence.
-  jq -e '.properties.definition | objects | del(.triggers[].evaluatedRecurrence)' "$work/resource" > "$work/$1.json"
+  # The designer can save the selected identity as a literal ARM ID.
+  jq -e --arg identity "$identity" '
+    .properties.definition | objects | del(.triggers[].evaluatedRecurrence)
+    | walk(if type == "object" and .type == "ManagedServiceIdentity" and
+        ((.identity // "" | ascii_downcase) == ($identity | ascii_downcase))
+      then .identity = "@parameters(\u0027identity_id\u0027)" else . end)
+  ' "$work/resource" > "$work/$1.json"
+}
+bindings_match() {
+  # Only environment bindings managed by Bicep can be promoted. Never export values.
+  jq -e --arg id "$identity" --arg group "$group" '
+    .identity.type == "UserAssigned" and
+    (.identity.userAssignedIdentities | keys | map(ascii_downcase)) == [($id | ascii_downcase)] and
+    (.properties.parameters | map_values(.value) | .identity_id |= ascii_downcase) == {
+      api_url: ("https://" + $group + "xfa.azurewebsites.net/api"),
+      storage_account: ($group + "xsa"),
+      key_vault: ($group + "xkv"),
+      identity_id: ($id | ascii_downcase),
+      bot_id: "bot_0000-00-00_00-00-00_bootstrap00b"
+    }
+  ' "$work/resource" >/dev/null
 }
 hashes='{}'
 for kind in batch event; do
@@ -31,16 +52,20 @@ for kind in batch event; do
     base=$(jq -r '.tags.botDefinitionHash // ""' "$work/resource")
     if [[ "$1" == import ]]; then
       [[ "$local_hash" == "$base" || "$local_hash" == "$live_hash" ]] || fail "Pending repo edits in $file. Resolve before importing."
+      bindings_match || fail "Review identity or parameter bindings for $kind"
       [[ "$live_hash" != "$base" ]] || continue
-      # External connector bindings need Bicep support before they can be promoted.
-      jq -e '(.properties.parameters // {} | length) == 0' "$work/resource" >/dev/null || fail "Parameter bindings need review in $file"
+      jq -e --slurpfile repo "$file" '.parameters == $repo[0].parameters' "$work/$kind.json" >/dev/null ||
+        fail "Declare parameter changes in Bicep and Git before importing $file"
+      if grep -Fiq "$scope/" "$work/$kind.json"; then
+        fail "Replace hardcoded Azure resource IDs with parameters in $file"
+      fi
       if grep -Eiq 'https?://[^" ]*[?&](sig|code|key)=|AccountKey=|SharedAccessSignature=|"(password|authorization|secret|x-api-key|apiKey|token)"[[:space:]]*:' "$work/$kind.json"; then
         fail "Review potential credentials in $file before importing"
       fi
       cp "$work/$kind.json" "$file"
       local_hash=$live_hash
     else
-      [[ "$local_hash" != "$live_hash" || "$local_hash" != "$base" ]] || continue
+      if [[ "$local_hash" == "$live_hash" && "$local_hash" == "$base" ]] && bindings_match; then continue; fi
       [[ "$live_hash" == "$base" || "$live_hash" == "$local_hash" ]] || fail "Unimported Azure edits in $file. Resolve before deploying."
     fi
   elif [[ "$1" == import ]]; then
@@ -72,5 +97,8 @@ for kind in batch event; do
   read_workflow "$kind"
   jq -e '.properties.state == "Enabled" and .properties.provisioningState == "Succeeded"' "$work/resource" >/dev/null || fail "$kind is not ready"
   [[ "$(digest "bot/$kind.json")" == "$(digest "$work/$kind.json")" ]] || fail "$kind definition differs from the repository"
-  echo "${group}xla-$kind enabled and verified"
+  bindings_match || fail "Unexpected identity or parameters for $kind"
+  jq -e --slurpfile repo "bot/$kind.json" '.parameters == $repo[0].parameters' "$work/$kind.json" >/dev/null ||
+    fail "Unexpected parameter declarations for $kind"
+  echo "${group}xla-$kind enabled with ${group}xumai and all five parameters verified"
 done
