@@ -10,7 +10,6 @@ before(async () => {
  graph = (await server.ssrLoadModule('/src/lib/stores/guids.ts')).guids;
  local = (await server.ssrLoadModule('/src/lib/stores/local.ts')).local;
  views = Object.fromEntries(await Promise.all([['ladder','ladders/LadderActions'],['round','rounds/RoundActions'],['match','matches/MatchActions'],['team','teams/TeamActions'],['group','groups/GroupActions'],['userLadder','ladders/UserLadder'],['userTeam','teams/UserTeam']].map(async ([key,path]) => [key,(await server.ssrLoadModule(`/src/lib/components/${path}.svelte`)).default])));
- views.teamEdit = (await server.ssrLoadModule('/src/routes/team/[team_id]/edit/+page.svelte')).default;
 });
 after(async () => { await server?.close(); });
 const has = (html, name) => html.includes(`aria-label="${name}"`);
@@ -63,21 +62,12 @@ test('pending entity approvals and rejections use confirmation styling', async (
 });
 
 
-test('team editor shows a read-only name and limits editing to team admins',async()=>{
- const rows=[{pk:'team',rk:'team_test',name:'Lobs',state:'active'},{pk:'team_test',rk:'user_me',is_admin:true}];
- await loadGraph(graph,rows);local.set({caller_id:'user_me',device_id:null,connect_key:null});
- const context=new Map([['__request__',{page:{params:{team_id:'team_test'}}}]]);
- const html=render(views.teamEdit,{context}).body;
- assert.match(html,/aria-label="team icon"[\s\S]*aria-label="update"[\s\S]*aria-label="help"/);
- assert.doesNotMatch(html,/team details|The team name is fixed/);
- assert.match(html,/<input[^>]*aria-label="team name"[^>]*readonly/);assert.match(html,/value="Lobs"/);assert.equal(has(html,'update'),true);
- local.set({caller_id:'user_other',device_id:null,connect_key:null});const blocked=render(views.teamEdit,{context}).body;
- assert.match(blocked,/Only a team admin can edit this team/);assert.equal(has(blocked,'update'),false);assert.doesNotMatch(blocked,/aria-label="team name"/);
- const pending={...rows[0],state:'pending'};
- const pendingPage=await show('team',{team:pending},[pending,rows[1]]);
- assert.equal(has(pendingPage,'More Options'),true);
- const pendingEdit=render(views.teamEdit,{context}).body;
- assert.match(pendingEdit,/aria-label="team icon"/);assert.equal(has(pendingEdit,'update'),true);
+test('group-owned teams have no separate avatar editor, even for administrators',async()=>{
+ const team={pk:'team',rk:'team_test',name:'Lobs',state:'active'};
+ const rows=[team,{pk:team.rk,rk:'user_me',is_admin:true,is_member:true},{pk:team.rk,rk:'group_test'}];
+ const html=await show('team',{team,grouped:true},rows);
+ assert.doesNotMatch(html,/team_test\/edit|aria-label="team icon"/);
+ assert.equal(has(html,'More Options'),false);
 });
 
 
