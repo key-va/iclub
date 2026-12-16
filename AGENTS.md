@@ -130,8 +130,8 @@ When adding a new endpoint:
 7. Return standard response shape:
    - `success: boolean`
    - `message: string`
-   - optional `subject: string`
-   - optional `data: object`
+   - optional `subject: string` for a successful entity ID or local route, or a machine-readable error code on failure
+   - optional `data` for endpoint payloads. For graph actions the HTTP hook returns the subject entity followed by all rows with `pk === subject` in the requesting club's published snapshot. Login, registration and club provisioning keep their dedicated payloads. The app still refreshes the complete graph after mutations.
 
 Do not introduce new storage abstractions unless a real gap is proven.
 

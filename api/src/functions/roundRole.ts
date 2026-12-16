@@ -101,7 +101,7 @@ export async function roundRole(
             if (old === role) {
                 await doUpsertRelation(id, user, { role });
                 await doGuidsToPrivate();
-                return reply(200, "Role unchanged");
+                return reply(200, "Role unchanged", undefined, id);
             }
             if (
                 role !== "selected" &&

@@ -1,3 +1,4 @@
+import { captureSnapshot } from "./subjectRows";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient } from "@azure/data-tables";
 import { BlobServiceClient } from "@azure/storage-blob";
@@ -124,7 +125,16 @@ export async function doGuidsToPrivate(onlyClubId?: string): Promise<number> {
             Buffer.from(JSON.stringify(snapshot), "utf8"),
             { blobHTTPHeaders: { blobContentType: "application/json" } }
         );
+        captureSnapshot(snapshot);
         exported += snapshot.length;
     }
     return exported;
+}
+
+export async function publishedSnapshot(origin: string): Promise<GraphRow[]> {
+    const { doClubForOrigin } = await import("./doClubForOrigin");
+    const club = await doClubForOrigin(origin);
+    if (!club) return [];
+    const blob = blobServiceClient.getContainerClient("private").getBlockBlobClient(`${club.clubId}.json`);
+    return JSON.parse((await blob.downloadToBuffer()).toString("utf8"));
 }

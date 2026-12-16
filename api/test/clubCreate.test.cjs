@@ -41,7 +41,9 @@ test('invalid attributes, missing admin and duplicate hostname fail before write
  for(const extra of [{name:''},{url:'https://new.intra.club/path'},{foreground:'pink'},{pk:'user'},{signature:'must-not-be-published'},{rowKey:'user_admin'},{custom_attribute:{nested:true}},{admin_user_id:'bot_admin'}])assert.equal((await call(data(extra))).status,400);
  assert.equal((await call(data({admin_user_id:'user_missing'}))).status,404);
  rows.set(key('club','club_existing'),{partitionKey:'club',rowKey:'club_existing',url:'new.intra.club'});
- assert.equal((await call(data())).status,409);assert.equal(blobs.size,0);assert.equal(exportCount,0);
+ const duplicate=await call(data());assert.equal(duplicate.status,409);
+ assert.equal(duplicate.jsonBody.subject,'CLUB_HOSTNAME_TAKEN');assert.equal(duplicate.jsonBody.data.club_id,'club_existing');
+ assert.equal(blobs.size,0);assert.equal(exportCount,0);
 });
 test('wrong image formats, incorrect dimensions and corrupt JPEG data are rejected',async()=>{
  const wrongSize=await sharp(jpeg).resize(256,256).jpeg().toBuffer();
@@ -57,7 +59,7 @@ test('failed uploads or graph writes clean up only new resources',async()=>{
 });
 test('failed publication retains a complete club and identifies it for recovery',async()=>{
  failExport=true;const response=await call(data());assert.equal(response.status,503);assert.equal(response.jsonBody.data.created,true);
- assert.ok(rows.has(key('club',response.jsonBody.subject)));assert.equal(blobs.size,4);
+ assert.equal(response.jsonBody.subject,'CLUB_EXPORT_FAILED');assert.ok(rows.has(key('club',response.jsonBody.data.club_id)));assert.equal(blobs.size,4);
 });
 
 

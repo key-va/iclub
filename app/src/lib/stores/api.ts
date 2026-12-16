@@ -7,7 +7,6 @@ import { signRequest, invalidateSession, revokedMessage } from '#lib/stores/auth
 export interface ApiResponse<T = unknown> {
 	success: boolean;
 	message: string;
-	code?: string;
 	subject?: string;
 	data?: T;
 }
@@ -24,7 +23,7 @@ export async function fetchResponse(url: string, options: RequestInit): Promise<
 	try {
 		const response = await fetch(url, { ...options, signal: AbortSignal.timeout(60_000) });
 		if (response.status === 408 || response.status === 504) throw new ApiError(timeoutMessage, 'TIMEOUT');
-		if (response.status >= 500) throw new ApiError('Something went wrong. Please try again later.', 'SERVER_ERROR');
+		if (response.status >= 500 && options.method !== 'POST') throw new ApiError('Something went wrong. Please try again later.', 'SERVER_ERROR');
 		return response;
 	} catch (error) {
 		if (error instanceof ApiError) throw error;
@@ -67,7 +66,9 @@ export async function callApi<T = unknown>(
 		})) as ApiResponse<T> | null;
 
 	if (!response.ok || !result?.success) {
-		const code = result?.code;
+		const code = result?.success === false ? result.subject : undefined;
+		if (response.status >= 500)
+			throw new ApiError('Something went wrong. Please try again later.', code || 'SERVER_ERROR');
 		if (identity && response.status === 401 && code === 'DEVICE_REVOKED') {
 			await invalidateSession(identity);
 			throw new ApiError(revokedMessage, code);

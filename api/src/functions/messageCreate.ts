@@ -151,6 +151,7 @@ export async function messageCreate(request: HttpRequest, context: InvocationCon
         jsonBody: {
             success: true,
             message: "Okay, message sent",
+            subject: matchId,
             data: { message_id: messageId }
         }
     };

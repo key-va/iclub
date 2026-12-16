@@ -222,7 +222,7 @@ test('only a signed revocation for the current session signs the user out', asyn
     const auth = await server.ssrLoadModule('/src/lib/stores/auth.ts');
     const { privateKey } = await auth.generateKeyPair();
     const login = device_id => auth.setSession({ caller_id: 'user_one', device_id, connect_key: privateKey });
-    const failure = (code, status = 401) => Response.json({ success: false, code, message: 'Try later' }, { status });
+    const failure = (code, status = 401) => Response.json({ success: false, subject: code, message: 'Try later' }, { status });
     await login('device_old');
     for (const [code, status, message] of [
         [undefined, 401, /Try later/], ['INVALID_SIGNATURE', 401, /verify/],
@@ -232,6 +232,8 @@ test('only a signed revocation for the current session signs the user out', asyn
         await assert.rejects(remote.callApi('user/devices'), message);
         assert.equal(get(local.local).device_id, 'device_old');
     }
+    globalThis.fetch = async () => failure('CLUB_EXPORT_FAILED', 503);
+    await assert.rejects(remote.callApi('club/create', {}, false), error => error.code === 'CLUB_EXPORT_FAILED');
     globalThis.fetch = async () => failure('DEVICE_REVOKED');
     await assert.rejects(remote.callApi('user/otp', {}, false));
     assert.equal(get(local.local).device_id, 'device_old');

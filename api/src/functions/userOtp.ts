@@ -20,7 +20,7 @@ function limited(error: unknown): HttpResponseInit {
     if (!(error instanceof OtpLimit)) throw error;
     return {
         status: 429, headers: { "Retry-After": String(error.retryAfter) },
-        jsonBody: { success: false, code: "RATE_LIMITED", message: error.message }
+        jsonBody: { success: false, subject: "RATE_LIMITED", message: error.message }
     };
 }
 
@@ -94,7 +94,7 @@ export async function userOtp(request: HttpRequest, context: InvocationContext):
     }
     if (!issued) {
         return { status: 429, headers: { "Retry-After": "30" },
-            jsonBody: { success: false, code: "RATE_LIMITED", message: "Please wait 30 seconds before requesting another code" } };
+            jsonBody: { success: false, subject: "RATE_LIMITED", message: "Please wait 30 seconds before requesting another code" } };
     }
     const { challenge, code } = issued;
     try {

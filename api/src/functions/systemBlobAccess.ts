@@ -14,12 +14,12 @@ export async function systemBlobAccess(request: HttpRequest, context: Invocation
         { caller_id?: string; device_id?: string; signature?: string; timestamp?: number } | null;
     const timestamp = body?.timestamp;
     if (typeof timestamp !== "number" || !Number.isSafeInteger(timestamp) || Math.abs(Date.now() - timestamp) > 120_000) {
-        return { status: 400, headers, jsonBody: { success: false, code: "REQUEST_EXPIRED", message: "Storage access request has expired" } };
+        return { status: 400, headers, jsonBody: { success: false, subject: "REQUEST_EXPIRED", message: "Storage access request has expired" } };
     }
     if (typeof body?.caller_id !== "string" || !body.caller_id.startsWith("user_") ||
         typeof body.device_id !== "string" || !body.device_id.startsWith("device_") ||
         typeof body.signature !== "string") {
-        return { status: 401, headers, jsonBody: { success: false, code: "INVALID_SIGNATURE", message: "A valid device signature is required" } };
+        return { status: 401, headers, jsonBody: { success: false, subject: "INVALID_SIGNATURE", message: "A valid device signature is required" } };
     }
     try {
         await doSignatureVerification({

@@ -50,7 +50,7 @@ export async function clubCreate(request: HttpRequest, context: InvocationContex
         throw error;
     }
     for await (const row of client.listEntities({ queryOptions: { filter: odata`PartitionKey eq ${"club"} and url eq ${hostname}` } })) {
-        return { status: 409, jsonBody: { success: false, message: "A club already uses this hostname", subject: row.rowKey } };
+        return { status: 409, jsonBody: { success: false, message: "A club already uses this hostname", subject: "CLUB_HOSTNAME_TAKEN", data: { club_id: row.rowKey } } };
     }
 
     let pngs: Buffer[];
@@ -80,12 +80,12 @@ export async function clubCreate(request: HttpRequest, context: InvocationContex
             })
         ]);
         context.error("Club creation failed before publication", clubId);
-        return { status: 500, jsonBody: { success: false, message: "Club creation failed", subject: clubId } };
+        return { status: 500, jsonBody: { success: false, message: "Club creation failed", subject: "CLUB_CREATION_FAILED", data: { club_id: clubId } } };
     }
     try { await doGuidsToPrivate(); }
     catch {
         context.error("Club created but club snapshot export failed", clubId);
-        return { status: 503, jsonBody: { success: false, message: "Club created, but club snapshot export failed; republish the graph before retrying creation", subject: clubId, data: { club_id: clubId, created: true } } };
+        return { status: 503, jsonBody: { success: false, message: "Club created, but club snapshot export failed; republish the graph before retrying creation", subject: "CLUB_EXPORT_FAILED", data: { club_id: clubId, created: true } } };
     }
     return { status: 201, jsonBody: { success: true, message: `Okay, club ${name.trim()} created`, subject: clubId, data: { club_id: clubId, admin_user_id, assets: assets.map(asset => asset.name) } } };
 }

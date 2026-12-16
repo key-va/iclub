@@ -28,7 +28,7 @@ export async function groupAccept(request: HttpRequest, context: InvocationConte
             await client.upsertEntity({ partitionKey: userId, rowKey: id, ...attributes }, "Replace");
             await addCurrentTeamMember(id, userId, applicant.is_admin === true);
             await doGuidsToPrivate();
-            return reply(200, "Player accepted");
+            return reply(200, "Player accepted", id);
         }
         if (!pendingApplicant(applicant))
             return reply(409, "This player has no pending request");
@@ -46,7 +46,7 @@ export async function groupAccept(request: HttpRequest, context: InvocationConte
             "Your request to join has been accepted",
             id,
         );
-        return reply(200, "Player accepted");
+        return reply(200, "Player accepted", id);
     }, "group")));
 }
 

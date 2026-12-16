@@ -175,7 +175,7 @@ test('five wrong guesses across resends lock the mailbox for 15 minutes', async 
     assert.deepEqual(results.map(r => r.status).sort(), [401, 429]);
     const locked = await check(second.code);
     assert.equal(locked.status, 429);
-    assert.equal(locked.jsonBody.code, 'RATE_LIMITED');
+    assert.equal(locked.jsonBody.subject, 'RATE_LIMITED');
     assert.equal(locked.headers['Retry-After'], '900');
     now += 899_999;
     await assert.rejects(issueOtp(email, ''), /incorrect attempts/);

@@ -9,7 +9,7 @@ export class DeviceSignatureError extends Error {
 
 export function signatureFailure(error: unknown) {
     if (error instanceof DeviceSignatureError) {
-        return { status: 401, jsonBody: { success: false, code: error.code, message: error.message } };
+        return { status: 401, jsonBody: { success: false, subject: error.code, message: error.message } };
     }
     // Storage failures must never invalidate a device session.
     if (error && typeof error === "object" && "statusCode" in error) {

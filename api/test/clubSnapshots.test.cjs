@@ -5,9 +5,14 @@ process.env.RESOURCE_GROUP_PREFIX = 'test';
 
 const rows = [];
 const uploads = new Map();
+let wrap;
 const original = Module._load;
 Module._load = function (id, ...args) {
+    if (id === '@azure/functions') return { app: {
+        setup() {}, hook: { preInvocation(fn) { wrap = fn; } }
+    } };
     if (id === '@azure/data-tables') return {
+        odata: (parts, ...values) => ({ values }),
         TableClient: class {
             async *listEntities() {
                 for (const { pk, rk, ...values } of rows)
@@ -21,6 +26,7 @@ Module._load = function (id, ...args) {
                 assert.equal(container, 'private');
                 return {
                     getBlockBlobClient: name => ({
+                        downloadToBuffer: async () => Buffer.from(JSON.stringify(uploads.get(name))),
                         uploadData: async (data) => uploads.set(name, JSON.parse(data.toString()))
                     })
                 };
@@ -30,6 +36,8 @@ Module._load = function (id, ...args) {
     return original.call(this, id, ...args);
 };
 const { doGuidsToPrivate } = require('../dist/src/services/doGuidsToPrivate');
+require('../dist/src/services/doClubForOrigin');
+require('../dist/src/index');
 Module._load = original;
 
 const add = (...ids) => rows.push(...ids.map(id => ({ pk: id.split('_')[0], rk: id })));
@@ -96,4 +104,43 @@ test('each club exports its own graph and includes shared players without traver
     uploads.clear();
     assert.equal(await doGuidsToPrivate('club_a'), a.length);
     assert.deepEqual([...uploads.keys()], ['club_a.json']);
+});
+
+test('HTTP mutations return only the subject and its visible outgoing rows, isolated by request', async () => {
+    rows.length = 0;
+    add('club_a', 'club_b', 'user_member', 'team_a', 'team_b');
+    rows[0].url = 'a.example';
+    rows[1].url = 'b.example';
+    link('club_a', 'team_a');
+    link('club_b', 'team_b');
+    link('club_a', 'user_member', { is_member: true, pending_replacement: 'private' });
+    link('club_b', 'user_member');
+    const invoke = (origin, body, publish = true, functionName = 'userUpdate') => {
+        const hook = {
+            invocationContext: { functionName, warn: assert.fail },
+            functionHandler: async () => {
+                if (publish) await doGuidsToPrivate();
+                return { jsonBody: body };
+            }
+        };
+        wrap(hook);
+        return hook.functionHandler({ method: 'POST', headers: new Headers({ origin }) });
+    };
+    const success = () => ({ success: true, message: 'Saved', subject: 'user_member' });
+    const [a, b] = await Promise.all([
+        invoke('https://a.example', success()), invoke('https://b.example', success())
+    ]);
+    assert.deepEqual(a.jsonBody.data, [
+        { pk: 'user', rk: 'user_member' },
+        { pk: 'user_member', rk: 'club_a', is_member: true }
+    ]);
+    assert.deepEqual(b.jsonBody.data.map(row => row.rk), ['user_member', 'club_b']);
+    assert.deepEqual((await invoke('https://a.example', success(), false)).jsonBody, a.jsonBody);
+    const team = await invoke('https://a.example', { ...success(), subject: 'team_a', data: { team_id: 'team_a' } });
+    assert.deepEqual(team.jsonBody.data.map(row => row.rk), ['team_a', 'club_a']);
+    assert.equal((await invoke('https://a.example', { ...success(), subject: 'team_b' })).jsonBody.data, undefined);
+    assert.equal((await invoke('https://a.example', { ...success(), subject: '/login' })).jsonBody.data, undefined);
+    assert.equal((await invoke('https://a.example', { success: false, subject: 'DEVICE_REVOKED' })).jsonBody.data, undefined);
+    const identity = { user_id: 'user_member', device_id: 'device_test' };
+    assert.deepEqual((await invoke('https://a.example', { ...success(), data: identity }, true, 'userLogin')).jsonBody.data, identity);
 });
