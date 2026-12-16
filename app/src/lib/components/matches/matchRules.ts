@@ -7,6 +7,14 @@ import {
 	nameOf
 } from '#lib/stores/guids.ts';
 
+export function isMatchPlayer(links: GuidRow[], callerId: string | null) {
+	return !!callerId && links.some(row =>
+		(row.role === 'challenger' || row.role === 'defender' || row.role === 'competitor' ||
+			row.role === 'participant' || row.slot === 1 || row.slot === 2) &&
+		entrantIncludesUser(row.rk, callerId)
+	);
+}
+
 export function isMatchSide(links: GuidRow[], callerId: string | null, role: 'challenger' | 'defender') {
 	const user = links.find((row) => row.rk === callerId);
 	const side = links.find((row) => row.role === role);

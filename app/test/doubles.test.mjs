@@ -89,3 +89,23 @@ test('ladder settings offer readable option labels and the supported cooldown li
   assert.ok(option.label);assert.equal(option.label.includes('_'),false);
  }
 });
+
+test('match dots follow the signed-in player across user and pair pages', async () => {
+    await loadGraph(guids, [
+        {pk:'pair_ab',rk:'user_a',role:'member'},
+        {pk:'pair_ab',rk:'user_b',role:'member'},
+        {pk:'pair_cd',rk:'user_c',role:'member'}
+    ]);
+    const singles = [{rk:'user_a',role:'challenger'}, {rk:'user_b',role:'defender'},
+        {rk:'user_admin',is_admin:true}];
+    assert.equal(summary.isMatchPlayer(singles,'user_a'),true);
+    assert.equal(summary.isMatchPlayer(singles,'user_b'),true);
+    assert.equal(summary.isMatchPlayer(singles,'user_admin'),false);
+    assert.equal(summary.isMatchPlayer(singles,null),false);
+    for (const links of [[{rk:'pair_ab',role:'defender'}], [{rk:'pair_ab',slot:1}]]) {
+        assert.equal(summary.isMatchPlayer(links,'user_b'),true);
+        assert.equal(summary.isMatchPlayer(links,'user_c'),false);
+    }
+    assert.equal(summary.isMatchPlayer([{rk:'user_a',role:'participant'}],'user_a'),true);
+    assert.equal(summary.isMatchPlayer([{rk:'user_b',role:'competitor'}],'user_c'),false);
+});
