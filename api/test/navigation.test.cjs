@@ -7,6 +7,8 @@ class TableClient {
     constructor(_endpoint, table) { this.table = table; }
     async getEntity(pk, rk) { return { partitionKey: pk, rowKey: rk, name: 'Original', is_admin: rk === 'user_admin' }; }
     async *listEntities({ queryOptions } = {}) {
+        if (this.table === 'auths' && queryOptions?.filter?.endsWith('user_self'))
+            for (const rowKey of ['device_current', 'device_other']) yield { partitionKey: 'user_self', rowKey };
         if (this.table === 'guids' && queryOptions?.filter?.endsWith('ladder_test'))
             yield { partitionKey: 'ladder_test', rowKey: 'club_test' };
         if (this.table === 'guids' && queryOptions?.filter?.endsWith('ladder_shared'))
@@ -38,6 +40,9 @@ test('successful deletion returns an entity ID or navigation code while retainin
     const user = await userDelete(request('user_self', { user_id: 'user_self' }), context);
     assert.equal(user.status, 200);
     assert.equal(user.jsonBody.subject, 'LOGIN');
+    assert.deepEqual(writes.filter(row => row[0] === 'auths'), [
+        ['auths', 'user_self', 'device_current'], ['auths', 'user_self', 'device_other'], ['auths', 'user', 'user_self']
+    ]);
     assert.deepEqual(writes.find(row => row[0] === 'doUpsertEntity')[3], { name: 'User Removed', state: 'archived' });
     const ladder = await ladderDelete(request('user_admin', { ladder_id: 'ladder_test' }), context);
     assert.equal(ladder.status, 200);
@@ -52,6 +57,10 @@ test('successful deletion returns an entity ID or navigation code while retainin
 
 test('unauthorised deletions still reject without writes or navigation subjects', async () => {
     writes.length = 0;
+    const bootstrap = 'user_0000-00-00_00-00-00_bootstrap0uz';
+    const protectedAccount = await userDelete(request(bootstrap, { user_id: bootstrap }), context);
+    assert.equal(protectedAccount.status, 403);
+    assert.match(protectedAccount.jsonBody.message, /bootstrap/);
     for (const result of [
         await userDelete(request('user_other', { user_id: 'user_self' }), context),
         await ladderDelete(request('user_other', { ladder_id: 'ladder_test' }), context)

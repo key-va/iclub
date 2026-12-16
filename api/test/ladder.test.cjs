@@ -513,3 +513,75 @@ test('only the challenging side can withdraw a pending ladder challenge', async 
     assert.equal((await call(withdraw, C, {}, { match_id: acceptedId })).status, 409);
     assert.equal(get('match', acceptedId).state, 'active');
 });
+
+const { departAccount, bootstrapUser } = require('../dist/src/services/accountDeparture');
+
+test('deleting a sole club and ladder admin transfers both roles without transferring identity', async () => {
+    seed('singles');
+    entity('user',bootstrapUser,{name:'Owner'});
+    entity('club','club_home');
+    relation(L,'club_home');
+    relation('club_home',ADMIN,{is_admin:true});
+    assert.equal(await departAccount(ADMIN,context),undefined);
+    for(const id of ['club_home',L]) {
+        assert.equal(get(id,bootstrapUser).is_admin,true);
+        assert.equal(get(id,ADMIN).is_admin,false);
+        assert.equal(get(id,ADMIN).state,'left');
+    }
+    mirrored();
+});
+
+test('sole activity admin hands over to all club admins, preserving their existing roles', async () => {
+    seed('singles');
+    entity('club','club_home');
+    relation('club_home',A,{is_admin:true});
+    relation('club_home',B,{is_admin:true});
+    relation(L,'club_home');
+    relation(L,A,{is_participant:true,rank:1,state:'active'});
+    await departAccount(ADMIN,context);
+    assert.equal(get(L,A).rank,1);
+    assert.equal(get(L,A).is_admin,true);
+    assert.equal(get(L,B).is_admin,true);
+    assert.equal(get(L,ADMIN).is_admin,false);
+    mirrored();
+});
+
+test('account deletion retires a pair, forfeits once and returns only the partner to pending', async () => {
+    doubles();
+    const id=await challenge();
+    assert.equal(await departAccount(A,context),undefined);
+    assert.equal(get('match',id).state,'complete');
+    assert.equal(get(L,'pair_top').state,'retired');
+    assert.equal(get(L,'pair_top').rank,undefined);
+    assert.equal(get(L,'pair_bottom').rank,1);
+    assert.equal(get(L,A).state,'left');
+    assert.equal(get(L,B).state,'pending');
+    assert.ok(get('pair_top',A));
+    assert.equal(await departAccount(A,context),undefined);
+    assert.equal(get(L,B).state,'pending');
+    mirrored();
+});
+
+test('missing administrative fallback blocks departure before changing any roles',async()=>{
+    seed('singles');
+    entity('club','club_home');
+    relation('club_home',ADMIN,{is_admin:true});
+    relation(L,'club_home');
+    assert.equal((await departAccount(ADMIN,context)).status,409);
+    assert.equal(get(L,ADMIN).is_admin,true);
+    assert.equal(get('club_home',ADMIN).is_admin,true);
+});
+
+test('account departure forfeits a singles challenge and keeps the other ladder admin',async()=>{
+    seed('singles');
+    relation(L,A,{is_admin:true,is_participant:true,rank:1,state:'active'});
+    relation(L,C,{is_participant:true,rank:2,state:'active',points:2});
+    const match=await call(create,C,{ladder_id:L,challenger_id:C,defender_id:A});
+    assert.equal(match.status,201);
+    assert.equal(await departAccount(A,context),undefined);
+    assert.equal(get(match.jsonBody.subject,A).result,'forfeiter');
+    assert.equal(get(L,C).rank,1);
+    assert.equal(get(L,ADMIN).is_admin,true);
+    assert.equal(get(L,A).is_admin,false);
+    mirrored();
+});

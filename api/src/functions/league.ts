@@ -128,6 +128,23 @@ async function withLeagueGuard<T>(league: Row, context: InvocationContext,
     }
 }
 
+export async function forfeitLeagueMatches(id: string, caller: string, context: InvocationContext) {
+    const league = await get("league", id);
+    if (!league || league.state !== "active") return true;
+    return withLeagueGuard(league, context, async renew => {
+        for (const side of await relations(caller)) {
+            if (!side.rowKey.startsWith("match_") || ![1, 2].includes(Number(side.slot))) continue;
+            if (!await get(id, side.rowKey)) continue;
+            await renew();
+            const match = await get("match", side.rowKey);
+            if (!match || !["active", "pending"].includes(String(match.state))) continue;
+            if (match.pending_league_result) await recoverResult(match);
+            else await saveMatchResult(match, 2 - Number(side.slot), false, []);
+        }
+        return true;
+    });
+}
+
 async function publishLeagueRounds(season: Row, context: InvocationContext, renew: () => Promise<void>, clubId: string) {
     await doGuidsToPrivate(clubId);
     await client.updateEntity({ partitionKey: "season", rowKey: season.rowKey,

@@ -1,28 +1,56 @@
+import { relations } from "../services/clubEntityRequests";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { withOpenComp, clearSeed, entrantRows, entryUsers, props, reply, saveMembership } from "../services/compActions";
+import { type CompRequest, withCompetitionMember, score, get, repairResult, withOpenComp, clearSeed, entrantRows, entryUsers, props, reply, saveMembership } from "../services/compActions";
 
 export async function compLeave(request: HttpRequest, context: InvocationContext) {
-    return withOpenComp(request, context, false, async ({ id, elim, caller, mine, members }) => {
-        if (mine?.state === "rejecting") return reply(409, "The join request is being removed");
-        if (!mine) return reply(409, "This player is not an accepted entrant");
-        if (elim.format === "doubles" && mine.is_participant === true) {
-            const entrants = entrantRows(elim, members);
-            for (const pair of entrants) {
-                const users = await entryUsers(pair.rowKey);
-                if (!users.includes(caller)) continue;
-                const changes = clearSeed(entrants, pair, { state: "left", is_participant: false });
-                for (const member of members.filter(row => users.includes(row.rowKey))) {
-                    changes.set(member.rowKey, {
-                        ...props(member), state: member.rowKey === caller ? "left" : "pending", is_participant: false,
-                    });
-                }
-                await saveMembership(id, changes);
-                return reply(200, "Pair withdrawn", id);
+    return withOpenComp(request, context, false, withdrawEntry);
+}
+
+async function withdrawEntry({ id, elim, caller, mine, members }: CompRequest) {
+    if (mine?.state === "rejecting") return reply(409, "The join request is being removed");
+    if (!mine) return reply(409, "This player is not an accepted entrant");
+    if (elim.format === "doubles" && mine.is_participant === true) {
+        const entrants = entrantRows(elim, members);
+        for (const pair of entrants) {
+            const users = await entryUsers(pair.rowKey);
+            if (!users.includes(caller)) continue;
+            const changes = clearSeed(entrants, pair, { state: "left", is_participant: false });
+            for (const member of members.filter(row => users.includes(row.rowKey))) {
+                changes.set(member.rowKey, {
+                    ...props(member), state: member.rowKey === caller ? "left" : "pending", is_participant: false,
+                });
             }
-            return reply(409, "Doubles pair not found");
+            await saveMembership(id, changes);
+            return reply(200, "Pair withdrawn", id);
         }
-        await saveMembership(id, clearSeed(members, mine, { state: "left", is_participant: false }));
-        return reply(200, "Entry withdrawn", id);
+        return reply(409, "Doubles pair not found");
+    }
+    await saveMembership(id, clearSeed(members, mine, { state: "left", is_participant: false }));
+    return reply(200, "Entry withdrawn", id);
+}
+
+export async function leaveCompetition(id: string, caller: string, context: InvocationContext) {
+    return withCompetitionMember(id, caller, {}, async input => {
+        const { elim, mine, renewGuard } = input;
+        if (!mine) return reply(200, "Entry already withdrawn");
+        if (elim.state === "open" && (mine.is_participant || mine.state === "pending"))
+            return withdrawEntry(input);
+        if (typeof elim.pending_result === "string")
+            await repairResult(id, JSON.parse(elim.pending_result), context);
+        if (elim.state === "active" && mine.is_participant) {
+            for (const link of await relations(caller)) {
+                if (!link.rowKey.startsWith("match_") || !await get(id, link.rowKey)) continue;
+                await renewGuard();
+                if ((await get("match", link.rowKey))?.state !== "active") continue;
+                const sides = await relations(link.rowKey);
+                const result = await score(elim, link.rowKey, caller, false, "forfeit", {
+                    first_id: sides.find(side => side.slot === 1)?.rowKey,
+                    second_id: sides.find(side => side.slot === 2)?.rowKey
+                }, context);
+                if (result.status !== 200) return result;
+            }
+        }
+        return reply(200, "Competition matches settled");
     });
 }
 

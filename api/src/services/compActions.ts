@@ -527,7 +527,7 @@ export async function score(
     return reply(200, message, matchId);
 }
 
-type CompRequest = {
+export type CompRequest = {
     id: string;
     elim: Row;
     caller: string;
@@ -558,9 +558,15 @@ export async function withComp(request: HttpRequest, context: InvocationContext,
     } catch (error) {
         return signatureFailure(error);
     }
+    return withCompetitionMember(request.params.comp_id, caller, data, run);
+}
+
+// Internal callers have already verified the account owner.
+export async function withCompetitionMember(
+    id: string, caller: string, data: Record<string, unknown>, run: (input: CompRequest) => Promise<HttpResponseInit>
+): Promise<HttpResponseInit> {
     const user = caller.startsWith("user_") ? await get("user", caller) : undefined;
     if (!user) return reply(403, "A user account is required");
-    const id = request.params.comp_id;
     if (!id?.startsWith("comp_")) return reply(400, "Select a competition");
     const elim = await get("comp", id);
     if (!elim) return reply(404, "Competition not found");

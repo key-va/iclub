@@ -1,3 +1,4 @@
+import { bootstrapUser, departAccount } from "../services/accountDeparture";
 import { signatureFailure } from "../services/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
@@ -45,9 +46,15 @@ export async function userDelete(request: HttpRequest, context: InvocationContex
     }
 
     // 2. Only a user may delete themselves
-    if (caller_id !== userId) {
+    if (!caller_id.startsWith("user_") || caller_id !== userId) {
         return { status: 403, jsonBody: { success: false, message: "Only the account owner can delete this account" } };
     }
+
+    if (userId === bootstrapUser)
+        return { status: 403, jsonBody: { success: false, message: "The bootstrap account cannot be deleted" } };
+
+    const blocked = await departAccount(userId, context);
+    if (blocked) return blocked;
 
     // 3. Keep the user's entity and relations (history such as matches still refers to them),
     // but anonymise the name.

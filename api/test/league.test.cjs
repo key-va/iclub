@@ -357,3 +357,23 @@ test('league admins can edit the name and image without changing league settings
     assert.ok(saved.image_updated_at > 0);
     assert.deepEqual(images.get(`${league}.jpg`), image);
 });
+
+test('account departure settles outstanding league fixtures without changing completed results', async () => {
+    const { forfeitLeagueMatches } = require('../dist/src/functions/league');
+    await save('league','league_exit',{state:'active'});
+    for (const state of ['active','pending','complete']) {
+        const id = 'match_exit_' + state;
+        await save('match',id,{state});
+        await link('league_exit',id);
+        await link(id,'user_exit',{role:'competitor',slot:1});
+        await link(id,'user_stay',{role:'competitor',slot:2});
+    }
+    assert.equal(await forfeitLeagueMatches('league_exit','user_exit',context),true);
+    for (const state of ['active','pending']) {
+        const id = 'match_exit_' + state;
+        assert.equal((await get('match',id)).state,'complete');
+        assert.equal((await get(id,'user_exit')).result,'forfeiter');
+        assert.equal((await get(id,'user_stay')).result,'winner');
+    }
+    assert.equal((await get('match_exit_complete','user_exit')).result,undefined);
+});

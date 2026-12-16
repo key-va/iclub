@@ -1034,3 +1034,16 @@ test("comp admins can edit pending names and icons without changing competition 
     assert.equal((await elimCall(id, "activate", clubAdmin)).status, 200);
     assert.equal((await elimCall(id, "update", elimAdmin, { name: "Late edit" })).status, 409);
 });
+
+test("account departure forfeits a live competition match through the normal draw", async () => {
+    const { leaveCompetition } = require("../dist/src/functions/compLeave");
+    const id = await openElim();
+    await enterElim(id, ["user_member", "user_applicant", "user_visitor", "user_otheradmin"]);
+    await elimCall(id, "draw", elimAdmin);
+    const match = elimBracketId("match", id, 1, 1);
+    const { first_id, second_id } = scores(match, 8, 1);
+    assert.equal((await leaveCompetition(id, first_id, context)).status, 200);
+    assert.equal(get("match", match).state, "complete");
+    assert.equal(get(match, first_id).result, "forfeiter");
+    assert.equal(get(match, second_id).result, "winner");
+});

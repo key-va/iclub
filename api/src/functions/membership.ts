@@ -90,7 +90,22 @@ export async function membershipAction(
 	if (typeof target !== 'string' || !target.startsWith('user_')) return reply(400, 'Select a member');
 	if (removeMember && (await get(id, caller_id))?.is_admin !== true)
 		return reply(403, 'Only a group admin can remove a member');
-	if (type === 'team' && (await links(id)).some(row => row.rowKey.startsWith('group_')))
+	return updateMembership(id, target, type, action, context, removeMember ? caller_id : undefined);
+}
+
+// Account deletion already verified the owner and arranged a replacement administrator.
+export async function leaveForAccountDeletion(
+	id: string, target: string, type: 'ladder' | 'team' | 'group', context: InvocationContext
+) {
+	return updateMembership(id, target, type, 'leave', context, undefined, true);
+}
+
+async function updateMembership(
+	id: string, target: string, type: 'ladder' | 'team' | 'group',
+	action: 'away' | 'return' | 'leave', context: InvocationContext,
+	removeMember?: string, deleting = false
+) {
+	if (!deleting && type === 'team' && (await links(id)).some(row => row.rowKey.startsWith('group_')))
 		return reply(409, 'Manage membership on the group page');
 
 	const entity = await get(type, id);
@@ -119,7 +134,7 @@ export async function membershipAction(
 		throw error;
 	}
 	try {
-		if (removeMember && (await get(id, caller_id))?.is_admin !== true)
+		if (removeMember && (await get(id, removeMember))?.is_admin !== true)
 			return reply(403, 'Only a group admin can remove a member');
 		const current = await get(id, target);
 		if (current?.state === 'rejecting') return reply(409, 'The join request is being removed');
@@ -132,7 +147,8 @@ export async function membershipAction(
 			action,
 			entity,
 			current,
-			target
+			target,
+			deleting
 		);
 		return removeMember && response.status === 200 ? reply(200, 'Member removed from the group', id) : response;
 	} finally {
@@ -154,7 +170,8 @@ async function changeMembership(
 	action: 'away' | 'return' | 'leave',
 	entity: Row,
 	mine: Row,
-	caller_id: string
+	caller_id: string,
+	deleting: boolean
 ): Promise<HttpResponseInit> {
 	const all = await links(id);
 	let competitor = caller_id;
@@ -171,13 +188,14 @@ async function changeMembership(
 			}
 		}
 	}
+	const leaving = deleting ? [caller_id] : users;
 	if (
 		action === 'leave' &&
-		all.some((row) => users.includes(row.rowKey) && admin(row)) &&
+		all.some((row) => leaving.includes(row.rowKey) && admin(row)) &&
 		!all.some(
 			(row) =>
 				row.rowKey.startsWith('user_') &&
-				!users.includes(row.rowKey) &&
+				!leaving.includes(row.rowKey) &&
 				admin(row)
 		)
 	)
@@ -225,7 +243,7 @@ async function changeMembership(
 		}
 	}
 	if (action === 'leave') {
-		if (type === 'group') await removeCurrentTeamMember(id, caller_id);
+		if (type === 'group' && !deleting) await removeCurrentTeamMember(id, caller_id);
 		if (type === 'ladder') {
 			const current = attrs((await get(id, competitor)) ?? {});
 			delete current.rank;
@@ -233,7 +251,7 @@ async function changeMembership(
 			await doUpsertRelation(id, competitor, {
 				...current,
 				is_participant: false,
-				state: 'left'
+				state: deleting && competitor !== caller_id ? 'retired' : 'left'
 			});
 			const rankedType = entity.format === 'doubles' ? 'pair_' : 'user_';
 			const standings = (await links(id))
@@ -255,6 +273,10 @@ async function changeMembership(
 			const membership = attrs((await get(id, user)) ?? {});
 			delete membership.rank;
 			delete membership.points;
+			if (deleting && user !== caller_id) {
+				await doUpsertRelation(id, user, { ...membership, is_participant: false, state: 'pending' });
+				continue;
+			}
 			delete membership.role;
 			await doUpsertRelation(id, user, {
 				...membership,
@@ -300,7 +322,7 @@ async function changeMembership(
 			});
 		}
 	}
-	await doGuidsToPrivate();
+	if (!deleting) await doGuidsToPrivate();
 	for (const notification of notifications)
 		await doSendPush(notification, context);
 	return reply(

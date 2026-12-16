@@ -300,13 +300,15 @@
 			<button class="blue" aria-label="logout" onclick={logout}>
 				<p>logout</p>
 			</button>
-			<ActionConfirmation
-				inline
-				name="delete"
-				message="delete your account? this cannot be undone"
-				action={() => deleteUser(userId)}
-				onsuccess={clearSession}
-			/>
+			{#if userId !== 'user_0000-00-00_00-00-00_bootstrap0uz'}
+				<ActionConfirmation
+					inline
+					name="delete"
+					message="delete your account? this cannot be undone"
+					action={() => deleteUser(userId)}
+					onsuccess={clearSession}
+				/>
+			{/if}
 		</HiddenOptions>
 	{:else}
 		<NotFound waitForGraph />
