@@ -93,7 +93,7 @@ test('background success is silent, failures log, and storage errors preserve re
     await assert.rejects(invoke('systemAbout', 'system/about', () => { throw Error('private details'); }), /private details/);
     assert.equal(rows[0].message, 'Unexpected server error');
     fail = true;
-    const result = { status: 200, jsonBody: { success: true, subject: '/login', message: 'Account removed' } };
+    const result = { status: 200, jsonBody: { success: true, subject: 'LOGIN', message: 'Account removed' } };
     assert.equal(await invoke('userDelete', 'user/user_a/delete', () => result, { user_id: 'user_a' }), result);
     assert.equal(warnings, 1);
 });

@@ -205,13 +205,11 @@ export function createMessage(parentId: string, text: string) {
 	return mutate('message/create', { [`${type}_id`]: parentId, text });
 }
 
-// API subjects may identify an entity or a local destination for flows such as deletion.
+// The app owns routes for destinations without an entity.
 export function navigationHref(subject: string): string {
-	if (subject.startsWith('/')) {
-		if (subject.startsWith('//') || subject.includes('\\'))
-			throw new Error('Invalid navigation subject');
-		return subject;
-	}
+	if (subject === 'LOGIN') return '/login';
+	if (!subject.includes('_') || /[/\\?#]/.test(subject))
+		throw new Error('Invalid navigation subject');
 	return hrefOf(subject);
 }
 

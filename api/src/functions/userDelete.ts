@@ -90,7 +90,7 @@ export async function userDelete(request: HttpRequest, context: InvocationContex
         jsonBody: {
             success: true,
             message: "Account deleted",
-            subject: "/login"
+            subject: "LOGIN"
         }
     };
 }

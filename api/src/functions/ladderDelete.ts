@@ -93,7 +93,7 @@ export async function ladderDelete(request: HttpRequest, context: InvocationCont
         jsonBody: {
             success: true,
             message: "Ladder deleted",
-            subject: clubs.length === 1 ? `/club/${clubs[0]}` : "/"
+            subject: clubs.length === 1 ? clubs[0] : caller_id
         }
     };
 }

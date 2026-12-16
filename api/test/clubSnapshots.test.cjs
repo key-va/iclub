@@ -140,7 +140,7 @@ test('HTTP mutations return only the subject and its visible outgoing rows, isol
     const team = await invoke('https://a.example', { ...success(), subject: 'team_a', data: { team_id: 'team_a' } });
     assert.deepEqual(team.jsonBody.data.map(row => row.rk), ['team_a', 'club_a']);
     assert.equal((await invoke('https://a.example', { ...success(), subject: 'team_b' })).jsonBody.data, undefined);
-    assert.equal((await invoke('https://a.example', { ...success(), subject: '/login' })).jsonBody.data, undefined);
+    assert.equal((await invoke('https://a.example', { ...success(), subject: 'LOGIN' })).jsonBody.data, undefined);
     assert.equal((await invoke('https://a.example', { success: false, subject: 'DEVICE_REVOKED' })).jsonBody.data, undefined);
     const identity = { user_id: 'user_member', device_id: 'device_test' };
     assert.deepEqual((await invoke('https://a.example', { ...success(), data: identity }, true, 'userLogin')).jsonBody.data, identity);

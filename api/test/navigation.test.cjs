@@ -9,6 +9,8 @@ class TableClient {
     async *listEntities({ queryOptions } = {}) {
         if (this.table === 'guids' && queryOptions?.filter?.endsWith('ladder_test'))
             yield { partitionKey: 'ladder_test', rowKey: 'club_test' };
+        if (this.table === 'guids' && queryOptions?.filter?.endsWith('ladder_shared'))
+            for (const rowKey of ['club_a', 'club_b']) yield { partitionKey: 'ladder_shared', rowKey };
     }
     async deleteEntity(pk, rk) { writes.push([this.table, pk, rk]); }
 }
@@ -30,15 +32,19 @@ const request = (caller, params) => ({ params, url: 'https://example.test/api/de
     json: async () => ({ caller_id: caller, device_id: 'device_test', signature: 'mocked' }) });
 const context = { log() {} };
 
-test('successful deletion returns a real local destination while retaining cleanup behaviour', async () => {
+test('successful deletion returns an entity ID or navigation code while retaining cleanup behaviour', async () => {
     writes.length = 0;
     const user = await userDelete(request('user_self', { user_id: 'user_self' }), context);
     assert.equal(user.status, 200);
-    assert.equal(user.jsonBody.subject, '/login');
+    assert.equal(user.jsonBody.subject, 'LOGIN');
     assert.equal(writes.find(row => row[0] === 'doUpsertEntity')[3].name, 'User Removed');
     const ladder = await ladderDelete(request('user_admin', { ladder_id: 'ladder_test' }), context);
     assert.equal(ladder.status, 200);
-    assert.equal(ladder.jsonBody.subject, '/club/club_test');
+    assert.equal(ladder.jsonBody.subject, 'club_test');
+    for (const ladder_id of ['ladder_shared', 'ladder_unlinked']) {
+        const result = await ladderDelete(request('user_admin', { ladder_id }), context);
+        assert.equal(result.jsonBody.subject, 'user_admin');
+    }
     assert.ok(writes.some(row => row[0] === 'guids' && row[1] === 'ladder' && row[2] === 'ladder_test'));
 });
 

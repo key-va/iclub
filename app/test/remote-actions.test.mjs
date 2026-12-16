@@ -176,10 +176,12 @@ test('OTP challenge and verification use unsigned requests before authentication
     assert.equal(replies.length, 0);
 });
 
-test('confirmation destinations come from entity IDs or safe local API paths', () => {
+test('confirmation destinations come from entity IDs or navigation codes', () => {
     assert.equal(remote.navigationHref('user_one'), '/user/user_one');
-    assert.equal(remote.navigationHref('/browse'), '/browse');
-    assert.equal(remote.navigationHref('/login'), '/login');
+    assert.equal(remote.navigationHref('club_test'), '/club/club_test');
+    assert.throws(() => remote.navigationHref('/club/club_test'), /Invalid navigation/);
+    assert.throws(() => remote.navigationHref('UNKNOWN'), /Invalid navigation/);
+    assert.equal(remote.navigationHref('LOGIN'), '/login');
     assert.throws(() => remote.navigationHref('//outside.example'), /Invalid navigation/);
 });
 
