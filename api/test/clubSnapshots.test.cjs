@@ -14,6 +14,7 @@ Module._load = function (id, ...args) {
     if (id === '@azure/data-tables') return {
         odata: (parts, ...values) => ({ values }),
         TableClient: class {
+            async createEntity() {}
             async *listEntities() {
                 for (const { pk, rk, ...values } of rows)
                     yield { partitionKey: pk, rowKey: rk, ...values };
@@ -124,7 +125,7 @@ test('HTTP mutations return only the subject and its visible outgoing rows, isol
             }
         };
         wrap(hook);
-        return hook.functionHandler({ method: 'POST', headers: new Headers({ origin }) });
+        return hook.functionHandler({ method: 'POST', url: 'https://api.example/api/user/user_member/update', headers: new Headers({ origin }) });
     };
     const success = () => ({ success: true, message: 'Saved', subject: 'user_member' });
     const [a, b] = await Promise.all([

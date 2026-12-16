@@ -133,6 +133,8 @@ When adding a new endpoint:
    - optional `subject: string` for a successful entity ID or local route, or a machine-readable error code on failure
    - optional `data` for endpoint payloads. For graph actions the HTTP hook returns the subject entity followed by all rows with `pk === subject` in the requesting club's published snapshot. Login, registration and club provisioning keep their dedicated payloads. The app still refreshes the complete graph after mutations.
 
+The HTTP hook appends activity to the private `logs` table. Partition by verified caller, successful login/signup user ID or `anonymous_YYYY-MM-DD` UTC. Use `doNewGuid("log")` for RowKey. Keep only action, optional subject, success and the response message. Never put credentials or sensitive diagnostics in response messages. Do not log request bodies, response data or HTTP status. Successful about, manifest and blob access calls are skipped. Logging failures must not change the response.
+
 Do not introduce new storage abstractions unless a real gap is proven.
 
 ---

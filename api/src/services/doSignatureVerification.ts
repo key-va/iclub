@@ -1,3 +1,4 @@
+import { recordVerifiedCaller } from "./requestScope";
 import { DeviceSignatureError } from "./signatureError";
 import { InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
@@ -125,6 +126,7 @@ export async function doSignatureVerification(
     if (!isValid) {
         throw new DeviceSignatureError("Invalid signature");
     }
+    recordVerifiedCaller(input.callerId);
 }
 
 
@@ -139,4 +141,5 @@ export function doBotVerification(input: { callerId?: unknown; signature?: unkno
     if (!key || /^@Microsoft\.KeyVault\(/i.test(key)) throw new Error("Bot key is not configured");
     const digest = (value: string) => crypto.createHash("sha256").update(value, "utf8").digest();
     if (!crypto.timingSafeEqual(digest(input.signature), digest(key))) throw new Error("Invalid bot key");
+    recordVerifiedCaller(input.callerId);
 }

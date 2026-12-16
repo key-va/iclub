@@ -1,13 +1,11 @@
-import { AsyncLocalStorage } from "node:async_hooks";
+import { requestScope } from "./requestScope";
 import type { InvocationContext } from "@azure/functions";
 import type { GraphRow } from "./doGuidsToPrivate";
 
 // A publication can build many club graphs. Keep only this request's origin.
-interface RequestGraph { origin: string; snapshot?: GraphRow[] }
-const scope = new AsyncLocalStorage<RequestGraph>();
 
 export function captureSnapshot(snapshot: GraphRow[]) {
-    const current = scope.getStore();
+    const current = requestScope.getStore();
     if (!current) return;
     const club = snapshot[0];
     if (club?.pk === "club" && club.url && current.origin === `https://${club.url}`)
@@ -20,12 +18,13 @@ export function subjectRows(snapshot: GraphRow[], id: string): GraphRow[] {
     return entity ? [entity, ...snapshot.filter(row => row.pk === id)] : [];
 }
 
-export async function withSubjectRows<T>(origin: string, run: () => T | Promise<T>, context: InvocationContext) {
-    const current: RequestGraph = { origin };
-    const result = await scope.run(current, run);
+export async function addSubjectRows(result: unknown, context: InvocationContext) {
+    const current = requestScope.getStore();
+    if (!current?.origin) return;
+    const { origin } = current;
     const body = (result as { jsonBody?: { success?: boolean; subject?: string; data?: unknown } })?.jsonBody;
     const id = body?.subject;
-    if (body?.success !== true || typeof id !== "string" || !/^[a-z]+_/.test(id)) return result;
+    if (body?.success !== true || typeof id !== "string" || !/^[a-z]+_/.test(id)) return;
 
     try {
         // Idempotent successes may have skipped publication.
@@ -40,5 +39,4 @@ export async function withSubjectRows<T>(origin: string, run: () => T | Promise<
         // An unavailable snapshot must not turn a committed write into a failed action.
         context.warn("Could not load subject rows", id);
     }
-    return result;
 }

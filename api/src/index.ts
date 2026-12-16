@@ -1,20 +1,32 @@
-import { app } from '@azure/functions';
-
-import { withSubjectRows } from './services/subjectRows';
+import { app, type HttpRequest } from '@azure/functions';
+import { addSubjectRows } from './services/subjectRows';
+import { requestScope } from './services/requestScope';
+import { logResponse } from './services/logResponse';
 
 app.setup({
     enableHttpStream: true,
 });
 
-// Keep authentication and provisioning response payloads intact.
 app.hook.preInvocation(hook => {
-    const { functionName } = hook.invocationContext;
-    if (["userLogin", "userCreate", "clubCreate"].includes(functionName)) return;
+    const context = hook.invocationContext;
     const handler = hook.functionHandler;
     hook.functionHandler = async (...args) => {
-        const request = args[0] as { method?: string; headers?: Headers } | undefined;
-        const origin = request?.method === "POST" && request.headers?.get("origin");
-        if (!origin) return handler(...args);
-        return withSubjectRows(origin, () => handler(...args), hook.invocationContext);
+        const request = args[0] as HttpRequest;
+        if (!request?.method) return handler(...args);
+        const graphAction = request.method === "POST" &&
+            !["userLogin", "userCreate", "clubCreate"].includes(context.functionName);
+        const origin = graphAction ? request.headers.get("origin") ?? undefined : undefined;
+        return requestScope.run({ origin }, async () => {
+            let result;
+            try {
+                result = await handler(...args);
+            } catch (error) {
+                await logResponse(request, context, { jsonBody: { success: false, message: "Unexpected server error" } });
+                throw error;
+            }
+            if (origin) await addSubjectRows(result, context);
+            await logResponse(request, context, result);
+            return result;
+        });
     };
 });
