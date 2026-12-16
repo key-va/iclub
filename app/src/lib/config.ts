@@ -1,6 +1,6 @@
 // The deployment prefix is the Azure resource group name (infra/main.bicep names every
 // resource from it, e.g. storage account `${prefix}xsa`). The build workflow supplies it
-// from the AZURE_RESOURCE_GROUP variable; locally it comes from .env.
+// from the selected deployment environment; locally it comes from .env.
 const PREFIX: string | undefined = import.meta.env.VITE_PREFIX;
 
 if (!PREFIX) {
@@ -14,3 +14,7 @@ export const STRINGS_URL = `${PUBLIC_URL}/strings.json`;
 
 // Function App hosting the API
 export const API_URL: string = import.meta.env.VITE_API_URL ?? `https://${PREFIX}xfa.azurewebsites.net/api`;
+
+export const APP_NAME = import.meta.env.VITE_NAME || 'Intra Club';
+export const APP_FOREGROUND = import.meta.env.VITE_FOREGROUND || '#FF1493';
+export const APP_BACKGROUND = import.meta.env.VITE_BACKGROUND || '#00BFFF';

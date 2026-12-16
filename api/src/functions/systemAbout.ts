@@ -1,3 +1,4 @@
+import { branding } from "../services/branding";
 import { app, HttpRequest, HttpResponseInit } from "@azure/functions";
 import { doClubForOrigin } from "../services/doClubForOrigin";
 import { doWebPushConfig } from "../services/doWebPushConfig";
@@ -15,7 +16,7 @@ export async function systemAbout(request: HttpRequest): Promise<HttpResponseIni
         headers: { "Cache-Control": "no-store", Vary: "Origin" },
         jsonBody: {
             success: true,
-            message: "Intra Club is available",
+            message: `${branding.name} is available`,
             data: {
                 version: "261212",
                 WEB_PUSH_PUBLIC_KEY: doWebPushConfig()?.publicKey ?? null,

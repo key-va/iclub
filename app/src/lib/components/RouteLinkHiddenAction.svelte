@@ -8,7 +8,7 @@
 		title = 'Title',
 		description = '',
 		image = '',
-		colour = 'var(--brand-foreground, #FF1493)',
+		colour = 'var(--brand-foreground)',
 		dotLabel,
 		isWhite = false,
 		detail,

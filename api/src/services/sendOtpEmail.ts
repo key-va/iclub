@@ -1,3 +1,4 @@
+import { branding } from "./branding";
 import { errorDetails } from "./diagnostics";
 import type { InvocationContext } from "@azure/functions";
 import { EmailClient } from "@azure/communication-email";
@@ -9,14 +10,14 @@ const client = new EmailClient(
 );
 
 export function sendOtpEmail(address: string, code: string): Promise<void> {
-    return sendEmail(address, `Your Intra Club verification code is ${code}`,
-        `Your Intra Club verification code is ${code}. If you didn't request this code, you can ignore this email.`);
+    return sendEmail(address, `Your ${branding.name} verification code is ${code}`,
+        `Your ${branding.name} verification code is ${code}. If you didn't request this code, you can ignore this email.`);
 }
 
 export async function sendAccountNotice(address: string, change: "email" | number, context: InvocationContext) {
     const subject = change === "email"
-        ? "Your Intra Club email address was changed"
-        : `${change} ${change === 1 ? "device was" : "devices were"} removed from your Intra Club account`;
+        ? `Your ${branding.name} email address was changed`
+        : `${change} ${change === 1 ? "device was" : "devices were"} removed from your ${branding.name} account`;
     try {
         await sendEmail(address, subject, `${subject}. If you didn't request this, contact support by replying to this email.`);
     } catch (error: any) {
@@ -28,10 +29,10 @@ export async function sendAccountNotice(address: string, change: "email" | numbe
 async function sendEmail(address: string, subject: string, message: string): Promise<void> {
     const abortSignal = AbortSignal.timeout(25_000);
     const poller = await client.beginSend({
-        senderAddress: "bot@intra.club",
-        replyTo: [{ address: "bot@intra.club", displayName: "Intra Club Bot" }],
+        senderAddress: branding.email,
+        replyTo: [{ address: branding.email, displayName: `${branding.name} Bot` }],
         recipients: { to: [{ address }] },
-        content: { subject, plainText: `${message}\n\nThanks,\n🤖 Intra Club Bot` },
+        content: { subject, plainText: `${message}\n\nThanks,\n🤖 ${branding.name} Bot` },
         disableUserEngagementTracking: true
     }, { abortSignal, updateIntervalInMs: 1000 });
     const result = await poller.pollUntilDone({ abortSignal });

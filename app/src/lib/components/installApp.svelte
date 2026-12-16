@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { APP_NAME } from '#lib/config.ts';
 	import { installed } from '#lib/stores/installed.ts';
 
 	function isIos(): boolean {
@@ -29,7 +30,7 @@
 			</div>
 			<div class="row left">
 				<p class="info">
-					Intra Club is designed as a Progressive Web App (PWA). Install it on
+					{APP_NAME} is designed as a Progressive Web App (PWA). Install it on
 					your device for the best experience.
 				</p>
 			</div>

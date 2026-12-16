@@ -1,3 +1,5 @@
+const appName = 'Intra Club';
+
 self.addEventListener('install', (event) => event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
@@ -5,7 +7,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil((async () => {
     let payload = {};
     try { payload = event.data?.json() || {}; } catch {}
-    await self.registration.showNotification(payload.title || 'Intra Club', {
+    await self.registration.showNotification(payload.title || appName, {
       body: payload.body || 'You have a new update',
       icon: payload.icon || '/favicons/favicon-192.png',
       badge: payload.badge,

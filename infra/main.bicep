@@ -6,6 +6,23 @@
  @description('Azure region inherited from the target resource group')
  param location string = resourceGroup().location
 
+ param domain string
+ param corsAllOrigins bool
+ param branding {
+   name: string
+   email: string
+   foreground: string
+   background: string
+   hostname: string
+ }
+
+ var allowedOrigins = corsAllOrigins ? ['*'] : [
+   'https://${domain}'
+   'https://*.${domain}'
+   'https://${staticWebApp.properties.defaultHostname}'
+   'http://localhost:5173'
+ ]
+
  var prefix = resourceGroup().name
 
  // -----------------------------------------------------------------------------
@@ -89,11 +106,7 @@
      cors: {
        corsRules: [
          {
-           allowedOrigins: [
-             'https://*.intra.club'
-             'https://${staticWebApp.properties.defaultHostname}'
-             'http://localhost:5173'
-           ]
+           allowedOrigins: allowedOrigins
            allowedMethods: [
              'GET'
              'HEAD'
@@ -214,11 +227,7 @@
        linuxFxVersion: 'NODE|22'
 
        cors: {
-         allowedOrigins: [
-           'https://*.intra.club'
-           'https://${staticWebApp.properties.defaultHostname}'
-           'http://localhost:5173'
-         ]
+         allowedOrigins: allowedOrigins
        }
 
        appSettings: [
@@ -245,6 +254,26 @@
          {
            name: 'RESOURCE_GROUP_PREFIX'
            value: prefix
+         }
+         {
+           name: 'APP_NAME'
+           value: branding.name
+         }
+         {
+           name: 'APP_EMAIL'
+           value: branding.email
+         }
+         {
+           name: 'APP_FOREGROUND'
+           value: branding.foreground
+         }
+         {
+           name: 'APP_BACKGROUND'
+           value: branding.background
+         }
+         {
+           name: 'WEB_PUSH_SUBJECT'
+           value: 'https://${branding.hostname}'
          }
          {
            name: 'INTRA_CLUB_BOT_KEY'

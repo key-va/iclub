@@ -6,6 +6,7 @@ on:
       - main
       - next
     paths:
+      - 'config.json'
       - 'infra/**'
       - '.github/workflows/infra.yml'
 
@@ -24,6 +25,22 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Select deployment environment
+        id: config
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/main || "$GITHUB_REF" == refs/heads/next ]] || exit 1
+          group=$(jq -er --arg branch "$GITHUB_REF_NAME" '.environments[$branch].resource_group | strings | select(test("^[a-z0-9]+$"))' config.json)
+          if [[ "$GITHUB_REF_NAME" == next && "$group" != "$GITHUB_REF_NAME" ]]; then
+            echo "::error::The next branch must deploy to the next resource group"
+            exit 1
+          fi
+          echo "group=$group" >> "$GITHUB_OUTPUT"
+          jq -e --arg branch "$GITHUB_REF_NAME" '{
+            branding: {value: {name, email, foreground, background, hostname: .environments[$branch].hostname}},
+            domain: {value: .domain},
+            corsAllOrigins: {value: .cors_all_origins}
+          }' config.json > "$RUNNER_TEMP/parameters.json"
+
       - name: Login to Azure
         uses: azure/login@v2
         with:
@@ -34,12 +51,13 @@ jobs:
       - name: Validate Bicep
         run: |
           az deployment group validate \
-            --resource-group ${{ github.ref_name == 'next' && 'next' || vars.AZURE_RESOURCE_GROUP }} \
-            --template-file infra/main.bicep
+            --resource-group ${{ steps.config.outputs.group }} \
+            --template-file infra/main.bicep \
+            --parameters "@$RUNNER_TEMP/parameters.json"
 
       - name: Wait for the SAS route before closing anonymous access
         env:
-          RESOURCE_GROUP_PREFIX: ${{ github.ref_name == 'next' && 'next' || vars.AZURE_RESOURCE_GROUP }}
+          RESOURCE_GROUP_PREFIX: ${{ steps.config.outputs.group }}
         run: |
           subscription=$(az account show --query id -o tsv)
           private="/subscriptions/$subscription/resourceGroups/$RESOURCE_GROUP_PREFIX/providers/Microsoft.Storage/storageAccounts/${RESOURCE_GROUP_PREFIX}xsa/blobServices/default/containers/private"
@@ -68,12 +86,13 @@ jobs:
       - name: Deploy Bicep
         run: |
           az deployment group create \
-            --resource-group ${{ github.ref_name == 'next' && 'next' || vars.AZURE_RESOURCE_GROUP }} \
+            --resource-group ${{ steps.config.outputs.group }} \
             --name infra \
-            --template-file infra/main.bicep
+            --template-file infra/main.bicep \
+            --parameters "@$RUNNER_TEMP/parameters.json"
       - name: Verify snapshot container access
         env:
-          RESOURCE_GROUP_PREFIX: ${{ github.ref_name == 'next' && 'next' || vars.AZURE_RESOURCE_GROUP }}
+          RESOURCE_GROUP_PREFIX: ${{ steps.config.outputs.group }}
         run: |
           subscription=$(az account show --query id -o tsv)
           storage="/subscriptions/$subscription/resourceGroups/$RESOURCE_GROUP_PREFIX/providers/Microsoft.Storage/storageAccounts/${RESOURCE_GROUP_PREFIX}xsa/blobServices/default/containers"

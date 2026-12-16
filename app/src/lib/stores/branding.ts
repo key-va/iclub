@@ -2,16 +2,16 @@ import { browser } from '$app/env';
 import { derived } from 'svelte/store';
 import { guids, type GuidRow } from '#lib/stores/guids.ts';
 import { publicClub } from '#lib/stores/club.ts';
-import { PUBLIC_URL } from '#lib/config.ts';
+import { PUBLIC_URL, APP_NAME, APP_FOREGROUND, APP_BACKGROUND } from '#lib/config.ts';
 
 export function brandingForHost(items: GuidRow[], hostname: string) {
 	const club = items.find(row => row.pk === 'club' && typeof row.url === 'string' && row.url.toLowerCase() === hostname.toLowerCase());
 	const colour = (value: unknown, fallback: string) => typeof value === 'string' && /^#[\da-f]{6}$/i.test(value) ? value : fallback;
 	return {
 		clubId: club?.rk ?? null,
-		name: club?.name || 'Intra Club',
-		foreground: colour(club?.foreground, '#FF1493'),
-		background: colour(club?.background, '#00BFFF'),
+		name: club?.name || APP_NAME,
+		foreground: colour(club?.foreground, APP_FOREGROUND),
+		background: colour(club?.background, APP_BACKGROUND),
 		foregroundText: colour(club?.foreground_text, '#FFFFFF'),
 		backgroundText: colour(club?.background_text, '#FFFFFF'),
 		icon: club ? `${PUBLIC_URL}/${club.rk}.jpg` : '/favicons/icon-00.png',

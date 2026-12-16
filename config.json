@@ -1,0 +1,18 @@
+{
+    "name": "Intra Club",
+    "domain": "intra.club",
+    "email": "bot@intra.club",
+    "foreground": "#FF1493",
+    "background": "#00BFFF",
+    "cors_all_origins": false,
+    "environments": {
+        "main": {
+            "resource_group": "iclub",
+            "hostname": "app.intra.club"
+        },
+        "next": {
+            "resource_group": "next",
+            "hostname": "next.intra.club"
+        }
+    }
+}

@@ -1,3 +1,4 @@
+import { branding } from "../services/branding";
 import { randomUUID } from "node:crypto";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { TableClient } from "@azure/data-tables";
@@ -112,7 +113,7 @@ export function matchCourtBook(request: HttpRequest, context: InvocationContext)
         } catch (error) {
             if (submitted)
                 return reply(502, "The booking may have succeeded. Refresh the match and check Play Tennis before trying again");
-            const message = error instanceof Error && error.message === "Only free Play Tennis bookings can be confirmed in Intra Club"
+            const message = error instanceof Error && error.message === `Only free Play Tennis bookings can be confirmed in ${branding.name}`
                 ? error.message : "Play Tennis could not prepare this court booking";
             return reply(502, message);
         } finally {

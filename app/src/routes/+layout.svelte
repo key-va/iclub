@@ -6,7 +6,7 @@
 	import '#lib/style.css';
 	import { onMount } from 'svelte';
 	import { beforeNavigate, goto, onNavigate } from '$app/navigation';
-	import { API_URL } from '#lib/config.ts';
+	import { API_URL, APP_NAME } from '#lib/config.ts';
 	import { guids, nameOf, hrefOf, imageOf, entityOf } from '#lib/stores/guids.ts';
 	import { local, restoreLocalData } from '#lib/stores/local.ts';
 	import { startPush } from '#lib/stores/push.ts';
@@ -239,7 +239,7 @@
 <div class="footer">
 	<div class="row left">
 		<p class="truncate">
-			<strong>Intra Club</strong>{#if version}<br />v{version}{/if}
+			<strong>{APP_NAME}</strong>{#if version}<br />v{version}{/if}
 		</p>
 	</div>
 </div>

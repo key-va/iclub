@@ -286,7 +286,7 @@
 		inset: 0;
 		width: 100vw;
 		height: 100vh;
-		background: var(--brand-foreground, #ff1493);
+		background: var(--brand-foreground);
 		color: white;
 		z-index: 10;
 		overflow: hidden;

@@ -1,3 +1,4 @@
+import { branding } from "./branding";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
@@ -20,9 +21,9 @@ export async function doClubForOrigin(origin: string) {
         return {
             clubId: row.rowKey,
             entity: { ...attributes, pk: "club", rk: row.rowKey },
-            name: String(row.name || "Intra Club"),
-            foreground: colour(row.foreground, "#FF1493"),
-            background: colour(row.background, "#00BFFF"),
+            name: String(row.name || branding.name),
+            foreground: colour(row.foreground, branding.foreground),
+            background: colour(row.background, branding.background),
             foregroundText: colour(row.foreground_text, "#FFFFFF"),
             backgroundText: colour(row.background_text, "#FFFFFF"),
             icon: `https://${storage}.blob.core.windows.net/public/${row.rowKey}.jpg`,

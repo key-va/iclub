@@ -1,3 +1,4 @@
+import { branding } from "./branding";
 import { DefaultAzureCredential } from "@azure/identity";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
@@ -185,7 +186,7 @@ export async function preparePlayTennisBooking(
     if (preview.status !== 200 || !confirmForm || !slotVerified || !fields.get("__RequestVerificationToken"))
         throw new Error("Play Tennis could not prepare this court booking");
     if (cost === null || cost.trim() === "" || Number(cost) !== 0)
-        throw new Error("Only free Play Tennis bookings can be confirmed in Intra Club");
+        throw new Error(`Only free Play Tennis bookings can be confirmed in ${branding.name}`);
     const target = new URL(attribute(confirmForm[1], "action")!, preview.url);
     if (target.origin !== venueOrigin || target.pathname.toLowerCase() !== `${bookingPath}/ConfirmBooking`.toLowerCase())
         throw new Error("Unexpected Play Tennis confirmation address");

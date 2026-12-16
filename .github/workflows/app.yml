@@ -4,6 +4,7 @@ on:
   push:
     branches: [main, next]
     paths:
+      - 'config.json'
       - 'app/**'
       - '.github/workflows/app.yml'
   workflow_dispatch:
@@ -19,6 +20,19 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Select deployment environment
+        id: config
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/main || "$GITHUB_REF" == refs/heads/next ]] || exit 1
+          group=$(jq -er --arg branch "$GITHUB_REF_NAME" '.environments[$branch].resource_group | strings | select(test("^[a-z0-9]+$"))' config.json)
+          if [[ "$GITHUB_REF_NAME" == next && "$group" != "$GITHUB_REF_NAME" ]]; then
+            echo "::error::The next branch must deploy to the next resource group"
+            exit 1
+          fi
+          echo "group=$group" >> "$GITHUB_OUTPUT"
+          jq -e '(.name | length > 0 and (test("[\\r\\n]") | not)) and ([.foreground, .background] | all(test("^#[a-fA-F0-9]{6}$")))' config.json > /dev/null
+          jq -r '"VITE_NAME=\(.name)\nVITE_FOREGROUND=\(.foreground)\nVITE_BACKGROUND=\(.background)"' config.json >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v4
         with:
@@ -39,7 +53,10 @@ jobs:
       - name: Build app
         working-directory: app
         env:
-          VITE_PREFIX: ${{ github.ref_name == 'next' && 'next' || vars.AZURE_RESOURCE_GROUP }}
+          VITE_NAME: ${{ steps.config.outputs.VITE_NAME }}
+          VITE_FOREGROUND: ${{ steps.config.outputs.VITE_FOREGROUND }}
+          VITE_BACKGROUND: ${{ steps.config.outputs.VITE_BACKGROUND }}
+          VITE_PREFIX: ${{ steps.config.outputs.group }}
         run: npm run build
 
       - name: Login to Azure
@@ -53,8 +70,8 @@ jobs:
         id: swa-token
         run: |
           TOKEN=$(az staticwebapp secrets list \
-            --name "${{ github.ref_name == 'next' && 'next' || vars.AZURE_RESOURCE_GROUP }}xswa" \
-            --resource-group "${{ github.ref_name == 'next' && 'next' || vars.AZURE_RESOURCE_GROUP }}" \
+            --name "${{ steps.config.outputs.group }}xswa" \
+            --resource-group "${{ steps.config.outputs.group }}" \
             --query "properties.apiKey" \
             --output tsv)
 
