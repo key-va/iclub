@@ -86,7 +86,7 @@ test('failed refresh keeps the visible graph and disposed consumers can be recre
     try {
         const originalFetch = globalThis.fetch;
         globalThis.fetch = async () => new Response('unavailable', { status: 503 });
-        try { await assert.rejects(graph.guids.refresh(), /503/); }
+        try { await assert.rejects(graph.guids.refresh(), { message: 'Something went wrong. Please try again later.' }); }
         finally { globalThis.fetch = originalFetch; }
         first.flush();
         assert.equal(first.observations.at(-1).name, 'Alice');
