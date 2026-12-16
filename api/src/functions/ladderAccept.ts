@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "../services/requestScope";
 import { isAdmin, isArchived, archivedResponse } from "../services/permissions";
 import { signatureFailure } from "../services/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
@@ -89,7 +90,7 @@ export async function ladderAccept(request: HttpRequest, context: InvocationCont
     // 3. Only a ladder admin may accept a player
     const callerRelation = await getRelation(ladderId, caller_id);
 
-    if (!isAdmin(callerRelation)) {
+    if (!isSystemAdmin() && !isAdmin(callerRelation)) {
         return { status: 403, jsonBody: { success: false, message: "Only a ladder admin can accept a player" } };
     }
 

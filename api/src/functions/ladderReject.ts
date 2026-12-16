@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "../services/requestScope";
 import { isAdmin, isArchived, archivedResponse } from "../services/permissions";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { rejectJoin } from "../services/joinRejection";
@@ -12,7 +13,7 @@ export async function ladderReject(request: HttpRequest, context: InvocationCont
     if (isArchived(ladder)) return archivedResponse("ladder");
     if (!ladder) return reply(404, "Ladder not found");
     if (ladder.state !== "active") return reply(409, "The ladder must be active");
-    if (!isAdmin(await get(id, signed.caller_id)))
+    if (!isSystemAdmin() && !isAdmin(await get(id, signed.caller_id)))
         return reply(403, "Only a ladder admin can reject a join request");
     const user = signed.data.user_id;
     return rejectJoin(id, ladder, user, typeof user === "string" ? await get(id, user) : undefined, context);

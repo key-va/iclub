@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "../services/requestScope";
 import { isAdmin, isArchived, archivedResponse } from "../services/permissions";
 import { signatureFailure } from "../services/signatureError";
 import { notificationName } from "../services/notificationName";
@@ -88,7 +89,7 @@ export async function matchAccept(request: HttpRequest, context: InvocationConte
     if (isArchived(await getRow("ladder", ladderId))) return archivedResponse("ladder");
     const callerRelation = await getRow(ladderId, caller_id);
 
-    if (!(await doCompetitorUsers(guidsClient, defenderId)).includes(caller_id) && !isAdmin(callerRelation)) {
+    if (!(await doCompetitorUsers(guidsClient, defenderId)).includes(caller_id) && !isSystemAdmin() && !isAdmin(callerRelation)) {
         return { status: 403, jsonBody: { success: false, message: "Only the defender or a ladder admin can accept this match" } };
     }
 

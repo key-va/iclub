@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "../services/requestScope";
 import { isAdmin } from "../services/permissions";
 import { signatureFailure } from "../services/signatureError";
 import { notificationName } from "../services/notificationName";
@@ -110,7 +111,7 @@ export async function matchComplete(request: HttpRequest, context: InvocationCon
         }
     }
 
-    if (!isPlayer && !isLadderAdmin) {
+    if (!isPlayer && !isLadderAdmin && !isSystemAdmin()) {
         return { status: 403, jsonBody: { success: false, message: "Only a player or a ladder admin can submit the score" } };
     }
 

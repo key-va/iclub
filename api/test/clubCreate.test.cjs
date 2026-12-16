@@ -27,7 +27,7 @@ before(async()=>{jpeg=await sharp({create:{width:512,height:512,channels:3,backg
 beforeEach(()=>{rows.clear();blobs.clear();exportCount=0;failUpload=failExport=failRelation=false;rows.set(key('user','user_admin'),{partitionKey:'user',rowKey:'user_admin',name:'Admin'});});
 after(()=>Module._load=original);
 function data(extra={}){return {name:'New Club',url:'new.intra.club',foreground:'#FF1493',background:'#00BFFF',street:'Test Street',suburb:'Elwood',postcode:'3184',custom_attribute:'kept',admin_user_id:'user_admin',image:jpeg.toString('base64'),...extra};}
-const call=async attributes=>clubCreate({json:async()=>({caller_id:'bot_provisioning',signature:process.env.INTRA_CLUB_BOT_KEY,data:attributes})},context);
+const call=async attributes=>clubCreate({json:async()=>({caller_id:'bot_0000-00-00_00-00-00_bootstrap00b',signature:process.env.INTRA_CLUB_BOT_KEY,data:attributes})},context);
 test('bot-key creation without a device stores all club attributes and mirrored admin rows and creates correctly sized icons',async()=>{
  const response=await call(data({url:'NEW.INTRA.CLUB',image:'data:image/jpeg;base64,'+jpeg.toString('base64')}));
  assert.equal(response.status,201);const id=response.jsonBody.subject;assert.match(id,/^club_/);
@@ -64,7 +64,7 @@ test('failed publication retains a complete club and identifies it for recovery'
 
 
 test('club creation rejects anonymous, wrong-key and user callers before writing anything',async()=>{
- for(const auth of [{},{caller_id:'bot_provisioning',signature:'incorrect'}, {caller_id:'user_admin',signature:process.env.INTRA_CLUB_BOT_KEY}]){
+ for(const auth of [{},{caller_id:'bot_0000-00-00_00-00-00_bootstrap00b',signature:'incorrect'}, {caller_id:'user_admin',signature:process.env.INTRA_CLUB_BOT_KEY}]){
   const response=await clubCreate({json:async()=>({...auth,data:data()})},context);
   assert.equal(response.status,401);assert.equal(rows.size,1);assert.equal(blobs.size,0);assert.equal(exportCount,0);
  }

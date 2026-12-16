@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "../services/requestScope";
 import { errorDetails } from "../services/diagnostics";
 import { signatureFailure } from "../services/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
@@ -83,7 +84,7 @@ export async function roundRole(
                     "Only approved team players have round roles",
                 );
             const old = previous.role;
-            const admin = isTeamAdmin(caller);
+            const admin = isSystemAdmin() || isTeamAdmin(caller);
             if (role === "selected") {
                 if (!admin)
                     return reply(
@@ -95,7 +96,7 @@ export async function roundRole(
             } else if (old === "selected" && role === "available") {
                 if (!admin)
                     return reply(403, "Only an administrator can return a player marked as playing to available");
-            } else if (user !== caller_id && (!admin || role === "pending"))
+            } else if (user !== caller_id && !isSystemAdmin() && (!admin || role === "pending"))
                 return reply(403, "Availability can only be changed by the player concerned");
             if (admin && old === "selected" && role === "unavailable")
                 return reply(409, "Return the player to available before marking them out");

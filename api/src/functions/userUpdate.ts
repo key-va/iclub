@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "../services/requestScope";
 import { isArchived, archivedResponse } from "../services/permissions";
 import { signatureFailure } from "../services/signatureError";
 import { sendAccountNotice } from "../services/sendOtpEmail";
@@ -69,7 +70,7 @@ export async function userUpdate(request: HttpRequest, context: InvocationContex
     }
 
     // 3. Only a user may update themselves
-    if (caller_id !== userId) {
+    if (!isSystemAdmin() && caller_id !== userId) {
         return { status: 403, jsonBody: { success: false, message: "Only the account owner can update this profile" } };
     }
 

@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "../services/requestScope";
 import { errorDetails } from "../services/diagnostics";
 import { isAdmin } from "../services/permissions";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
@@ -11,7 +12,7 @@ import { migrateTeamRelations } from "../services/teamRelations";
 export async function teamActivate(request: HttpRequest, context: InvocationContext) {
     return withTeam(request, context, async ({ teamId, graph, team, caller_id }) => {
         const clubId = graph.clubId;
-        if (!clubId || !isAdmin(await get(clubId, caller_id)))
+        if (!clubId || !isSystemAdmin() && !isAdmin(await get(clubId, caller_id)))
             return reply(
                 403,
                 "Only an administrator of the team’s club can activate this team",

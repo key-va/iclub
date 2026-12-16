@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "./requestScope";
 import { isAdmin, isArchived, archivedResponse } from "./permissions";
 import type { HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { client, get, relations, reply, runTeamOperation, teamRequest } from "./teamActions";
@@ -38,7 +39,7 @@ export async function withCourtMatch(
         const owner = links.find(row => /^(ladder|comp|league)_/.test(row.rowKey));
         const player = links.some(row => row.rowKey === input.caller_id &&
             ["challenger", "defender", "participant", "competitor"].includes(String(row.role)));
-        const admin = owner && isAdmin(await get(owner.rowKey, input.caller_id));
+        const admin = isSystemAdmin() || owner && isAdmin(await get(owner.rowKey, input.caller_id));
         if (!player && !admin) return reply(403, "Only match players and activity administrators can manage court bookings");
         if (owner) {
             const type = owner.rowKey.split("_")[0];

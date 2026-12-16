@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "../services/requestScope";
 import { errorDetails } from "../services/diagnostics";
 import { isAdmin, isParticipant, isArchived, archivedResponse } from "../services/permissions";
 import { signatureFailure } from "../services/signatureError";
@@ -106,7 +107,7 @@ export async function matchCreate(request: HttpRequest, context: InvocationConte
         return { status: 409, jsonBody: { success: false, message: "Choose two different competitors with no players in common" } };
     }
     const callerRelation = await getRow(ladderId, caller_id);
-    const isLadderAdmin = isAdmin(callerRelation);
+    const isLadderAdmin = isSystemAdmin() || isAdmin(callerRelation);
 
     if (!challengerUsers.includes(caller_id) && !isLadderAdmin) {
         return { status: 403, jsonBody: { success: false, message: "Only the challenger or a ladder admin can create this match" } };

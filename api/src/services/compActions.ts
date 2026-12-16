@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "./requestScope";
 import { recordTarget } from "./requestScope";
 import { errorDetails } from "./diagnostics";
 import { isAdmin, isParticipant, isArchived, archivedResponse } from "./permissions";
@@ -455,7 +456,7 @@ export async function score(
     const players = competitors(await entryLinks(matchId)).sort((a, b) => a.slot - b.slot);
     const [first, second] = players;
     const sides = await Promise.all(players.map(player => entryUsers(player.id)));
-    const sideIndex = sides.findIndex(side => side.includes(caller));
+    const sideIndex = isSystemAdmin() ? players.findIndex(p => p.id === data.forfeiter_id) : sides.findIndex(side => side.includes(caller));
     const playing = sideIndex !== -1;
     const forfeit = action === "forfeit";
     if (action === "correct" && !admin)
@@ -554,7 +555,7 @@ export async function withComp(request: HttpRequest, context: InvocationContext,
     }
     const { caller_id: caller, device_id, signature, data = {} } = body ?? {};
     if (!data || typeof data !== "object" || Array.isArray(data)
-        || typeof caller !== "string" || typeof device_id !== "string" || typeof signature !== "string")
+        || typeof caller !== "string" || (!caller.startsWith("bot_") && typeof device_id !== "string") || typeof signature !== "string")
         return reply(400, "The competition request could not be verified");
     try {
         await doSignatureVerification({ body, callerId: caller, deviceId: device_id, signature, url: request.url }, context);
@@ -568,7 +569,7 @@ export async function withComp(request: HttpRequest, context: InvocationContext,
 export async function withCompetitionMember(
     id: string, caller: string, data: Record<string, unknown>, run: (input: CompRequest) => Promise<HttpResponseInit>
 ): Promise<HttpResponseInit> {
-    const user = caller.startsWith("user_") ? await get("user", caller) : undefined;
+    const user = isSystemAdmin() ? { partitionKey: "bot", rowKey: caller, name: "Bot" } : caller.startsWith("user_") ? await get("user", caller) : undefined;
     if (!user) return reply(403, "A user account is required");
     if (!id?.startsWith("comp_")) return reply(400, "Select a competition");
     const elim = await get("comp", id);
@@ -606,7 +607,7 @@ export async function withCompetitionMember(
     try {
         const members = await entryLinks(id);
         const mine = members.find(row => row.rowKey === caller);
-        return await run({ id, elim, caller, user, data, members, mine, admin: isAdmin(mine), renewGuard });
+        return await run({ id, elim, caller, user, data, members, mine, admin: isSystemAdmin() || isAdmin(mine), renewGuard });
     } finally {
         const current = await get("comp", id);
         if (current?.operation_guard === guard) {

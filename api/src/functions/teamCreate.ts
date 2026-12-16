@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "../services/requestScope";
 import { recordTarget } from "../services/requestScope";
 import { errorDetails } from "../services/diagnostics";
 import { isAdmin } from "../services/permissions";
@@ -22,7 +23,7 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
         const requester = caller_id.startsWith("user_")
             ? await get("user", caller_id)
             : undefined;
-        if (!requester) return reply(403, "A user account is required");
+        if (!isSystemAdmin() && !requester) return reply(403, "A user account is required");
         const manual = data.association === "none";
         const roundCount = data.round_count;
         if (typeof data.group_id !== "string" || !data.group_id.startsWith("group_"))
@@ -61,7 +62,7 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
         return locked(groupId, async () => {
             const group = await get("group", groupId);
             const members = await relations(groupId);
-            if (!members.some(row => row.rowKey === caller_id && isAdmin(row)))
+            if (!isSystemAdmin() && !members.some(row => row.rowKey === caller_id && isAdmin(row)))
                 return reply(403, "Only a group admin can import a team");
             if (group?.state !== "active") return reply(409, "The group must be active");
             const teams = await groupTeams(groupId);

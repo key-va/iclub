@@ -1,3 +1,4 @@
+import { doEmitEvent } from "./doEmitEvent";
 import { botId } from "./doPostMessage";
 import { TableClient } from "@azure/data-tables";
 import type { HttpRequest, InvocationContext } from "@azure/functions";
@@ -22,9 +23,15 @@ interface Activity extends ResponseFields {
     target?: string;
 }
 
-async function writeActivity(context: InvocationContext, caller: string | undefined, activity: Activity) {
+async function writeActivity(context: InvocationContext, caller: string | undefined, activity: Activity, origin?: string) {
+    const rowKey = doNewGuid("log");
+    const emit = caller && activity.success && !/^(system\/|user\/(login|otp|push)(\/|$))/.test(activity.action)
+        ? doEmitEvent({
+            event_id: rowKey, caller_id: caller, invocation_id: context.invocationId,
+            action: activity.action, target: activity.target, subject: activity.subject,
+            success: true, message: activity.message, origin
+        }, context) : undefined;
     try {
-        const rowKey = doNewGuid("log");
         await logs.createEntity({
             partitionKey: caller || `anonymous_${rowKey.slice(4, 14)}`,
             rowKey,
@@ -34,6 +41,7 @@ async function writeActivity(context: InvocationContext, caller: string | undefi
     } catch {
         context.warn("Could not write API activity log", context.functionName);
     }
+    await emit;
 }
 
 export function logScheduled(context: InvocationContext, activity: Activity) {
@@ -60,13 +68,14 @@ export async function logResponse(request: HttpRequest, context: InvocationConte
             (["userDevices", "userPush"].includes(functionName) ? caller : undefined) ??
             (body.success && body.subject && entityId.test(body.subject) ? body.subject : undefined);
 
+        const origin = request.headers?.get("origin");
         await writeActivity(context, caller, {
             action,
             ...(target ? { target } : {}),
             ...(typeof body.subject === "string" ? { subject: body.subject } : {}),
             success: body.success,
             message: body.message
-        });
+        }, origin && /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origin) ? origin : undefined);
     } catch {
         context.warn("Could not prepare API activity log", context.functionName);
     }

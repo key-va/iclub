@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "../services/requestScope";
 import { recordTarget } from "../services/requestScope";
 import { isAdmin } from "../services/permissions";
 import { app, type HttpRequest, type InvocationContext } from "@azure/functions";
@@ -9,7 +10,7 @@ export function groupEndTeam(request: HttpRequest, context: InvocationContext) {
     return withGroup(request, context, ({ id, caller_id, data }) =>
         runTeamOperation(context, () => locked(id, async () => {
             const admin = await get(id, caller_id);
-            if (!isAdmin(admin))
+            if (!isSystemAdmin() && !isAdmin(admin))
                 return reply(403, "Only a group admin can end the team");
             const teamId = data.team_id;
             if (typeof teamId !== "string" || !teamId.startsWith("team_") || !await get(id, teamId))

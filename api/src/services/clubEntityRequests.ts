@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "./requestScope";
 import { errorDetails } from "./diagnostics";
 import { isAdmin, isArchived, archivedResponse } from "./permissions";
 import { signatureFailure } from "./signatureError";
@@ -73,8 +74,7 @@ export async function signedEntityRequest(request: HttpRequest, context: Invocat
     if (
         typeof caller_id !== "string" ||
         !caller_id ||
-        typeof device_id !== "string" ||
-        !device_id ||
+        (!caller_id.startsWith("bot_") && (typeof device_id !== "string" || !device_id)) ||
         typeof signature !== "string" ||
         !signature
     )
@@ -95,7 +95,7 @@ export async function signedEntityRequest(request: HttpRequest, context: Invocat
     }
     if (!data || typeof data !== "object" || Array.isArray(data))
         return reply(400, "Check the submitted details and try again");
-    const caller = caller_id.startsWith("user_")
+    const caller = isSystemAdmin() ? { partitionKey: "bot", rowKey: caller_id, name: "Bot" } : caller_id.startsWith("user_")
         ? await get("user", caller_id)
         : undefined;
     if (!caller) return reply(403, "A user account is required");
@@ -249,7 +249,7 @@ export async function activateEntityRequest(request: HttpRequest, context: Invoc
     const clubs = links.filter((row) => row.rowKey.startsWith("club_"));
     if (
         clubs.length !== 1 ||
-        !isAdmin(await get(clubs[0].rowKey, caller_id))
+        !isSystemAdmin() && !isAdmin(await get(clubs[0].rowKey, caller_id))
     )
         return reply(403, `Only a club admin can approve the ${type === "comp" ? "competition" : type}`);
     if (group.state !== "pending")

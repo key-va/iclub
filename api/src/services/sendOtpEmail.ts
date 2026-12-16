@@ -26,7 +26,7 @@ export async function sendAccountNotice(address: string, change: "email" | numbe
     }
 }
 
-async function sendEmail(address: string, subject: string, message: string): Promise<void> {
+export async function sendEmail(address: string, subject: string, message: string): Promise<void> {
     const abortSignal = AbortSignal.timeout(25_000);
     const poller = await client.beginSend({
         senderAddress: branding.email,

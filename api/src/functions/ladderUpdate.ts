@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "../services/requestScope";
 import { isAdmin, isArchived, archivedResponse } from "../services/permissions";
 import { signatureFailure } from "../services/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
@@ -67,12 +68,14 @@ export async function ladderUpdate(request: HttpRequest, context: InvocationCont
     }
 
     // 3. Only a ladder admin may update it
-    try {
-        const relation = await guidsClient.getEntity(ladderId, caller_id);
+    if (!isSystemAdmin()) {
+        try {
+            const relation = await guidsClient.getEntity(ladderId, caller_id);
 
-        if (!isAdmin(relation)) throw new Error("not admin");
-    } catch {
-        return { status: 403, jsonBody: { success: false, message: "Only a ladder admin can update the ladder" } };
+            if (!isAdmin(relation)) throw new Error("not admin");
+        } catch {
+            return { status: 403, jsonBody: { success: false, message: "Only a ladder admin can update the ladder" } };
+        }
     }
 
     // 4. Only the name and image can change after creation

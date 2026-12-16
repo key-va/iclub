@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { GraphRow } from "./doGuidsToPrivate";
 
 export interface RequestScope {
+    verifiedBot?: boolean;
     origin?: string;
     callerId?: string;
     target?: string;
@@ -9,6 +10,12 @@ export interface RequestScope {
 }
 
 export const requestScope = new AsyncLocalStorage<RequestScope>();
+
+export const botId = "bot_0000-00-00_00-00-00_bootstrap00b";
+
+export function isSystemAdmin(): boolean {
+    return requestScope.getStore()?.verifiedBot === true;
+}
 
 // Only called once the server has verified the device signature or bot key.
 export function recordVerifiedCaller(callerId: string) {

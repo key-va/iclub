@@ -118,11 +118,16 @@ jobs:
             timestamp=$(date +%s%3N)
             sas_status=$(curl -sS --max-time 10 -o "$sas_response" -w '%{http_code}' \
               -H 'Content-Type: application/json' --data "{\"timestamp\":$timestamp}" "$api_url/system/blob-access") || sas_status=unreachable
-            if [[ "$about_status" == 200 && "$otp_status" == 400 && "$sas_status" == 401 ]] &&
+            for channel in email push; do
+              status=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' \
+                -H 'Content-Type: application/json' --data '{}' "$api_url/system/$channel") || status=unreachable
+              [[ "$status" == 401 ]] || break
+            done
+            if [[ "$status" == 401 && "$about_status" == 200 && "$otp_status" == 400 && "$sas_status" == 401 ]] &&
               jq -e '.success == true and (.data | has("version") and has("WEB_PUSH_PUBLIC_KEY") and has("club") and (has("counts") | not))' "$about_response" >/dev/null &&
               jq -e '.success == false and .subject == "INVALID_SIGNATURE" and (.message | type == "string" and length > 0)'  "$sas_response" >/dev/null &&
               jq -e '.success == false and (.message | type == "string" and length > 0)' "$otp_response" >/dev/null; then
-              echo "Live system/about, user/otp and system/blob-access routes verified"
+              echo "Live system/about, user/otp, system/blob-access and bot-only delivery routes verified"
               exit 0
             fi
             echo "Attempt $attempt: system/about $about_status, user/otp $otp_status, system/blob-access $sas_status"
@@ -130,3 +135,12 @@ jobs:
           done
           echo "::error::The deployed API did not serve its expected routes"
           exit 1
+
+      - name: Verify event callback reference
+        env:
+          GROUP: ${{ steps.config.outputs.group }}
+        run: |
+          site=$(az functionapp show -g "$GROUP" -n "${GROUP}xfa" --query id -o tsv)
+          az rest --method get --url "$site/config/configreferences/appsettings?api-version=2025-05-01" \
+            | jq -e 'any(.value[]; (.id | ascii_downcase | endswith("/event_url")) and .properties.status == "Resolved")' >/dev/null
+          echo "EVENT_URL resolved through Key Vault"

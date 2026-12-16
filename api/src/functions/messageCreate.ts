@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "../services/requestScope";
 import { recordTarget } from "../services/requestScope";
 import { errorDetails } from "../services/diagnostics";
 import { isArchived, archivedResponse } from "../services/permissions";
@@ -125,8 +126,8 @@ export async function messageCreate(request: HttpRequest, context: InvocationCon
     }
 
     // 3. Store the message with mirrored relations to its sender and parent entity.
-    const sender = await getRow("user", caller_id);
-    if (isGroup && (!caller_id.startsWith("user_") || !sender)) {
+    const sender = await getRow(isSystemAdmin() ? "bot" : "user", caller_id);
+    if (isGroup && !isSystemAdmin() && (!caller_id.startsWith("user_") || !sender)) {
         return { status: 403, jsonBody: { success: false, message: "A user account is required" } };
     }
     const messageId = await doPostMessage(guidsClient, { matchId, text, senderId: caller_id });

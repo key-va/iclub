@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "../services/requestScope";
 import { isAdmin } from "../services/permissions";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { doAssetToPublic } from "../services/doAssetToPublic";
@@ -13,7 +14,7 @@ export async function groupUpdate(request: HttpRequest, context: InvocationConte
     if ("status" in groupRequest) return groupRequest;
     const { id, group, mine } = groupRequest;
     const { name, image } = edits;
-    if (!isAdmin(mine))
+    if (!isSystemAdmin() && !isAdmin(mine))
         return reply(403, "Only a group admin can update the group");
     if (image) await doAssetToPublic(image, `${id}.jpg`);
     if (name !== undefined)

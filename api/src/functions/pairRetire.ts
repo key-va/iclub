@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "../services/requestScope";
 import { isAdmin, isParticipant, isArchived, archivedResponse } from "../services/permissions";
 import { signatureFailure } from "../services/signatureError";
 import { notificationName } from "../services/notificationName";
@@ -44,7 +45,7 @@ export async function pairRetire(request: HttpRequest, context: InvocationContex
     if (!ladderLink) return { status: 409, jsonBody: { success: false, message: "This pair is not linked to a ladder" } };
     const ladderId = ladderLink.rowKey!;
     const users = await doCompetitorUsers(client, pairId);
-    if (!users.includes(caller_id) && !isAdmin(await row(ladderId, caller_id))) {
+    if (!users.includes(caller_id) && !isSystemAdmin() && !isAdmin(await row(ladderId, caller_id))) {
         return { status: 403, jsonBody: { success: false, message: "Only a pair member or ladder admin can retire the pair" } };
     }
     if (!isParticipant(ladderLink)) return { status: 409, jsonBody: { success: false, message: "This pair has already retired" } };

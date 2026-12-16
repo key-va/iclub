@@ -1,4 +1,4 @@
-import { recordVerifiedCaller } from "./requestScope";
+import { botId, requestScope, recordVerifiedCaller } from "./requestScope";
 import { isArchived } from "./permissions";
 import { ArchivedAccountError, DeviceSignatureError } from "./signatureError";
 import { InvocationContext } from "@azure/functions";
@@ -149,7 +149,7 @@ export async function doSignatureVerification(
 // Shared-key authentication for bot-only provisioning endpoints and bot callers.
 // No device registration or ECDSA operation is involved in this path.
 export function doBotVerification(input: { callerId?: unknown; signature?: unknown }): void {
-    if (typeof input.callerId !== "string" || !/^bot_[A-Za-z0-9_-]+$/.test(input.callerId) ||
+    if (input.callerId !== botId ||
         typeof input.signature !== "string" || !input.signature) {
         throw new Error("Valid bot caller_id and signature key are required");
     }
@@ -158,4 +158,6 @@ export function doBotVerification(input: { callerId?: unknown; signature?: unkno
     const digest = (value: string) => crypto.createHash("sha256").update(value, "utf8").digest();
     if (!crypto.timingSafeEqual(digest(input.signature), digest(key))) throw new Error("Invalid bot key");
     recordVerifiedCaller(input.callerId);
+    const scope = requestScope.getStore();
+    if (scope) scope.verifiedBot = true;
 }

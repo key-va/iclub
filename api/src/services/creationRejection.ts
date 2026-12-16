@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "./requestScope";
 import { isAdmin, isArchived, archivedResponse } from "./permissions";
 import type { HttpRequest, InvocationContext } from "@azure/functions";
 import { odata } from "@azure/data-tables";
@@ -17,7 +18,7 @@ async function reject(
         return reply(409, `Only a pending ${type === "comp" ? "competition" : type} can be rejected`);
 
     const club = typeof entity.rejection_club === "string" ? entity.rejection_club : clubId;
-    if (!club || !isAdmin(await get(club, caller)))
+    if (!club || !isSystemAdmin() && !isAdmin(await get(club, caller)))
         return reply(403, `Only a club admin can reject this ${type === "comp" ? "competition" : type}`);
     const recipients = typeof entity.rejection_recipients === "string"
         ? entity.rejection_recipients.split(",").filter(Boolean) : admins;

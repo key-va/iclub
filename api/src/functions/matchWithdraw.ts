@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "../services/requestScope";
 import { isArchived, archivedResponse } from "../services/permissions";
 import { signatureFailure } from "../services/signatureError";
 import { notificationName } from "../services/notificationName";
@@ -39,7 +40,7 @@ export async function matchWithdraw(request: HttpRequest, context: InvocationCon
     if (!parent) return reply(404, "Ladder not found");
     if (isArchived(parent)) return archivedResponse("ladder");
     const challengers = await doCompetitorUsers(client, challenger);
-    if (!challengers.includes(caller_id)) return reply(403, "Only the challenger can withdraw this challenge");
+    if (!isSystemAdmin() && !challengers.includes(caller_id)) return reply(403, "Only the challenger can withdraw this challenge");
 
     if (match.state === "pending" || (match.state === "withdrawing" && !match.withdraw_challenger_etag)) {
         const [first, second] = await Promise.all([get(ladder, challenger), get(ladder, defender)]);

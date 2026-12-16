@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "../services/requestScope";
 import { bootstrapUser, departAccount } from "../services/accountDeparture";
 import { signatureFailure } from "../services/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
@@ -46,7 +47,7 @@ export async function userDelete(request: HttpRequest, context: InvocationContex
     }
 
     // 2. Only a user may delete themselves
-    if (!caller_id.startsWith("user_") || caller_id !== userId) {
+    if (!userId?.startsWith("user_") || (!isSystemAdmin() && caller_id !== userId)) {
         return { status: 403, jsonBody: { success: false, message: "Only the account owner can delete this account" } };
     }
 

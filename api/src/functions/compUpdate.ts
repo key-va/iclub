@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "../services/requestScope";
 import { isAdmin } from "../services/permissions";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { entityEdits, loadEntity, reply, signedEntityRequest } from "../services/clubEntityRequests";
@@ -11,7 +12,7 @@ export async function compUpdate(request: HttpRequest, context: InvocationContex
     const input = await loadEntity(request, "comp", signed);
     if ("status" in input) return input;
     const { id, group: comp, mine } = input;
-    if (!isAdmin(mine)) return reply(403, "Only a competition administrator can edit this competition");
+    if (!isSystemAdmin() && !isAdmin(mine)) return reply(403, "Only a competition administrator can edit this competition");
     if (comp.state !== "pending") return reply(409, "A competition can only be edited while awaiting club approval");
 
     const edits = entityEdits(signed.data, false);

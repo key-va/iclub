@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "../services/requestScope";
 import { isAdmin, isArchived } from "../services/permissions";
 import { signatureFailure } from "../services/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
@@ -55,12 +56,14 @@ export async function ladderDelete(request: HttpRequest, context: InvocationCont
     }
 
     // 3. Only a ladder admin may archive it
-    try {
-        const relation = await guidsClient.getEntity(ladderId, caller_id);
+    if (!isSystemAdmin()) {
+        try {
+            const relation = await guidsClient.getEntity(ladderId, caller_id);
 
-        if (!isAdmin(relation)) throw new Error("not admin");
-    } catch {
-        return { status: 403, jsonBody: { success: false, message: "Only a ladder admin can archive the ladder" } };
+            if (!isAdmin(relation)) throw new Error("not admin");
+        } catch {
+            return { status: 403, jsonBody: { success: false, message: "Only a ladder admin can archive the ladder" } };
+        }
     }
 
     // Keep historical links and club ownership intact.

@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "../services/requestScope";
 import { isAdmin } from "../services/permissions";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { client, get, reply, withGroup } from "../services/clubEntityRequests";
@@ -10,7 +11,7 @@ export async function groupAccept(request: HttpRequest, context: InvocationConte
     return withGroup(request, context, ({ id, group, caller_id, data, notify }) => runTeamOperation(context, () => locked(id, async () => {
         const mine = await get(id, caller_id);
         if (group.state !== "active") return reply(409, "The group must be active");
-        if (!isAdmin(mine))
+        if (!isSystemAdmin() && !isAdmin(mine))
             return reply(403, "Only a group admin can accept a player");
         const userId = data.user_id;
         if (

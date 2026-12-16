@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "../services/requestScope";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { withTeam, get, push, reply } from "../services/teamActions";
 import { doUpsertRelation } from "../services/doUpsertRelation";
@@ -10,7 +11,7 @@ export async function teamAccept(request: HttpRequest, context: InvocationContex
         if (graph.relations.some(row => row.rowKey.startsWith("group_")))
             return reply(409, "Manage membership on the group page");
         if (team.state !== "active") return reply(409, "The team must be active");
-        if (!isTeamAdmin(mine)) return reply(403, "Only a team administrator can perform this action");
+        if (!isSystemAdmin() && !isTeamAdmin(mine)) return reply(403, "Only a team administrator can perform this action");
         const user = data.user_id;
         if (typeof user !== "string" || !user.startsWith("user_"))
             return reply(400, "Select a player");

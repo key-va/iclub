@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "../services/requestScope";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { client, withTeam, get, reply } from "../services/teamActions";
 import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
@@ -5,7 +6,7 @@ import { isTeamAdmin, isTeamMember, rankedTeamMembers, saveTeamRank, saveTeamRan
 
 export async function teamRank(request: HttpRequest, context: InvocationContext) {
     return withTeam(request, context, async ({ teamId, team, mine, data, graph }) => {
-        if (!isTeamAdmin(mine) || mine?.state === "left")
+        if (!isSystemAdmin() && (!isTeamAdmin(mine) || mine?.state === "left"))
             return reply(403, "Only a team administrator can rank players");
         if (team.state !== "active") return reply(409, "The team must be active");
         const userId = data.user_id;

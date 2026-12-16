@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "../services/requestScope";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { client, get, locked, relations, reply, runTeamOperation, teamRequest } from "../services/teamActions";
 import { isTeamAdmin } from "../services/teamRelations";
@@ -18,7 +19,7 @@ export async function roundEnd(request: HttpRequest, context: InvocationContext)
             if (team?.state !== "active" || !await get(teamId, id))
                 return reply(409, "The round must belong to an active team");
             const membership = await get(teamId, input.caller_id);
-            if (membership?.state === "left" || !isTeamAdmin(membership))
+            if (!isSystemAdmin() && (membership?.state === "left" || !isTeamAdmin(membership)))
                 return reply(403, "Only a team administrator can end a round");
             if (typeof team.manual_round_count !== "number")
                 return reply(409, "Only manual rounds can be ended");

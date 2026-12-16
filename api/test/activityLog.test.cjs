@@ -78,10 +78,10 @@ test('successful login, registration and verified bots use their own partition',
         await invoke(name, 'user/login', () => ({ jsonBody: { success: true, subject: 'user_one', message: 'Okay' } }));
     }
     await invoke('leagueAction', 'league/league_1/score', () => {
-        doBotVerification({ callerId: 'bot_test', signature: process.env.INTRA_CLUB_BOT_KEY });
+        doBotVerification({ callerId: 'bot_0000-00-00_00-00-00_bootstrap00b', signature: process.env.INTRA_CLUB_BOT_KEY });
         return { jsonBody: { success: false, message: 'Rejected' } };
     }, { league_id: 'league_1', action: 'score' });
-    assert.deepEqual(rows.map(r => r.partitionKey), ['user_one', 'user_one', 'bot_test']);
+    assert.deepEqual(rows.map(r => r.partitionKey), ['user_one', 'user_one', 'bot_0000-00-00_00-00-00_bootstrap00b']);
     assert.equal(rows[2].action, 'league/score');
 });
 
@@ -155,4 +155,31 @@ test('diagnostics only include bounded service codes and HTTP status', () => {
         request: { headers: { Authorization: 'secret' } }}), {code: 'ServerBusy', status: 503});
     for (const error of [null, 'private', Error('private'), {code: 'person@example.com', status: 'private'}])
         assert.deepEqual(errorDetails(error), {});
+});
+
+test('events use the activity ID, exclude sensitive data and tolerate failed delivery', async t => {
+    const old = process.env.EVENT_URL;
+    process.env.EVENT_URL = 'https://example.invalid/events?sig=secret';
+    t.after(() => { if (old === undefined) delete process.env.EVENT_URL; else process.env.EVENT_URL = old; });
+    const events = [];
+    t.mock.method(global, 'fetch', async (url, init) => {
+        events.push(JSON.parse(init.body));
+        return { ok: false };
+    });
+    assert.equal((await signed('user_1')).status, 200);
+    assert.equal(warnings, 1);
+    assert.deepEqual(events[0], {
+        invocation_id: 'run-1', event_id: rows[0].rowKey, caller_id: 'user_1',
+        action: 'ladder/join', target: 'ladder_1', subject: 'ladder_1', message: 'Joined', success: true
+    });
+    await signed('user_invalid', false);
+    for (const path of ['system/email','system/push','user/otp','user/login','user/push','match/forfeit']) {
+        await invoke('test', path, () => {
+            doBotVerification({callerId:'bot_0000-00-00_00-00-00_bootstrap00b',signature:process.env.INTRA_CLUB_BOT_KEY});
+            return {jsonBody:{success:true,message:'Done'}};
+        });
+    }
+    assert.equal(events.length, 2);
+    assert.equal(events[1].action, 'match/forfeit');
+    assert.equal(events[1].caller_id, 'bot_0000-00-00_00-00-00_bootstrap00b');
 });

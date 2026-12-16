@@ -206,12 +206,18 @@ test('about and manifest remain public and never expose the bot key',async()=>{
  assert.equal('counts' in branded.jsonBody.data,false);
  const manifest=await systemManifest({query:new URLSearchParams({origin:'https://next.intra.club'})});assert.equal(manifest.status,200);assert.equal(JSON.stringify(manifest).includes(botKey),false);
 });
-test('bot calls can omit device_id but still require the existing ladder-admin permission',async()=>{
+test('only the verified bootstrap bot can administer a ladder without a device or relation',async()=>{
  seed('guids','ladder','ladder_test',{name:'Test'});
  const request={params:{ladder_id:'ladder_test'},url:'https://api.example/api/ladder/ladder_test/delete',json:async()=>({caller_id:botId,signature:botKey})};
- assert.equal((await ladderDelete(request,context)).status,403);assert.equal(deletes,0);
- seed('guids','ladder_test',botId,{is_admin:true});seed('guids',botId,'ladder_test',{is_admin:true});
- assert.equal((await ladderDelete(request,context)).status,200);assert.equal(stores.guids.get(key('ladder','ladder_test')).state,'archived');
+ const { requestScope, isSystemAdmin }=require('../dist/src/services/requestScope');
+ for(const body of [{caller_id:'bot_other',signature:botKey},{caller_id:botId,signature:'wrong'}]){
+   await requestScope.run({},async()=>{
+     assert.notEqual((await ladderDelete({...request,json:async()=>body},context)).status,200);
+     assert.equal(isSystemAdmin(),false);
+   });
+ }
+ assert.equal((await requestScope.run({},()=>ladderDelete(request,context))).status,200);
+ assert.equal(isSystemAdmin(),false);assert.equal(stores.guids.get(key('ladder','ladder_test')).state,'archived');
  assert.equal(stores.guids.get(key('ladder','ladder_test')).name,'Test');
  assert.equal(deletes,0);
 });

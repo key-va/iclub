@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "../services/requestScope";
 import { signatureFailure } from "../services/signatureError";
 import { notificationName } from "../services/notificationName";
 import { doCompetitorUsers } from "../services/doCompetitorUsers";
@@ -34,7 +35,7 @@ export async function matchForfeit(request: HttpRequest, context: InvocationCont
         caller_id?: string;
         device_id?: string;
         signature?: string;
-        data?: { challenger_score?: unknown; defender_score?: unknown };
+        data?: { forfeiter_id?: string; challenger_score?: unknown; defender_score?: unknown };
     };
 
     try {
@@ -68,18 +69,20 @@ export async function matchForfeit(request: HttpRequest, context: InvocationCont
         return signatureFailure(error);
     }
 
-    // 2. Only a player in the match can forfeit it
+    // A bot must explicitly select a competitor in this match.
     let forfeiterId = "";
 
     for await (const relation of guidsClient.listEntities({
         queryOptions: { filter: odata`PartitionKey eq ${matchId}` }
     })) {
         if ((relation.role === "challenger" || relation.role === "defender") &&
-            (await doCompetitorUsers(guidsClient, relation.rowKey as string)).includes(caller_id)) {
+            (isSystemAdmin() ? data?.forfeiter_id === relation.rowKey :
+                (await doCompetitorUsers(guidsClient, relation.rowKey as string)).includes(caller_id))) {
             forfeiterId = relation.rowKey as string;
         }
     }
 
+    if (!forfeiterId && isSystemAdmin()) return { status: 400, jsonBody: { success: false, message: "Select a competitor in this match" } };
     if (!forfeiterId) {
         return { status: 403, jsonBody: { success: false, message: "Only a player in this match can forfeit it" } };
     }
@@ -99,7 +102,7 @@ export async function matchForfeit(request: HttpRequest, context: InvocationCont
         userIds: result.userIds!,
         exceptUserId: caller_id,
         heading: result.matchName!,
-        content: `${await notificationName(guidsClient, caller_id)} has forfeited the match`,
+        content: isSystemAdmin() ? "The match was forfeited" : `${await notificationName(guidsClient, caller_id)} has forfeited the match`,
         path: `match/${matchId}`,
         collapseId: matchId
     }, context);

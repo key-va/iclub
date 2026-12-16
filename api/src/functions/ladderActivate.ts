@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "../services/requestScope";
 import { isAdmin, isArchived, archivedResponse } from "../services/permissions";
 import { signatureFailure } from "../services/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
@@ -88,7 +89,7 @@ export async function ladderActivate(request: HttpRequest, context: InvocationCo
         }
     }
 
-    if (!isClubAdmin) {
+    if (!isClubAdmin && !isSystemAdmin()) {
         return { status: 403, jsonBody: { success: false, message: "Only a club admin can activate the ladder" } };
     }
 

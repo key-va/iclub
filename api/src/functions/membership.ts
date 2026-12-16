@@ -1,3 +1,4 @@
+import { isSystemAdmin } from "../services/requestScope";
 import { errorDetails } from "../services/diagnostics";
 import { isAdmin, isParticipant, isArchived, archivedResponse } from "../services/permissions";
 import { signatureFailure } from '../services/signatureError';
@@ -70,9 +71,7 @@ export async function membershipAction(
 	const { caller_id, device_id, signature } = body ?? {};
 	if (
 		typeof caller_id !== 'string' ||
-		!caller_id.startsWith('user_') ||
-		typeof device_id !== 'string' ||
-		!device_id ||
+		(!caller_id.startsWith('bot_') && (!caller_id.startsWith('user_') || typeof device_id !== 'string' || !device_id)) ||
 		typeof signature !== 'string' ||
 		!signature ||
 		!id?.startsWith(`${type}_`)
@@ -86,9 +85,9 @@ export async function membershipAction(
 	} catch (error) {
 		return signatureFailure(error);
 	}
-	const target = removeMember ? body?.data?.user_id : caller_id;
+	const target = removeMember || isSystemAdmin() ? body?.data?.user_id : caller_id;
 	if (typeof target !== 'string' || !target.startsWith('user_')) return reply(400, 'Select a member');
-	if (removeMember && !isAdmin(await get(id, caller_id)))
+	if (removeMember && !isSystemAdmin() && !isAdmin(await get(id, caller_id)))
 		return reply(403, 'Only a group admin can remove a member');
 	return updateMembership(id, target, type, action, context, removeMember ? caller_id : undefined);
 }
@@ -134,7 +133,7 @@ async function updateMembership(
 		throw error;
 	}
 	try {
-		if (removeMember && !isAdmin(await get(id, removeMember)))
+		if (removeMember && !isSystemAdmin() && !isAdmin(await get(id, removeMember)))
 			return reply(403, 'Only a group admin can remove a member');
 		const current = await get(id, target);
 		if (current?.state === 'rejecting') return reply(409, 'The join request is being removed');
