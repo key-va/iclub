@@ -4,7 +4,7 @@ import { TableClient } from "@azure/data-tables";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
 const storage = resourceName(resourceSuffix.storageAccount);
-const client = new TableClient(`https://${storage}.table.core.windows.net`, "auths", new DefaultAzureCredential());
+const client = new TableClient(`https://${storage}.table.core.windows.net`, "ops", new DefaultAzureCredential());
 const partitionKey = "otp_challenge";
 const lifetimeMs = 5 * 60_000;
 const rowKeyFor = (contact: string) => createHash("sha256").update(contact).digest("hex");
