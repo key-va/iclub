@@ -118,7 +118,7 @@ jobs:
             timestamp=$(date +%s%3N)
             sas_status=$(curl -sS --max-time 10 -o "$sas_response" -w '%{http_code}' \
               -H 'Content-Type: application/json' --data "{\"timestamp\":$timestamp}" "$api_url/system/blob-access") || sas_status=unreachable
-            for channel in email push; do
+            for channel in email push backup restore; do
               status=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' \
                 -H 'Content-Type: application/json' --data '{}' "$api_url/system/$channel") || status=unreachable
               [[ "$status" == 401 ]] || break
@@ -127,7 +127,7 @@ jobs:
               jq -e '.success == true and (.data | has("version") and has("WEB_PUSH_PUBLIC_KEY") and has("club") and (has("counts") | not))' "$about_response" >/dev/null &&
               jq -e '.success == false and .subject == "INVALID_SIGNATURE" and (.message | type == "string" and length > 0)'  "$sas_response" >/dev/null &&
               jq -e '.success == false and (.message | type == "string" and length > 0)' "$otp_response" >/dev/null; then
-              echo "Live system/about, user/otp, system/blob-access and bot-only delivery routes verified"
+              echo "Live system/about, user/otp, system/blob-access and bot-only delivery, backup and restore routes verified"
               exit 0
             fi
             echo "Attempt $attempt: system/about $about_status, user/otp $otp_status, system/blob-access $sas_status"

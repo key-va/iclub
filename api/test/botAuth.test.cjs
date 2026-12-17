@@ -2,7 +2,7 @@ process.env.RESOURCE_GROUP_PREFIX='test';
 const {test,beforeEach,after}=require('node:test');
 const assert=require('node:assert/strict');const crypto=require('node:crypto');
 const Module=require('node:module');const original=Module._load;
-const stores={guids:new Map(),auths:new Map()};let deletes=0,exportsCount=0,authReads=0;
+const stores={ops:new Map(),guids:new Map(),auths:new Map()};let deletes=0,exportsCount=0,authReads=0;
 const transactions=[];
 const restoreFiles=new Map();
 let exportedClub;
@@ -18,8 +18,8 @@ class TableClient{
   for(const row of [...stores[this.table].values()])if(fields.every((field,i)=>row[field]===filter.values[i]))yield {...row};
  }
  async updateEntity(row,mode){assert.equal(mode,'Merge');Object.assign(stores[this.table].get(key(row.partitionKey,row.rowKey)),row);}
- async deleteEntity(pk,rk){deletes++;stores[this.table].delete(key(pk,rk));}
- async createEntity(row){stores[this.table].set(key(row.partitionKey,row.rowKey),{...row});}
+ async deleteEntity(pk,rk){if(this.table!=='ops')deletes++;stores[this.table].delete(key(pk,rk));}
+ async createEntity(row){if(this.table==='ops' && stores.ops.has(key(row.partitionKey,row.rowKey)))throw {statusCode:409};stores[this.table].set(key(row.partitionKey,row.rowKey),{...row});return {etag:'v1'};}
  async submitTransaction(actions){
   assert.ok(actions.length>0 && actions.length<=100);
   assert.equal(new Set(actions.map(([,row])=>row.partitionKey)).size,1);
@@ -48,11 +48,14 @@ Module._load=function(id){
  if(id==='@azure/data-tables')return {TableClient,odata:(strings,...values)=>({text:strings.join(''),values})};
  if(id==='@azure/storage-blob')return {BlobServiceClient:class {
   getContainerClient(container){
-   assert.equal(container,'private');
+   assert.ok(['private','backup'].includes(container));
    return {getBlockBlobClient:name=>({
+    uploadData:async bytes=>{assert.equal(container,'backup');restoreFiles.set(name,JSON.parse(bytes.toString()));},
+    delete:async options=>{assert.equal(options.conditions.leaseId,'test-lease');restoreFiles.delete(name);},
     getBlobLeaseClient:()=>({
+
      leaseId:'test-lease',
-     acquireLease:async()=>{if(!restoreFiles.has(name))throw {statusCode:404};},
+     acquireLease:async()=>{assert.equal(container,"backup");if(!restoreFiles.has(name))throw {statusCode:404};},
      releaseLease:async()=>{}
     }),
     downloadToBuffer:async()=>Buffer.from(JSON.stringify(restoreFiles.get(name)))
@@ -67,6 +70,8 @@ Module._load=function(id){
  return original.apply(this,arguments);
 };
 const {doSignatureVerification,doBotVerification,buildSignedMessage}=require('../dist/src/services/doSignatureVerification');
+const {systemBackup,backupName}=require('../dist/src/functions/systemBackup');
+const {enterGraph}=require('../dist/src/services/graphMaintenance');
 const {systemRestore}=require('../dist/src/functions/systemRestore');
 const {systemAbout}=require('../dist/src/functions/systemAbout');
 const {systemManifest}=require('../dist/src/functions/systemManifest');
@@ -118,14 +123,14 @@ test('restore rejects unauthenticated, wrong-key and normal-user callers without
  assert.equal((await restore([])).status,401);
 });
 const clubRestore = (clubId, rows) => {
- if (rows) restoreFiles.set(`${clubId}.restore`, rows);
+ if (rows) restoreFiles.set('guids.restore', rows);
  return restore({caller_id:botId,signature:botKey,data:{club_id:clubId}});
 };
 const relation = (pk,rk,props={}) => [{pk,rk,...props},{pk:rk,rk:pk,...props}];
 function seedGraph(rows){
  for(const {pk,rk,...props} of rows)seed('guids',pk,rk,props);
 }
-test('restore can seed a missing club from its private backup and publishes only that club',async()=>{
+test('restore can seed a missing club from the staged backup and publishes only that club',async()=>{
  const rows=[{pk:'bot',rk:botId,name:'Bot'},{pk:'club',rk:'club_test',name:'Restored'}];
  assert.equal((await clubRestore('club_test')).status,404);
  const response=await clubRestore('club_test',rows);
@@ -165,14 +170,15 @@ test('restore replaces the selected club and preserves other clubs, shared users
  assert.deepEqual(stores.guids.get(key('ladder','ladder_test')),{partitionKey:'ladder',rowKey:'ladder_test',state:'pending'});
  assert.equal([...stores.guids.values()].some(row=>row.partitionKey==='match_new'||row.rowKey==='match_new'),false);
  assert.equal(exportedClub,'club_test');
- assert.equal((await clubRestore('club_test')).status,200);
+ assert.equal((await clubRestore('club_test')).status,404);
 });
 
 test('restore validates scope and mirrors before writing',async()=>{
  seedGraph([{pk:'club',rk:'club_other'},{pk:'ladder',rk:'ladder_other'},...relation('club_other','ladder_other')]);
  const club={pk:'club',rk:'club_test'};
  for(const rows of [
-  [], [club,club], [{pk:'club',rk:'club_other'}], [club,{pk:'club',rk:'club_other'}],
+  [], [club,club], [{pk:'club',rk:'club_other'}], [club,{pk:'club_test',rk:'team_missing'}],
+  [club,{pk:'club',rk:'club_b'},{pk:'ladder',rk:'ladder_b'},...relation('club_test','ladder_b'),...relation('club_b','ladder_b')],
   [club,{pk:'user',rk:'user_test'},{pk:'club_test',rk:'user_test'}],
   [club,{pk:'ladder',rk:'ladder_other'},...relation('club_test','ladder_other')]
  ])assert.equal((await clubRestore('club_test',rows)).status,400);
@@ -188,6 +194,7 @@ test('restore retries after failed deletion and keeps partition batches bounded'
  failDeletes=true;
  assert.equal((await clubRestore('club_test',backup)).status,500);
  assert.equal(exportsCount,0);
+ assert.ok(restoreFiles.has('guids.restore'));
  assert.ok(deletes>0);
  failDeletes=false;
  assert.equal((await clubRestore('club_test')).status,200);
@@ -220,4 +227,44 @@ test('only the verified bootstrap bot can administer a ladder without a device o
  assert.equal(isSystemAdmin(),false);assert.equal(stores.guids.get(key('ladder','ladder_test')).state,'archived');
  assert.equal(stores.guids.get(key('ladder','ladder_test')).name,'Test');
  assert.equal(deletes,0);
+});
+
+const backup = (signature=botKey)=>systemBackup({json:async()=>({caller_id:botId,signature})},context);
+test('Sydney rotation uses a raw full-table array and restore consumes only the staged copy',async()=>{
+ assert.equal(backupName(new Date('2026-01-31T13:00:00Z')),'guids.01');
+ assert.equal(backupName(new Date('2026-06-09T14:00:00Z')),'guids.10');
+ assert.equal((await backup('wrong')).status,401);
+ assert.equal((await backup()).status,409);
+ seedGraph([{pk:'club',rk:'club_a',name:'Original',etag:'etag',timestamp:'now',operation_guard:12},
+  {pk:'club',rk:'club_b',name:'Other'}, {pk:'ladder',rk:'ladder_a',state:'archived'},
+  ...relation('club_a','ladder_a'),{pk:'user',rk:'user_b'},...relation('club_b','user_b')]);
+ const result=await backup();
+ assert.equal(result.status,200);
+ const {name,count}=result.jsonBody.data;
+ const rows=restoreFiles.get(name);
+ assert.equal(count,8);
+ assert.equal(rows.length,count);
+ assert.deepEqual(rows[0],{pk:'club',rk:'club_a',name:'Original'});
+ seed('guids','club','club_b',{name:'Updated'});
+ stores.guids.delete(key('user','user_b'));
+ seed('guids','club','club_a',{name:'Changed'});
+ assert.equal((await clubRestore('club_a',rows)).status,200);
+ assert.equal(stores.guids.get(key('club','club_a')).name,'Original');
+ assert.equal(stores.guids.get(key('club','club_b')).name,'Updated');
+ assert.equal(stores.guids.has(key('user','user_b')),false);
+ assert.equal(stores.guids.get(key('ladder','ladder_a')).state,'archived');
+ assert.equal(restoreFiles.has('guids.restore'),false);
+ assert.equal(restoreFiles.has(name),true);
+ assert.equal(stores.ops.size,0);
+});
+test('backup and restore exclude overlapping graph writers and each other',async()=>{
+ const release=await enterGraph('write',context);
+ assert.equal((await backup()).status,409);
+ assert.equal((await clubRestore('club_a')).status,409);
+ await release();
+ const finish=await enterGraph('restore',context);
+ assert.equal(await enterGraph('write',context),undefined);
+ assert.equal((await backup()).status,409);
+ await finish();
+ assert.equal(stores.ops.size,0);
 });

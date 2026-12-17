@@ -9,6 +9,7 @@ const rows = [];
 let wrap, fail, warnings;
 const original = Module._load;
 Module._load = function (id) {
+    if (arguments[0].endsWith('/graphMaintenance')) return { enterGraph: async () => async () => {} };
     if (id === '@azure/functions') return { app: { setup() {}, hook: { preInvocation(fn) { wrap = fn; } } } };
     if (id === '@azure/identity') return { DefaultAzureCredential: class {} };
     if (id === '@azure/data-tables') return { TableClient: class {

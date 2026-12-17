@@ -8,6 +8,7 @@ const uploads = new Map();
 let wrap;
 const original = Module._load;
 Module._load = function (id, ...args) {
+    if (arguments[0].endsWith('/graphMaintenance')) return { enterGraph: async () => async () => {} };
     if (id === '@azure/functions') return { app: {
         http() {}, setup() {}, hook: { preInvocation(fn) { wrap = fn; } }
     } };
