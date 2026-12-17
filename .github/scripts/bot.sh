@@ -24,9 +24,11 @@ read_workflow() {
   jq -e '
     def empty_connections($field):
       if has("$connections") then
-        if .["$connections"] == {"type":"Object", ($field): {}}
-        then del(.["$connections"])
-        else error("Connector bindings require explicit deployment support") end
+        .["$connections"] as $c
+        | if ($c[$field] == {} and (($c.type // "Object") | ascii_downcase) == "object"
+              and (($c | keys) - ["type", $field] | length) == 0)
+          then del(.["$connections"])
+          else error("Review connections " + $field + " (fields: " + ($c | keys | join(",")) + ", payload type: " + ($c[$field] | type) + ")") end
       else . end;
     .properties.definition.parameters |= empty_connections("defaultValue")
     | .properties.parameters |= empty_connections("value")
