@@ -41,16 +41,6 @@ read_workflow() {
     | walk(if type == "object" and .type == "ManagedServiceIdentity" and
         ((.identity // "" | ascii_downcase) == ($identity | ascii_downcase))
       then .identity = "@parameters(\u0027identity_id\u0027)" else . end)
-    # Keep credentials out of source even if pasted into the designer.
-    | if any(.. | objects | .["http_bot-key"]? | objects;
-        .inputs.method == "GET" and
-        (.inputs.uri | split("?")[0]) == "https://@{parameters(\u0027key_vault\u0027)}.vault.azure.net/secrets/intra-club-bot-key")
-      then walk(if type == "object" and
-          .["http_system-backup"].inputs.uri == "@{parameters(\u0027api_url\u0027)}/system/backup" and
-          (.["http_system-backup"].inputs.body.signature | type == "string" and (contains("@") | not))
-        then .["http_system-backup"].inputs.body.signature = "@body(\u0027http_bot-key\u0027)?[\u0027value\u0027]"
-        else . end)
-      else . end
   ' "$work/resource" > "$work/$1.json"
 }
 bindings_match() {
@@ -90,11 +80,7 @@ for kind in batch event; do
       # Bot signatures must be runtime expressions, never literal keys.
       jq -e 'all(.. | objects | select(has("signature")); .signature |
         type == "string" and test("^@[{]?(body|outputs|variables|parameters)\\("; "i"))' "$work/$kind.json" >/dev/null ||
-        {
-          jq -c '.. | objects | select(.type == "Http") | {get:(.inputs.method=="GET"),key:(.inputs.uri|contains("intra-club-bot-key")),backup:(.inputs.uri|contains("/system/backup")),signature:(.inputs.body.signature!=null)}' "$work/$kind.json"
-          jq -c 'paths | select(.[-1]=="signature") | map(if type=="string" and test("^[a-zA-Z_-]{1,32}$") then . else "..." end)' "$work/$kind.json"
-          fail "Use a runtime expression for the bot signature in $file"
-        }
+        fail "The published $kind workflow has a non-expression signature. Publish the draft using a Key Vault reference."
       cp "$work/$kind.json" "$file"
       local_hash=$live_hash
     else
