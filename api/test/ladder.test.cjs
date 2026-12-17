@@ -62,7 +62,6 @@ const load = name => require(`../dist/src/functions/${name}.js`)[name];
 const join=load('ladderJoin'), accept=load('ladderAccept'), create=load('matchCreate'), matchAccept=load('matchAccept');
 const complete=load('matchComplete'), forfeit=load('matchForfeit'), retire=load('pairRetire'), message=load('messageCreate'), batch=load('batchHourly');
 const {doCompleteMatch}=require('../dist/src/services/doCompleteMatch.js');
-const {doFindDueMatches}=require('../dist/src/services/doFindDueMatches.js');
 const context={invocationId:'timer-1',log(){},warn(){}};
 const L='ladder_test', A='user_a', B='user_b', C='user_c', D='user_d', ADMIN='user_admin';
 const req=(caller,data,params={})=>({params,url:'https://test/api',json:async()=>({caller_id:caller,device_id:'device_test',signature:'test',data})});
@@ -211,25 +210,22 @@ test('admin may retire a pair without matches; retirement preserves completed ma
     assert.deepEqual(get(id,'pair_top'),old);assert.equal(get(L,'pair_bottom').rank,1);mirrored();
 });
 
-test('scheduled processing handles doubles deadlines, bot pushes and cooling release',async()=>{
-    doubles();const id=await challenge();get('match',id).timestamp=new Date(Date.now()-3*86400000);
-    assert.equal((await doFindDueMatches('pending'))[0].defenderId,'pair_top');
-    await batch({},context);assert.equal(get('match',id).state,'complete');
-    assert.equal(activity[0].action,'match/forfeit');
-    assert.equal(activity[0].partitionKey,'bot_0000-00-00_00-00-00_bootstrap00b');
-    assert.equal(activity[0].invocation_id,'timer-1');
-    assert.equal(activity[0].target,id);
-    assert.equal(activity[0].success,true);
-    assert.equal(get(id,'pair_top').result,'forfeiter');assert.deepEqual(new Set(pushes.at(-1).userIds),new Set([A,B,C,D]));
-    get(L,'pair_top').timestamp=new Date(Date.now()-3*86400000);await batch({},context);assert.equal(get(L,'pair_top').state,'active');mirrored();
-    assert.ok(activity.some(row=>row.action==='ladder/release' && row.target==='pair_top' && row.subject===L));
-});
-
-test('active doubles matches expire after play period; 12-hour warnings target four players',async()=>{
-    doubles();const id=await challenge();await call(matchAccept,B,undefined,{match_id:id});
-    get('match',id).timestamp=new Date(Date.now()-(9*24-11.5)*3600000);await batch({},context);
-    assert.equal(get('match',id).state,'active');assert.ok(activity.some(row=>row.action==='match/warn' && row.target===id));assert.match(pushes.at(-1).content,/warning/);assert.equal(pushes.at(-1).userIds.length,4);
-    get('match',id).timestamp=new Date(Date.now()-10*86400000);await batch({},context);assert.equal(get('match',id).state,'complete');
+test('hourly recovery leaves overdue challenges alone without warnings, bot messages or forfeits', async()=>{
+    doubles();
+    const id=await challenge();
+    for (const state of ['pending','active']) {
+        if (state === 'active') await call(matchAccept,B,undefined,{match_id:id});
+        const sent=pushes.length, count=rows.size;
+        for (const hours of [(state==='pending'?3:9)*24-11.5, 24*15]) {
+            get('match',id).timestamp=new Date(Date.now()-hours*3600000);
+            await batch({},context);
+            assert.equal(get('match',id).state,state);
+            assert.equal(pushes.length,sent);
+            assert.equal(rows.size,count);
+            assert.equal(get(id,'pair_top').result,undefined);
+        }
+    }
+    assert.equal(activity.some(row=>['match/warn','match/forfeit','ladder/release'].includes(row.action)),false);
 });
 
 test('format mismatch, overlapping pairs, busy opponents, reach and signature checks reject invalid challenges',async()=>{
@@ -312,10 +308,12 @@ test('retirement handles every unresolved match but preserves already completed 
     assert.equal(get('match',id).state,'complete');assert.equal(get('match','match_extra').state,'complete');assert.equal(get(L,'pair_bottom').rank,1);mirrored();
 });
 
-test('singles deadline processing and away still work; doubles away is pair-aware',async()=>{
+test('singles manual forfeiture and away still work; doubles away is pair-aware',async()=>{
     const away=load('ladderAway');seed('singles');relation(L,A,{is_participant:true,rank:1,points:1,state:'active'});relation(L,C,{is_participant:true,rank:2,points:2,state:'active'});
     const r=await call(create,C,{ladder_id:L,challenger_id:C,defender_id:A});const id=r.jsonBody.subject;
-    get('match',id).timestamp=new Date(Date.now()-3*86400000);await batch({},context);assert.equal(get('match',id).state,'complete');
+    get('match',id).timestamp=new Date(Date.now()-4*86400000);await batch({},context);
+    assert.equal(get('match',id).state,'pending');
+    assert.equal((await call(forfeit,A,undefined,{match_id:id})).status,200);
     assert.equal((await call(away,A,undefined,{ladder_id:L})).status,200);
     rows.clear();doubles();assert.equal((await call(away,A,undefined,{ladder_id:L})).status,200);assert.equal(get(L,'pair_top').state,'away');
 });
@@ -339,13 +337,10 @@ test('fixed ten percent enforces the same ladder-size range for singles and doub
  }
 });
 
-test('missing cooldown settings use three days for pending deadlines and notifications',async()=>{
+test('a challenge notification suggests three days without promising automatic forfeiture',async()=>{
  doubles();delete get('ladder',L).cool_period;
- const id=await challenge();assert.match(pushes[0].content,/within 3 days/);
- get('match',id).timestamp=new Date(Date.now()-2.5*86400000);
- assert.deepEqual(await doFindDueMatches('pending'),[]);
- get('match',id).timestamp=new Date(Date.now()-3.5*86400000);
- assert.equal((await doFindDueMatches('pending'))[0].matchId,id);
+ await challenge();assert.match(pushes[0].content,/within 3 days/);
+ assert.doesNotMatch(pushes[0].content,/forfeit/);
 });
 
 
@@ -359,7 +354,7 @@ test('static_1 allows a challenge one place up and rejects more distant targets'
  }
 });
 
-test('missing cooldown settings cool a losing competitor for three days',async()=>{
+test('hourly recovery never changes a cooling competitor based on age',async()=>{
  doubles();delete get('ladder',L).cool_period;
  const id=await challenge();await call(matchAccept,A,undefined,{match_id:id});
  assert.equal((await call(complete,C,{challenger_score:6,defender_score:0},{match_id:id})).status,200);
@@ -367,7 +362,7 @@ test('missing cooldown settings cool a losing competitor for three days',async()
  get(L,'pair_top').timestamp=new Date(Date.now()-2.5*86400000);
  await batch({},context);assert.equal(get(L,'pair_top').state,'cooling');
  get(L,'pair_top').timestamp=new Date(Date.now()-3.5*86400000);
- await batch({},context);assert.equal(get(L,'pair_top').state,'active');
+ await batch({},context);assert.equal(get(L,'pair_top').state,'cooling');
 });
 
 

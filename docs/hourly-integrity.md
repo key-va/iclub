@@ -1,6 +1,6 @@
 # Hourly graph integrity
 
-The existing batchHourly timer runs at the top of the hour. The invocation hook in api/src/index.ts calls runHourly around the normal deadline and league processing. No additional timer is required.
+The existing batchHourly timer runs at the top of the hour. The invocation hook in api/src/index.ts calls runHourly for repair and recovery only. It does not send deadline warnings, forfeit overdue matches, release cooling players or close active rounds on a schedule. A league administrator starts a round change. Recovery can finish an interrupted closure or opening and retry its publication and notifications.
 
 ## Repairs
 
