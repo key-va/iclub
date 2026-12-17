@@ -78,8 +78,19 @@ for kind in batch event; do
         fail "Review potential credentials in $file before importing"
       fi
       # Bot signatures must be runtime expressions, never literal keys.
-      jq -e 'all(.. | objects | select(has("signature")); .signature | type == "string" and startswith("@") and (startswith("@@") | not))' "$work/$kind.json" >/dev/null ||
+      jq -e '
+        def runtime_signature:
+          if type == "object" then (.value | runtime_signature)
+          elif type == "string" then
+            (gsub("^\\s+|\\s+$";"") | startswith("@") and (startswith("@@") | not) and
+              test("(body|outputs|variables|parameters)\\("; "i"))
+          else false end;
+        all(.. | objects | select(has("signature")); .signature | runtime_signature)
+      ' "$work/$kind.json" >/dev/null || {
+        jq -c '.. | objects | select(has("signature")) | .signature |
+          {kind:type, expression:(tostring|contains("@")), referencesAction:(tostring|test("body|outputs|parameters|variables";"i")), empty:(.=="")}' "$work/$kind.json"
         fail "Use a runtime expression for the bot signature in $file"
+      }
       cp "$work/$kind.json" "$file"
       local_hash=$live_hash
     else
