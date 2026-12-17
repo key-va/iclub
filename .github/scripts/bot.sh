@@ -19,6 +19,19 @@ digest() { jq -cS . "$1" | sha256sum | cut -d' ' -f1; }
 resource() { echo "$scope/providers/Microsoft.Logic/workflows/${group}xla-$1"; }
 read_workflow() {
   az rest --method get --url "$(resource "$1")?api-version=2019-05-01" > "$work/resource"
+  # Ignore only the empty placeholder the Consumption designer adds on save.
+  # Never discard a connection, a custom default or a deployment binding.
+  jq -e '
+    def empty_connections($field):
+      if has("$connections") then
+        if .["$connections"] == {"type":"Object", ($field): {}}
+        then del(.["$connections"])
+        else error("Connector bindings require explicit deployment support") end
+      else . end;
+    .properties.definition.parameters |= empty_connections("defaultValue")
+    | .properties.parameters |= empty_connections("value")
+  ' "$work/resource" > "$work/portable"
+  mv "$work/portable" "$work/resource"
   # Azure adds the computed schedule on read. Keep the authored recurrence.
   # The designer can save the selected identity as a literal ARM ID.
   jq -e --arg identity "$identity" '
@@ -62,6 +75,9 @@ for kind in batch event; do
       if grep -Eiq 'https?://[^" ]*[?&](sig|code|key)=|AccountKey=|SharedAccessSignature=|"(password|authorization|secret|x-api-key|apiKey|token)"[[:space:]]*:' "$work/$kind.json"; then
         fail "Review potential credentials in $file before importing"
       fi
+      # Bot signatures must be runtime expressions, never literal keys.
+      jq -e 'all(.. | objects | select(has("signature")); .signature | type == "string" and startswith("@") and (startswith("@@") | not))' "$work/$kind.json" >/dev/null ||
+        fail "Use a runtime expression for the bot signature in $file"
       cp "$work/$kind.json" "$file"
       local_hash=$live_hash
     else
