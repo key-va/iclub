@@ -1,7 +1,8 @@
-import { readRecovery, saveRecovery } from "../services/recovery";
+import { acquireGuard } from "../services/operationGuard";
+import { migrateRecovery, readRecovery } from "../services/recovery";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { doUpsertRelation } from "../services/doUpsertRelation";
-import { withComp, entrantRows, client, migrateComp, mirrorEntry, props, publishDraw, repairResult, reply, startDraw } from "../services/compActions";
+import { withComp, entrantRows, client, get, entryLinks as competitionEntries, migrateComp, mirrorEntry, props, publishDraw, repairResult, reply, startDraw } from "../services/compActions";
 
 export async function compDraw(request: HttpRequest, context: InvocationContext) {
     return withComp(request, context, async ({ id, elim, admin, members, renewGuard }) => {
@@ -16,23 +17,47 @@ export async function compDraw(request: HttpRequest, context: InvocationContext)
             return reply(200, "Draw already started", id);
         }
         if (entrants.length < 2) return reply(400, "At least two accepted entrants are required");
-        if (elim.state === "drawing" && (await readRecovery("comp_draw", id))?.draw_version !== 1)
-            return reply(409, "This draw is unavailable");
-        await saveRecovery("comp_draw", id, { draw_version: 1 });
         await client.updateEntity({
             partitionKey: "comp", rowKey: id, state: "drawing",
         }, "Merge");
-        for (const member of members) {
-            await renewGuard();
-            if (member.state === "pending" || member.state === "closed")
-                await doUpsertRelation(id, member.rowKey, { ...props(member), state: "closed" });
-            else
-                await mirrorEntry(member);
-        }
-        await startDraw(elim, entrants, renewGuard);
-        await publishDraw(id, context, renewGuard);
+        await finishDraw(id, elim, entrants, members, renewGuard, context);
         return reply(200, "Draw started", id);
     });
+}
+
+type CompRow = NonNullable<Awaited<ReturnType<typeof get>>>;
+async function finishDraw(id: string, elim: CompRow, entrants: CompRow[], members: CompRow[],
+    renewGuard: () => Promise<void>, context: InvocationContext) {
+    for (const member of members) {
+        await renewGuard();
+        if (member.state === "pending" || member.state === "closed")
+            await doUpsertRelation(id, member.rowKey, { ...props(member), state: "closed" });
+        else
+            await mirrorEntry(member);
+    }
+    await startDraw(elim, entrants, renewGuard);
+    await publishDraw(id, context, renewGuard);
+}
+
+export async function recoverCompetition(id: string, context: InvocationContext) {
+    const comp = await get("comp", id);
+    if (!comp || !["drawing","active","complete"].includes(String(comp.state))) return;
+    const guard = await acquireGuard(id, 300_000, comp, () => get("comp", id));
+    if (!guard) return;
+    try {
+        await migrateRecovery(client, comp);
+        await migrateComp(comp, guard.renew);
+        if (comp.state === "drawing") {
+            const members = await competitionEntries(id);
+            const entrants = entrantRows(comp, members);
+            if (entrants.length < 2 || !["elimination","round_robin"].includes(String(comp.comp_system ?? comp.competition_type)))
+                throw Error("Incomplete competition draw inputs");
+            await finishDraw(id, comp, entrants, members, guard.renew, context);
+        }
+        const result = await readRecovery("comp_result", id);
+        if (result) await repairResult(id, JSON.parse(result.pending_result), context);
+        if (await readRecovery("draw_notifications", id)) await publishDraw(id, context, guard.renew);
+    } finally { await guard.release(); }
 }
 
 app.http("compDraw", {

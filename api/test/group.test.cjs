@@ -544,8 +544,11 @@ test("Elim seeds follow tap order and a failed draw reuses match IDs and ranked 
     failWrite = key("match", secondId);
     await assert.rejects(elimCall(id, "draw", elimAdmin), /Table write interrupted/);
     assert.equal(get("comp", id).state, "drawing");
+    assert.equal(recovery.has("comp_draw/" + id), false);
     assert.equal((await elimCall(id, "accept", elimAdmin, { user_id: elimAdmin })).status, 409);
     const saved = { ...get("match", firstId) };
+    await require("../dist/src/functions/compDraw").recoverCompetition(id, {warn(){}});
+    assert.equal(get("comp", id).state, "active");
     assert.equal((await elimCall(id, "draw", elimAdmin)).status, 200);
     assert.deepEqual(get("match", firstId), saved);
     assert.equal(get("comp", id).state, "active");

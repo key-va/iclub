@@ -16,7 +16,7 @@ export const busy = () => ({ status: 409, jsonBody: {
 
 // Register before checking the opposite side. A writer and a restore racing
 // on different Functions instances cannot both enter the critical section.
-export async function enterGraph(mode: "write" | "backup" | "restore", context: InvocationContext) {
+export async function enterGraph(mode: "write" | "backup" | "restore" | "integrity", context: InvocationContext) {
     const rowKey = mode === "write" ? randomUUID() : maintenance;
     const row = { partitionKey, rowKey, mode, expires: Date.now() + ttl };
     let result;

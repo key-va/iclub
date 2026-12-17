@@ -1,4 +1,5 @@
-import { readRecovery, withoutRecovery } from "./recovery";
+import { hourlyWork, markChanged } from "./hourlyWork";
+import { withoutRecovery } from "./recovery";
 import { captureSnapshot } from "./subjectRows";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient } from "@azure/data-tables";
@@ -59,11 +60,6 @@ export function clubSnapshots(rows: GraphRow[]): Map<string, GraphRow[]> {
     for (const club of entities.values()) {
         if (club.pk !== "club") continue;
         const included = new Set([club.rk, ...sharedBots]);
-        // A rejection can lose both ownership links before the final archive write.
-        for (const row of entities.values()) {
-            if (ownedTypes.has(row.pk) && row.state === "rejected" && row.rejection_club === club.rk)
-                included.add(row.rk);
-        }
         for (const id of included) {
             const type = entities.get(id)!.pk;
             for (const link of links.get(id) ?? []) {
@@ -92,31 +88,18 @@ export function clubSnapshots(rows: GraphRow[]): Map<string, GraphRow[]> {
 
 export async function doGuidsToPrivate(onlyClubId?: string): Promise<number> {
 
+    if (hourlyWork.getStore()) { await markChanged(); return 0; }
     const rows: GraphRow[] = [];
 
     for await (const entity of tableClient.listEntities()) {
 
-        const {
-            partitionKey,
-            rowKey,
-            timestamp,
-            etag,
-            operation_guard, operation_until, operational_until, team_request_until,
-            ...attributes
-        } = entity;
+        const { partitionKey, rowKey, timestamp, etag, ...attributes } = entity;
 
         if (!partitionKey || !rowKey) continue;
-        const properties = withoutRecovery(attributes);
-        if (properties.state === "rejected") {
-            const club = attributes.rejection_club ?? (await readRecovery("creation_rejection", rowKey))?.rejection_club;
-            if (club) properties.rejection_club = club;
-        }
         rows.push({
             pk: partitionKey,
             rk: rowKey,
-            ...properties,
-            // Keep the reject control available if request cleanup needs a retry.
-            ...(["rejecting", "withdrawing"].includes(String(properties.state)) ? { state: "pending" } : {}),
+            ...withoutRecovery(attributes),
             ...(timestamp ? { ts: timestamp } : {}),
             ...(etag ? { et: etag } : {})
         });

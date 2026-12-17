@@ -1277,6 +1277,7 @@ test("group seasons import one current team, carry ranks and preserve completed 
 test("manual seasons create numbered rounds directly without TROLS", async () => {
     seed();
     const group = "group_manual";
+    const { recoverTeamImport } = require("../dist/src/functions/teamCreate");
     entity("group", group, { name: "Social Tennis", state: "active" });
     relation(C, group);
     relation(group, A, { is_admin: true, is_participant: true });
@@ -1293,6 +1294,9 @@ test("manual seasons create numbered rounds directly without TROLS", async () =>
     assert.equal(get("team", team).state, "active");
     assert.equal((await call("activate", CLUBADMIN, {}, team)).status, 409);
     assert.equal(get("team", team).name, "Social Tennis");
+    get("team", team).state = "importing";
+    await recoverTeamImport(team);
+    assert.equal(get("team", team).state, "active");
     assert.equal(get("team", team).min_to_field, 2);
     assert.deepEqual(rounds().map(row => row.name), Array.from({ length: 12 }, (_, i) => `Round ${i + 1}`));
     for (const round of rounds()) {

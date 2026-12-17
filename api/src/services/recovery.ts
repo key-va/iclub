@@ -20,10 +20,11 @@ type Kind = keyof typeof fields;
 type Row = Record<string, any>;
 const kinds = Object.keys(fields) as Kind[];
 const allFields = Object.values(fields).flat();
+const legacyMetadata = [...allFields, "operation_guard", "operation_until", "operational_until", "team_request_until"];
 
 export function withoutRecovery(row: Row) {
     const clean = { ...row };
-    for (const key of allFields) delete clean[key];
+    for (const key of legacyMetadata) delete clean[key];
     return clean;
 }
 
@@ -66,7 +67,7 @@ export async function beginRecovery(kind: "match_withdrawal" | "creation_rejecti
 }
 
 function active(kind: Kind, row: Row) {
-    if (kind === "comp_draw") return row.state === "drawing";
+    if (kind === "comp_draw") return false; // Legacy marker, the drawing state is sufficient.
     if (kind === "creation_rejection") return row.state === "rejected";
     if (kind === "match_withdrawal") return row.state === "withdrawing";
     return true;

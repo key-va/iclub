@@ -113,15 +113,17 @@ test('each club exports its own graph and includes shared players without traver
     assert.deepEqual([...uploads.keys()], ['club_a.json']);
 });
 
-test('detached rejections expose only the retry club to its own snapshot', async () => {
+test('detached rejections stay out of snapshots and transitions retain their real state', async () => {
     rows.length = 0;
     add('club_a', 'club_b', 'comp_test');
     Object.assign(rows[2], { state: 'rejected', pending_result: 'hidden', draw_version: 1, draw_notifications_pending: true });
     recovery.set('creation_rejection/comp_test', { rejection_club: 'club_a', rejection_recipients: 'private' });
     await doGuidsToPrivate();
-    assert.deepEqual(uploads.get('club_a.json').find(row => row.pk === 'comp'), {
-        pk: 'comp', rk: 'comp_test', state: 'rejected', rejection_club: 'club_a'
-    });
+    assert.equal(uploads.get('club_a.json').some(row => row.pk === 'comp'), false);
+    link('club_a', 'comp_test');
+    rows[2].state = 'drawing';
+    await doGuidsToPrivate();
+    assert.deepEqual(uploads.get('club_a.json').find(row => row.pk === 'comp'), { pk: 'comp', rk: 'comp_test', state: 'drawing' });
     assert.equal(uploads.get('club_b.json').some(row => row.pk === 'comp'), false);
 });
 

@@ -1,4 +1,4 @@
-import { beginRecovery, clearRecovery, migrateRecovery, readRecovery } from "../services/recovery";
+import { clearRecovery, migrateRecovery, readRecovery } from "../services/recovery";
 import { isSystemAdmin } from "../services/requestScope";
 import { isArchived, archivedResponse } from "../services/permissions";
 import { signatureFailure } from "../services/signatureError";
@@ -46,29 +46,26 @@ export async function matchWithdraw(request: HttpRequest, context: InvocationCon
     if (!["pending", "withdrawing", "withdrawn"].includes(String(match.state)))
         return reply(409, "Only pending challenges can be withdrawn");
     await migrateRecovery(client, match);
-    let saved = await readRecovery("match_withdrawal", id);
+    // The request holds the original ladder versions in memory. After a crash the
+    // hourly sweep can check every active challenge under exclusive graph access.
+    const saved = match.state === "pending" ? undefined : await readRecovery("match_withdrawal", id);
+    let challengerVersion = saved?.withdraw_challenger_etag;
+    let defenderVersion = saved?.withdraw_defender_etag;
     if (match.state === "pending") {
-        if (!saved) {
-            const [first, second] = await Promise.all([get(ladder, challenger), get(ladder, defender)]);
-            if (!first || !second) return reply(409, "Both players must be on the ladder");
-            saved = await beginRecovery("match_withdrawal", id, {
-                withdraw_challenger_etag: first.etag, withdraw_defender_etag: second.etag,
-            });
-        }
-        if (!await updateIfCurrent(match, { state: "withdrawing" })) {
-            const latest = await get("match", id);
-            if (!latest || !["pending", "withdrawing"].includes(String(latest.state)))
-                await clearRecovery("match_withdrawal", id, saved.etag);
+        const [first, second] = await Promise.all([get(ladder, challenger), get(ladder, defender)]);
+        if (!first || !second) return reply(409, "Both players must be on the ladder");
+        challengerVersion = first.etag;
+        defenderVersion = second.etag;
+        if (!await updateIfCurrent(match, { state: "withdrawing" }))
             return reply(409, "The challenge has already changed");
-        }
     }
     const current = await get("match", id);
     if (current?.state === "withdrawing") {
-        if (!saved?.withdraw_challenger_etag || !saved.withdraw_defender_etag)
-            return reply(409, "The original ladder reservations are unavailable");
+        if (!challengerVersion || !defenderVersion)
+            return reply(202, "Withdrawal is in progress", id);
         for (const [player, etag] of [
-            [challenger, saved.withdraw_challenger_etag],
-            [defender, saved.withdraw_defender_etag],
+            [challenger, challengerVersion],
+            [defender, defenderVersion],
         ] as const) {
             const mirror = await get(player, ladder);
             const reservation = await get(ladder, player);
@@ -79,7 +76,7 @@ export async function matchWithdraw(request: HttpRequest, context: InvocationCon
                 return reply(409, "The ladder changed. Refresh and try withdrawing the challenge again");
         }
         if (await updateIfCurrent(current, { state: "withdrawn" })) {
-            await clearRecovery("match_withdrawal", id, saved.etag);
+            if (saved) await clearRecovery("match_withdrawal", id, saved.etag);
             await doGuidsToPrivate();
             await doSendPush({
                 userIds: await doCompetitorUsers(client, defender),

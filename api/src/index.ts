@@ -27,9 +27,8 @@ app.hook.preInvocation(hook => {
                     context.warn("Recovery migration will retry", errorDetails(error));
                 }
             }
-            const release = await enterGraph("write", context);
-            if (!release) { context.warn("Hourly run skipped during graph maintenance"); return; }
-            try { return await handler(...args); } finally { await release(); }
+            const { runHourly } = await import("./services/runIntegrity");
+            return runHourly(context, () => handler(...args));
         }
         const graphAction = request.method === "POST" &&
             !["userLogin", "userCreate", "clubCreate", "entityGet", "entityList", "systemPush", "systemEmail", "systemBackup", "systemRestore"].includes(context.functionName);

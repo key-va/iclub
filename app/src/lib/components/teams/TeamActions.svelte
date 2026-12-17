@@ -18,7 +18,7 @@
 		)
 	);
 	const club = $derived(
-		relationsOf(team.rk).find((row) => row.rk.startsWith('club_'))?.rk ?? team.rejection_club
+		relationsOf(team.rk).find((row) => row.rk.startsWith('club_'))?.rk
 	);
 	const clubAdmin = $derived(
 		typeof club === 'string' &&
@@ -41,10 +41,7 @@
 	summary={teamDescription(team)}
 >
 	{#snippet help()}<HelpText topic="feature.team" />{/snippet}
-	{#if team.state === 'rejected'}
-		<p class="description">creation request rejected</p>
-		{#if clubAdmin && team.rejection_club}<RejectCreationRequest id={team.rk} resuming />{/if}
-	{:else if !grouped && team.state === 'pending' && clubAdmin}
+	{#if !grouped && team.state === 'pending' && clubAdmin}
 		{#if team.state === 'pending'}<RejectCreationRequest id={team.rk} />{/if}
 		<ActionConfirmation
 			inline

@@ -29,6 +29,7 @@ Module._load = function (id, ...args) {
         odata: (strings, ...values) => ({ strings, values }),
         TableClient: class {
             async *listEntities({queryOptions}) {
+                if (queryOptions.filter.values.includes('otp_challenge')) yield* rows.values();
                 if (queryOptions.filter.values.includes("6123456789"))
                     yield { rowKey: "user_phone", email: "shared@example.test" };
             }
@@ -57,7 +58,7 @@ Module._load = function (id, ...args) {
     };
     return original.call(this, id, ...args);
 };
-const { issueOtp, verifyOtp, consumeOtp } = require('../dist/src/services/otpChallenge');
+const { issueOtp, verifyOtp, consumeOtp, purgeExpiredOtps } = require('../dist/src/services/otpChallenge');
 const { userOtp, userOtpVerify } = require('../dist/src/functions/userOtp');
 const { userUpdate } = require('../dist/src/functions/userUpdate');
 Module._load = original;
@@ -229,4 +230,18 @@ test('old failures expire while recent failures survive proof consumption', asyn
     const next = await issueOtp(email, '');
     assert.equal(await verifyOtp(email, next.challenge, '000000'), undefined);
     await assert.rejects(verifyOtp(email, next.challenge, '000000'), /incorrect attempts/);
+});
+
+test("hourly cleanup respects active codes, lockouts and both rate limit windows", async () => {
+    const now = Date.now();
+    rows.clear();
+    for (const [id, props] of Object.entries({
+        expired: { sends: String(now - 3600001) }, code: { expires: now + 1000 },
+        failures: { failures: String(now - 10000) }, sends: { sends: String(now - 3500000) },
+        lockout: { lockedUntil: now + 2000 }, legacy: { expires: now - 30000 }
+    })) rows.set(id, { rowKey: id, expires: 0, etag: "v1", ...props });
+    await purgeExpiredOtps(now);
+    assert.deepEqual([...rows.keys()], ["code","failures","sends","lockout","legacy"]);
+    await purgeExpiredOtps(now + 3700000);
+    assert.equal(rows.size, 0);
 });

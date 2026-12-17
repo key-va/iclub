@@ -5,7 +5,7 @@ const { recovery } = require("./guardFixture.cjs");
 const { migrateGraphRecovery, migrateRecovery, saveRecovery, readRecovery, clearRecovery, beginRecovery,
     withoutRecovery, includeRecovery, restoreRecovery } = require("../dist/src/services/recovery");
 
-test("all eleven legacy properties move to nine ops partitions without copying business fields", async () => {
+test("legacy properties move to ops except for obsolete draw versions", async () => {
     const examples = [
         ["comp", "active", "comp_result", { pending_result: '{"matchId":"match_a"}' }],
         ["league", "active", "league_replacement", { pending_replacement: '{"incoming":"user_a"}' }],
@@ -25,13 +25,14 @@ test("all eleven legacy properties move to nine ops partitions without copying b
             assert.equal(mode, "Replace");
             assert.equal(options.etag, "v1");
             assert.deepEqual(clean, base);
+            if (kind === "comp_draw") { assert.equal(await readRecovery(kind, id), undefined); return { etag: "v2" }; }
             const { partitionKey, rowKey, etag, ...data } = await readRecovery(kind, id);
             assert.deepEqual(data, values);
             return { etag: "v2" };
         } }, entity);
         assert.deepEqual(entity, { ...base, etag: "v2" });
     }
-    assert.equal(recovery.size, 9);
+    assert.equal(recovery.size, 8);
 });
 
 test("a failed conditional strip retries without replacing newer progress or reviving empty flags", async () => {

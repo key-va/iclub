@@ -192,6 +192,25 @@ async function publishReplacement(leagueId: string, replacement: LeagueReplaceme
     }
 }
 
+export async function recoverLeague(id: string, matches: string[], context: InvocationContext) {
+    const league = await get("league", id);
+    if (league?.state !== "active") return;
+    const clubId = await findOwningClub(client, id);
+    if (!clubId) return;
+    await withLeagueGuard(league, context, async renew => {
+        const season = await currentLeagueSeason(id);
+        if (season?.state === "drawing") {
+            const result = await startSeason(id, league, season, renew, context, clubId);
+            if (result.status !== 200) throw Error("Incomplete league draw inputs");
+        }
+        for (const matchId of matches) {
+            await renew();
+            const match = await get("match", matchId);
+            if (match && await get(id, matchId) && await recoverResult(match)) await doGuidsToPrivate(clubId);
+        }
+    });
+}
+
 export async function advanceDueLeagueRounds(context: InvocationContext) {
     for await (const season of client.listEntities({
         queryOptions: { filter: odata`PartitionKey eq 'season' and state eq 'active'` }
@@ -229,6 +248,44 @@ export async function advanceDueLeagueRounds(context: InvocationContext) {
             context.warn(`Could not progress league ${league.rowKey}`, errorDetails(error));
         }
     }
+}
+
+async function startSeason(id: string, league: Row, season: Row | undefined, renew: () => Promise<void>, context: InvocationContext, clubId: string) {
+    const number = season?.state === "drawing" ? Number(season.number) : Number(season?.number ?? 0) + 1;
+    const seasonId = season?.state === "drawing" ? season.rowKey : leagueIdFor("season", id, String(number));
+    const roster: LeaguePlayer[] = (await relations(id))
+        .filter(row => row.rowKey.startsWith("user_") && row.is_participant === true)
+        .map(row => ({ id: row.rowKey, division: entrantBracket(row.division) }));
+    if (!roster.length || assignedBrackets(roster).some(([, players]) => players.length !== 6 && players.length !== 8))
+        return reply(400, "Each bracket with players needs six or eight accepted entrants");
+    if (season?.state !== "drawing") {
+        await doUpsertEntity("season", seasonId, { name: `Season ${number}`, number, state: "drawing" });
+    }
+    await doUpsertRelation(id, seasonId, { number });
+    for (const player of roster) {
+        await renew();
+        await doUpsertRelation(seasonId, player.id, { role: "entrant", division: player.division });
+    }
+    // Derive previous partners from the preceding season on every draw attempt.
+    const previousLink = (await relations(id)).filter(row => row.rowKey.startsWith("season_") && row.rowKey !== seasonId)
+        .sort((a, b) => Number(b.number) - Number(a.number))[0];
+    if (previousLink) {
+        const byId = new Map(roster.map(player => [player.id, player]));
+        for (const pair of (await relations(previousLink.rowKey)).filter(row => row.rowKey.startsWith("pair_"))) {
+            const members = (await relations(pair.rowKey)).filter(row => row.role === "member");
+            for (const [index, member] of members.entries()) {
+                const player = byId.get(member.rowKey);
+                if (player) player.previous = members[1 - index]?.rowKey;
+            }
+        }
+    }
+    await drawSeason(id, seasonId, roster, String(league.match_format), renew);
+    await client.updateEntity({ partitionKey: "season", rowKey: seasonId, state: "active", start_at: Date.now() }, "Merge");
+    const started = await get("season", seasonId);
+    if (!started) throw new Error("League season was not saved");
+    await progressLeagueRound(started, renew, recoverResult);
+    await publishLeagueRounds(started, context, renew, clubId);
+    return reply(200, "Season started", id);
 }
 
 export async function leagueAction(request: HttpRequest, context: InvocationContext) {
@@ -378,41 +435,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
                 await publishLeagueRounds(season, context, renew, club.clubId);
                 return reply(200, "Season already started", id);
             }
-            const number = season?.state === "drawing" ? Number(season.number) : Number(season?.number ?? 0) + 1;
-            const seasonId = season?.state === "drawing" ? season.rowKey : leagueIdFor("season", id, String(number));
-            const roster: LeaguePlayer[] = (await relations(id))
-                .filter(row => row.rowKey.startsWith("user_") && row.is_participant === true)
-                .map(row => ({ id: row.rowKey, division: entrantBracket(row.division) }));
-            if (!roster.length || assignedBrackets(roster).some(([, players]) => players.length !== 6 && players.length !== 8))
-                return reply(400, "Each bracket with players needs six or eight accepted entrants");
-            if (season?.state !== "drawing") {
-                await doUpsertEntity("season", seasonId, { name: `Season ${number}`, number, state: "drawing" });
-            }
-            await doUpsertRelation(id, seasonId, { number });
-            for (const player of roster) {
-                await renew();
-                await doUpsertRelation(seasonId, player.id, { role: "entrant", division: player.division });
-            }
-            // Derive previous partners from the preceding season on every draw attempt.
-            const previousLink = (await relations(id)).filter(row => row.rowKey.startsWith("season_") && row.rowKey !== seasonId)
-                .sort((a, b) => Number(b.number) - Number(a.number))[0];
-            if (previousLink) {
-                const byId = new Map(roster.map(player => [player.id, player]));
-                for (const pair of (await relations(previousLink.rowKey)).filter(row => row.rowKey.startsWith("pair_"))) {
-                    const members = (await relations(pair.rowKey)).filter(row => row.role === "member");
-                    for (const [index, member] of members.entries()) {
-                        const player = byId.get(member.rowKey);
-                        if (player) player.previous = members[1 - index]?.rowKey;
-                    }
-                }
-            }
-            await drawSeason(id, seasonId, roster, String(league.match_format), renew);
-            await client.updateEntity({ partitionKey: "season", rowKey: seasonId, state: "active", start_at: Date.now() }, "Merge");
-            const started = await get("season", seasonId);
-            if (!started) throw new Error("League season was not saved");
-            await progressLeagueRound(started, renew, recoverResult);
-            await publishLeagueRounds(started, context, renew, club.clubId);
-            return reply(200, "Season started", id);
+            return startSeason(id, league, season, renew, context, club.clubId);
         } else if (action === "advance") {
             if (season?.state !== "active" || typeof data.round_id !== "string")
                 return reply(409, "Choose the active round");

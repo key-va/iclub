@@ -9,6 +9,17 @@ const validKey = (key: unknown): key is string =>
 export class RestoreValidationError extends Error {}
 export const restoreRowKey = ({ pk, rk }: GraphRow) => JSON.stringify([pk, rk]);
 
+// Detached rejection context belongs only to restore planning, never to published data.
+function restoreSnapshots(rows: GraphRow[]) {
+    const graphs = clubSnapshots(rows);
+    for (const row of rows) {
+        if (!clubOwned.has(row.pk) || row.state !== "rejected" || typeof row.rejection_club !== "string") continue;
+        const graph = graphs.get(row.rejection_club);
+        if (graph && !graph.includes(row)) graph.push(row);
+    }
+    return graphs;
+}
+
 function ownedIds(rows: GraphRow[], snapshots: Map<string, GraphRow[]>, clubId: string) {
     const ids = new Set((snapshots.get(clubId) ?? [])
         .filter(row => clubOwned.has(row.pk)).map(row => row.rk));
@@ -42,7 +53,7 @@ function backupGraphsFor(backup: unknown, clubId: string) {
     if (incoming.some(row => !row.pk.includes("_") && typeOf(row.rk) !== row.pk))
         throw new RestoreValidationError("The backup contains an invalid entity");
 
-    const graphs = clubSnapshots(incoming);
+    const graphs = restoreSnapshots(incoming);
     const scope = ownedIds(incoming, graphs, clubId);
     scope.add(clubId);
     for (const { pk, rk, ts, et, ...attributes } of incoming) {
@@ -68,7 +79,7 @@ export function planClubRestore(clubId: string, backup: unknown, current: GraphR
     if (!incoming) throw new RestoreValidationError("The selected club is missing from the backup");
     const desired = new Map(incoming.map(row => [restoreRowKey(row), row]));
     const live = new Map(current.map(row => [restoreRowKey(row), row]));
-    const liveGraphs = clubSnapshots(current);
+    const liveGraphs = restoreSnapshots(current);
     const currentOwned = ownedIds(current, liveGraphs, clubId);
     const incomingOwned = ownedIds(incoming, backupGraphs, clubId);
     const foreignOwned = new Set<string>();

@@ -1,3 +1,4 @@
+import { visibleGraph } from './visibleGraph.ts';
 import { fetchResponse } from '#lib/stores/api.ts';
 import { createSubscriber } from 'svelte/reactivity';
 import { derived, get, writable } from 'svelte/store';
@@ -140,9 +141,10 @@ function createGuidsStore() {
 
 			if (request < appliedRequest) return get(stateStore).items;
 			appliedRequest = request;
+			const visible = visibleGraph(json as GuidRow[]);
 			snapshot = { url: targetUrl, etag: response.headers.get('ETag') };
 			update((state) => {
-				const items = mergeRows(state.items, json as GuidRow[]);
+				const items = mergeRows(state.items, visible);
 
 				return {
 					...state,
@@ -157,7 +159,7 @@ function createGuidsStore() {
 				};
 			});
 
-			return json as GuidRow[];
+			return visible;
 		} catch (error) {
 			if (session !== generation) return [];
 			if (request >= appliedRequest) update((state) => ({

@@ -54,7 +54,7 @@ export async function get(pk: string, rk: string): Promise<Row | undefined> {
     }
 }
 
-const entryLinks = (id: string) => links(id, "user", "pair");
+export const entryLinks = (id: string) => links(id, "user", "pair");
 
 export function entrantRows(comp: Row, members: Row[]) {
     const prefix = comp.format === "doubles" ? "pair_" : "user_";
