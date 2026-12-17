@@ -234,6 +234,6 @@ table {
 }
 
 .page-actions > button.grey:not(.no-page-actions),
-.page-actions:has(> :is(button:not(.grey, .help-toggle), a.action-link)) > .no-page-actions {
+.page-actions:has(> :is(button:not(.grey, .help-toggle), a.action-link, .score-actions)) > .no-page-actions {
     display: none;
 }
