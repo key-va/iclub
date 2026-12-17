@@ -1,3 +1,4 @@
+import { removeLegacyGuards } from "../services/operationGuard";
 import { logScheduled } from "../services/logResponse";
 import { errorDetails } from "../services/diagnostics";
 import { advanceDueLeagueRounds } from "./league";
@@ -155,6 +156,7 @@ export async function batchHourly(_timer: Timer, context: InvocationContext): Pr
 
         if (changed.some(Boolean)) await doGuidsToPrivate();
         await advanceDueLeagueRounds(context);
+        await removeLegacyGuards(guidsClient).catch(error => context.warn("Legacy guard cleanup failed", errorDetails(error)));
     } catch (error) {
         await logScheduled(context, { action: "batch/hourly", success: false, message: "Hourly processing interrupted" });
         context.error("Hourly processing failed", errorDetails(error));

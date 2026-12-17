@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
 process.env.RESOURCE_GROUP_PREFIX = 'test';
+require("./guardFixture.cjs");
 const { drawDivisions, leagueRounds, leagueBoundaryReached } = require('../dist/src/services/leagueSchedule');
 
 const roster = count => Array.from({ length: count }, (_, index) => ({ id: `user_${index}`, division: 1 }));

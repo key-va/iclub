@@ -1,3 +1,4 @@
+import { acquireGuard } from "./operationGuard";
 import { purgeBooking } from "./courtBookingStore";
 import { isSystemAdmin } from "./requestScope";
 import { recordTarget } from "./requestScope";
@@ -583,43 +584,15 @@ export async function withCompetitionMember(
         return reply(409, "Choose a supported competition type");
     if (elim.state === "pending") return reply(409, "The competition is awaiting club approval");
     if (elim.state === "rejected") return reply(409, "The competition request was rejected");
-    const leaseLength = 300_000;
-    let guard = Date.now() + leaseLength;
-    if (Number(elim.operation_guard ?? 0) > Date.now())
-        return reply(409, "Another competition action is in progress. Try again shortly");
-    try {
-        await client.updateEntity({
-            partitionKey: "comp", rowKey: id, operation_guard: guard,
-        }, "Merge", { etag: elim.etag });
-    } catch (error) {
-        if (hasStatus(error, 412)) return reply(409, "The competition changed. Refresh and try again");
-        throw error;
-    }
-
-    async function renewGuard() {
-        if (guard - Date.now() > 60_000) return;
-        const current = await get("comp", id);
-        if (current?.operation_guard !== guard)
-            throw new Error("The competition operation expired. Please retry");
-        const renewed = Date.now() + leaseLength;
-        await client.updateEntity({
-            partitionKey: "comp", rowKey: id, operation_guard: renewed,
-        }, "Merge", { etag: current.etag });
-        guard = renewed;
-    }
-
+    const guard = await acquireGuard(id, 300_000, elim, () => get("comp", id));
+    if (!guard) return reply(409, "Another competition action is in progress. Try again shortly");
+    const renewGuard = guard.renew;
     try {
         const members = await entryLinks(id);
         const mine = members.find(row => row.rowKey === caller);
         return await run({ id, elim, caller, user, data, members, mine, admin: isSystemAdmin() || isAdmin(mine), renewGuard });
     } finally {
-        const current = await get("comp", id);
-        if (current?.operation_guard === guard) {
-            const { operation_guard, ...attributes } = props(current);
-            await client.updateEntity({
-                partitionKey: "comp", rowKey: id, ...attributes,
-            }, "Replace", { etag: current.etag });
-        }
+        await guard.release();
     }
 }
 

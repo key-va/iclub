@@ -1,4 +1,5 @@
 process.env.RESOURCE_GROUP_PREFIX = "iclub-test";
+require("./guardFixture.cjs");
 const { test, beforeEach, after } = require("node:test");
 const assert = require("node:assert/strict");
 const Module = require("node:module");
@@ -1098,7 +1099,7 @@ test("legacy directions migrate to the team-round relation even for omitted roun
     mirrored();
 });
 
-test("migration removes team foreign references, preserves explicit administrators and keeps guard expiry on the team", async () => {
+test("migration removes team foreign references, preserves explicit administrators and removes legacy guards", async () => {
     seed();
     get("team", T).operation_until = 0;
     relation(T, U, { is_member: true });
@@ -1107,7 +1108,7 @@ test("migration removes team foreign references, preserves explicit administrato
     assert.equal(team.club_id, undefined);
     assert.equal(team.requested_by, undefined);
     assert.equal(team.operation_until, undefined);
-    assert.equal(team.operation_guard, 0);
+    assert.equal(team.operation_guard, undefined);
     assert.ok(team.external_key);
     assert.equal(get(T, A).is_admin, true);
     assert.equal(get(A, T).is_admin, true);

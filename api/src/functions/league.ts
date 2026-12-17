@@ -1,3 +1,4 @@
+import { acquireGuard } from "../services/operationGuard";
 import { purgeBooking } from "../services/courtBookingStore";
 import { isSystemAdmin } from "../services/requestScope";
 import { logScheduled } from "../services/logResponse";
@@ -107,31 +108,12 @@ async function drawSeason(leagueId: string, seasonId: string, roster: LeaguePlay
 async function withLeagueGuard<T>(league: Row, context: InvocationContext,
     action: (renew: () => Promise<void>) => Promise<T>): Promise<T | undefined> {
     const id = league.rowKey;
-    const leaseMs = 120_000;
-    let guard = Date.now() + leaseMs;
-    if (Number(league.operation_guard ?? 0) > Date.now()) return undefined;
+    const guard = await acquireGuard(id, 120_000, league, () => get("league", id));
+    if (!guard) return undefined;
     try {
-        await client.updateEntity({ partitionKey: "league", rowKey: id, operation_guard: guard }, "Merge", { etag: league.etag });
-    } catch (error: any) {
-        if (error.statusCode === 412) return undefined;
-        throw error;
-    }
-    const renew = async () => {
-        if (guard - Date.now() > leaseMs / 2) return;
-        const row = await get("league", id);
-        if (row?.operation_guard !== guard || guard <= Date.now()) throw new Error("League operation lease expired");
-        const next = Date.now() + leaseMs;
-        await client.updateEntity({ partitionKey: "league", rowKey: id, operation_guard: next }, "Merge", { etag: row.etag });
-        guard = next;
-    };
-    try {
-        return await action(renew);
+        return await action(guard.renew);
     } finally {
-        const row = await get("league", id);
-        if (row?.operation_guard === guard) {
-            await client.updateEntity({ partitionKey: "league", rowKey: id, operation_guard: 0 }, "Merge", { etag: row.etag })
-                .catch(error => context.warn("Could not release league operation guard", errorDetails(error)));
-        }
+        await guard.release();
     }
 }
 

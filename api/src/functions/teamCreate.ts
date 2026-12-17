@@ -97,7 +97,7 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
                 await doUpsertRelation(groupId, id);
                 await doUpsertEntity("team", id, {
                     ...(mapping ? { ...teamExternalFields(mapping), external_key: key } : { manual_round_count: roundCount }),
-                    name, min_to_field: minToField, state: "importing", operation_guard: 0
+                    name, min_to_field: minToField, state: "importing"
                 });
             }
             return locked(id, async () => {

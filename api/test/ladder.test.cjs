@@ -1,4 +1,5 @@
 process.env.RESOURCE_GROUP_PREFIX = 'iclub-test';
+require("./guardFixture.cjs");
 const { test, beforeEach, after } = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
@@ -426,7 +427,7 @@ test('membership guard prevents simultaneous partner changes from losing the pai
  assert.deepEqual(results.map(result=>result.status).sort(),[200,409]);
  const remaining=get(L,A).state==='away'?A:B;assert.equal(get(L,'pair_top').state,'away');
  assert.equal((await membership('ladder','return',remaining)).status,200);assert.equal(get(L,'pair_top').state,'cooling');
- assert.equal(get('ladder',L).operation_guard,0);mirrored();
+ assert.equal(get('ladder',L).operation_guard,undefined);mirrored();
 });
 test('simultaneous admin departures leave an administrator and busy operations reject without membership writes',async()=>{
  const id='group_test';entity('group',id,{state:'active'});relation(id,A,{is_admin:true,is_participant:true});relation(id,B,{is_admin:true,is_participant:true});
