@@ -1,38 +1,122 @@
 {
   "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "actions": {
+    "Ready": {
+      "inputs": "batch workflow ready",
+      "runAfter": {
+        "do_setup": [
+          "Succeeded"
+        ]
+      },
+      "type": "Compose"
+    },
+    "do_ladder-jobs": {
+      "actions": {},
+      "runAfter": {
+        "Ready": [
+          "Succeeded"
+        ]
+      },
+      "type": "Scope"
+    },
+    "do_setup": {
+      "actions": {
+        "http_bot-key": {
+          "inputs": {
+            "authentication": {
+              "audience": "https://vault.azure.net",
+              "identity": "@parameters('identity_id')",
+              "type": "ManagedServiceIdentity"
+            },
+            "method": "GET",
+            "uri": "https://@{parameters('key_vault')}.vault.azure.net/secrets/intra-club-bot-key?api-version=7.4"
+          },
+          "runtimeConfiguration": {
+            "contentTransfer": {
+              "transferMode": "Chunked"
+            }
+          },
+          "type": "Http"
+        }
+      },
+      "runAfter": {},
+      "type": "Scope"
+    },
+    "is_backup-run": {
+      "actions": {
+        "http_system-backup": {
+          "inputs": {
+            "body": {
+              "caller_id": "bot_0000-00-00_00-00-00_bootstrap00b",
+              "signature": "@{body('http_bot-key')?['value']}"
+            },
+            "method": "POST",
+            "uri": "@{parameters('api_url')}/system/backup"
+          },
+          "runtimeConfiguration": {
+            "contentTransfer": {
+              "transferMode": "Chunked"
+            }
+          },
+          "type": "Http"
+        }
+      },
+      "else": {
+        "actions": {}
+      },
+      "expression": {
+        "or": [
+          {
+            "equals": [
+              "@int(formatDateTime(convertTimeZone(utcNow(), 'UTC', 'AUS Eastern Standard Time'), 'HH'))",
+              2
+            ]
+          },
+          {
+            "equals": [
+              1,
+              1
+            ]
+          }
+        ]
+      },
+      "runAfter": {
+        "Ready": [
+          "Succeeded"
+        ]
+      },
+      "type": "If"
+    }
+  },
   "contentVersion": "1.0.0.0",
+  "metadata": {
+    "notes": {}
+  },
+  "outputs": {},
   "parameters": {
     "api_url": {
       "type": "String"
     },
-    "storage_account": {
-      "type": "String"
-    },
-    "key_vault": {
+    "bot_id": {
       "type": "String"
     },
     "identity_id": {
       "type": "String"
     },
-    "bot_id": {
+    "key_vault": {
+      "type": "String"
+    },
+    "storage_account": {
       "type": "String"
     }
   },
   "triggers": {
     "Hourly": {
-      "type": "Recurrence",
       "recurrence": {
         "frequency": "Hour",
         "interval": 1
-      }
+      },
+      "type": "Recurrence"
     }
-  },
-  "actions": {
-    "Ready": {
-      "type": "Compose",
-      "inputs": "batch workflow ready",
-      "runAfter": {}
-    }
-  },
-  "outputs": {}
+  }
 }
