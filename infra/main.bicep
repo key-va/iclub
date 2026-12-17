@@ -94,6 +94,11 @@
    name: 'logs'
  }
 
+ resource opsTable 'Microsoft.Storage/storageAccounts/tableServices/tables@2025-06-01' = {
+   parent: tableService
+   name: 'ops'
+ }
+
  // -----------------------------------------------------------------------------
  // Blob Storage
  // -----------------------------------------------------------------------------
