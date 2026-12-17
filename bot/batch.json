@@ -77,12 +77,6 @@
               "@int(formatDateTime(convertTimeZone(utcNow(), 'UTC', 'AUS Eastern Standard Time'), 'HH'))",
               2
             ]
-          },
-          {
-            "equals": [
-              1,
-              1
-            ]
           }
         ]
       },
