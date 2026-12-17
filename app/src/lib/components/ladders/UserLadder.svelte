@@ -60,7 +60,7 @@
 			pending && !ownPending
 	);
 	const stateText = $derived.by(() => {
-		if (ownPending) return 'join request pending';
+		if (pending) return 'join request pending';
 		if (relation.state === 'active') return 'available';
 		if (relation.state === 'busy') return 'in a match';
 		if (relation.state !== undefined) return String(relation.state);
