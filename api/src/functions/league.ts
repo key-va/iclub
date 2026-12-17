@@ -1,3 +1,4 @@
+import { purgeBooking } from "../services/courtBookingStore";
 import { isSystemAdmin } from "../services/requestScope";
 import { logScheduled } from "../services/logResponse";
 import { recordTarget } from "../services/requestScope";
@@ -40,6 +41,7 @@ async function saveMatchResult(match: NonNullable<Awaited<ReturnType<typeof get>
         partitionKey: "match", rowKey: match.rowKey, state: "complete", pending_league_result: "",
         played, is_walkover: !played && winner >= 0
     }, "Merge");
+    await purgeBooking(match.rowKey, match.court_booking_reference);
 }
 
 async function recoverResult(match: Row) {

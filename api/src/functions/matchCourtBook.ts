@@ -1,9 +1,7 @@
 import { branding } from "../services/branding";
 import { randomUUID } from "node:crypto";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { TableClient } from "@azure/data-tables";
-import { DefaultAzureCredential } from "@azure/identity";
-import { resourceName, resourceSuffix } from "../stores/resourceNames";
+import { bookings, partition, migrateBooking } from "../services/courtBookingStore";
 import { client, get, relations, reply } from "../services/teamActions";
 import { isSlotAvailable, playTennisCourts, withCourtMatch, withMatchCourt } from "../services/matchCourts";
 import { cancelPlayTennisBooking, playTennisBookingEmail, preparePlayTennisBooking } from "../services/playTennisBooking";
@@ -11,17 +9,14 @@ import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { doCompetitorUsers } from "../services/doCompetitorUsers";
 import { doSendPush } from "../services/doSendPush";
 
-const bookings = new TableClient(
-    `https://${resourceName(resourceSuffix.storageAccount)}.table.core.windows.net`, "auths", new DefaultAzureCredential()
-);
-const partition = "court_booking";
-
 export function matchCourtBook(request: HttpRequest, context: InvocationContext) {
     return withMatchCourt(request, context, async ({ id, match, clubId, venue, date, starts, data }) => {
         const { court_id: courtId, start } = data;
         if (typeof start !== "number" || !starts.includes(start) || typeof courtId !== "string" || !courtId)
             return reply(400, "Choose a court and time within the match booking window");
         if (!playTennisBookingEmail(clubId)) return reply(409, "Court booking is unavailable for this club");
+
+        await migrateBooking(id);
 
         async function notifyBooking(reference: string, name: unknown, summary: string) {
             try {
@@ -144,6 +139,7 @@ export function matchCourtCancel(request: HttpRequest, context: InvocationContex
             return reply(400, "A booking reference is required");
         const reference = match.court_booking_reference;
         if (reference && reference !== requested) return reply(409, "The court booking has changed");
+        await migrateBooking(id);
         let booking;
         try {
             booking = await bookings.getEntity(partition, id);

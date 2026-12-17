@@ -1,3 +1,4 @@
+import { purgeBooking } from "./courtBookingStore";
 import { isSystemAdmin } from "./requestScope";
 import { recordTarget } from "./requestScope";
 import { errorDetails } from "./diagnostics";
@@ -190,9 +191,12 @@ async function projectMatch(matchId: string, label: string, players: Competitor[
         name = bye ? `${names[0]} (bye)` : names.join(" vs ");
     }
     await writeCompetitors(matchId, players);
-    await writeIfChanged("match", matchId, {
-        name, state: bye ? "bye" : winnerOf(players) ? "complete" : players.length === 2 && open ? "active" : "waiting",
-    });
+    const state = bye ? "bye" : winnerOf(players) ? "complete" : players.length === 2 && open ? "active" : "waiting";
+    const match = await get("match", matchId);
+    const booking = Object.fromEntries(Object.entries(match ?? {}).filter(([key]) => key.startsWith("court_booking_")));
+    const attributes = { name, state, ...booking };
+    if (!sameAttributes(match, attributes)) await doUpsertEntity("match", matchId, attributes);
+    if (state === "complete") await purgeBooking(matchId, match?.court_booking_reference);
 }
 
 async function prepareDrawMatch(
