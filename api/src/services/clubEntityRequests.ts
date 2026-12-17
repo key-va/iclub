@@ -16,7 +16,7 @@ import { doNewGuid } from "../services/doNewGuid";
 import { doUpsertEntity } from "../services/doUpsertEntity";
 import { doUpsertRelation } from "../services/doUpsertRelation";
 import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { doClubForOrigin } from "../services/doClubForOrigin";
+import { requestClub } from "../services/requestClub";
 import { doAssetToPublic } from "../services/doAssetToPublic";
 import { doSendPush } from "../services/doSendPush";
 
@@ -169,7 +169,7 @@ export async function createEntityRequest(request: HttpRequest, context: Invocat
     const edits = entityEdits(data, true, type === "comp");
     if ("status" in edits) return edits;
     const { name, image } = edits;
-    const club = await doClubForOrigin(request.headers.get("origin") ?? "");
+    const club = await requestClub(request, client, undefined, data.club_id);
     if (!club)
         return reply(400, `Open the club website to create a ${type === "comp" ? "competition" : type}`);
     const id = doNewGuid(type);

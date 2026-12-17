@@ -95,7 +95,7 @@ const { leagueAction, recoverLeagueRounds } = require('../dist/src/functions/lea
 Module._load = original;
 const context = { warn() {} };
 const run = (action, caller, leagueId, data = {}) =>
-    leagueAction({ params: { action, league_id: leagueId }, caller, data, headers: new Headers() }, context);
+    leagueAction({ params: { action, league_id: leagueId }, caller, data, headers: new Headers(leagueId ? {} : { origin: "https://club.example" }) }, context);
 
 test('league season handles releases, results, expiry and fresh pairs on rollover', async t => {
     let now = Date.parse('2026-12-11T19:00:00Z');

@@ -8,7 +8,7 @@ import { doNewGuid } from "../services/doNewGuid";
 import { doUpsertEntity } from "../services/doUpsertEntity";
 import { doUpsertRelation } from "../services/doUpsertRelation";
 import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { doClubForOrigin } from "../services/doClubForOrigin";
+import { requestClub } from "../services/requestClub";
 import { providerFor } from "../services/trols";
 import { doCreateManualRounds, doSyncTeam } from "../services/doSyncTeam";
 import { teamExternalFields, externalTeamKey } from "../services/competitionData";
@@ -41,9 +41,7 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
         const minToField = data.min_to_field === undefined ? 4 : data.min_to_field;
         if (typeof minToField !== "number" || !Number.isSafeInteger(minToField) || minToField < 1)
             return reply(400, "Enter a minimum team size of at least one player");
-        const brand = await doClubForOrigin(
-            request.headers.get("origin") ?? "",
-        );
+        const brand = await requestClub(request, client, data.group_id);
         if (!brand)
             return reply(400, "Open the club website to request a team");
         let mapping;

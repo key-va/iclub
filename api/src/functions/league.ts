@@ -10,7 +10,7 @@ import { odata } from "@azure/data-tables";
 import { app, type HttpRequest, type InvocationContext } from "@azure/functions";
 import { client, entityEdits, get, relations, reply, signedEntityRequest } from "../services/clubEntityRequests";
 import { doAssetToPublic } from "../services/doAssetToPublic";
-import { doClubForOrigin } from "../services/doClubForOrigin";
+import { requestClub } from "../services/requestClub";
 import { findOwningClub } from "../services/findOwningClub";
 import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { doSendPush } from "../services/doSendPush";
@@ -293,7 +293,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
     if ("status" in signed) return signed;
     const { data, caller, caller_id, notify } = signed;
     const action = request.params.action;
-    const club = await doClubForOrigin(request.headers.get("origin") ?? "");
+    const club = await requestClub(request, client, request.params.league_id, data.club_id);
     if (!club) return reply(400, "Open the club website to manage a league");
     if (action === "create" && !request.params.league_id) {
         const name = typeof data.name === "string" ? data.name.trim() : "";

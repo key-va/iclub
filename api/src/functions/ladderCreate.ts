@@ -8,7 +8,7 @@ import { doUpsertEntity } from "../services/doUpsertEntity";
 import { doUpsertRelation } from "../services/doUpsertRelation";
 import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
 import { doAssetToPublic } from "../services/doAssetToPublic";
-import { doClubForOrigin } from "../services/doClubForOrigin";
+import { requestClub } from "../services/requestClub";
 import { defaultMatchFormat, matchFormats } from "../services/matchFormats";
 import { doSendPush } from "../services/doSendPush";
 
@@ -116,8 +116,7 @@ export async function ladderCreate(request: HttpRequest, context: InvocationCont
         settings[key] = value;
     }
 
-    // Hostname branding also owns club approval context; never trust a submitted club ID.
-    const brand = await doClubForOrigin(request.headers.get("origin") ?? "");
+    const brand = await requestClub(request, guidsClient, undefined, rawClubId);
     if (!brand) return { status: 400, jsonBody: { success: false, message: "Open the club website to create a ladder" } };
     const clubId = brand.clubId;
 

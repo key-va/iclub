@@ -80,6 +80,81 @@ const context={error(){},log(){},warn(){}};
 const botId='bot_0000-00-00_00-00-00_bootstrap00b';const botKey='test-only-bot-key-never-a-real-secret';
 beforeEach(()=>{Object.values(stores).forEach(s=>s.clear());deletes=exportsCount=authReads=0;transactions.length=0;restoreFiles.clear();exportedClub=undefined;activeTransactions=maxActiveTransactions=0;failDeletes=false;process.env.INTRA_CLUB_BOT_KEY=botKey;delete process.env.SYSTEM_BOT_SECRET;});
 after(()=>Module._load=original);
+const { entityGet, entityList } = require('../dist/src/functions/entity');
+const { ladderParticipantActive } = require('../dist/src/functions/ladderParticipantActive');
+const { requestClub } = require('../dist/src/services/requestClub');
+const { requestScope } = require('../dist/src/services/requestScope');
+const botRequest = (data, caller_id = botId, signature = botKey) => ({
+    params: { ladder_id: 'ladder_a' }, headers: new Headers(),
+    json: async () => ({ caller_id, signature, data })
+});
+
+test('direct graph actions require the exact bot and key', async () => {
+    for (const fn of [entityGet, entityList, ladderParticipantActive]) {
+        for (const [id, token] of [['user_member', botKey], ['bot_other', botKey], [botId, 'bad']])
+            assert.equal((await fn(botRequest({}, id, token), context)).status, 401);
+    }
+    assert.equal(authReads, 0);
+    assert.equal(stores.ops.size, 0);
+});
+
+test('bot reads live entities across clubs and only outgoing rows for one id', async () => {
+    seed('guids', 'ladder', 'ladder_a', { state: 'archived' });
+    seed('guids', 'ladder', 'ladder_b');
+    seed('guids', 'ladder_a', 'user_a', { state: 'withdrawing', etag: 'v7' });
+    seed('guids', 'user_a', 'ladder_a');
+    const list = await entityList(botRequest({ entity_type: 'ladder' }), context);
+    assert.deepEqual(list.jsonBody.data.map(row => row.rk), ['ladder_a', 'ladder_b']);
+    const get = await entityGet(botRequest({ entity_id: 'ladder_a' }), context);
+    assert.deepEqual(get.jsonBody.data, [
+        { pk: 'ladder', rk: 'ladder_a', state: 'archived' },
+        { pk: 'ladder_a', rk: 'user_a', state: 'withdrawing', et: 'v7' }
+    ]);
+    assert.equal((await entityGet(botRequest({ entity_id: 'ladder_missing' }), context)).status, 404);
+    assert.equal((await entityList(botRequest({ entity_type: 'ladder_a' }), context)).status, 400);
+});
+
+test('without Origin only verified bots can supply an existing club for root creation', async () => {
+    const client = new TableClient('', 'guids');
+    seed('guids', 'club', 'club_a');
+    const resolve = id => requestClub(botRequest({}), client, undefined, id);
+    assert.equal(await resolve('club_a'), null);
+    await requestScope.run({}, async () => {
+        doBotVerification({ callerId: botId, signature: botKey });
+        assert.equal(await resolve(undefined), null);
+        assert.equal(await resolve('club_missing'), null);
+        assert.equal((await resolve('club_a')).clubId, 'club_a');
+        seed('guids', 'group_a', 'club_a');
+        assert.equal((await requestClub(botRequest({}), client, 'group_a')).clubId, 'club_a');
+    });
+});
+
+for (const [format, participant_id] of [['singles', 'user_a'], ['doubles', 'pair_a']]) {
+    test('participant-active updates both cooling links once for ' + format, async () => {
+        const id = 'ladder_a';
+        seed('guids', 'ladder', id, { format, state: 'active', etag: 'l1' });
+        seed('guids', id, 'club_a');
+        seed('guids', participant_id.split('_')[0], participant_id);
+        seed('guids', id, participant_id, { state: 'cooling', is_participant: true, rank: 2, etag: 'v2' });
+        seed('guids', participant_id, id, { state: 'cooling', etag: 'v3' });
+        const run = etag => ladderParticipantActive(botRequest({ participant_id, etag }));
+        assert.equal((await run('v1')).status, 409);
+        const row = stores.guids.get(key(id, participant_id));
+        row.state = 'busy';
+        assert.equal((await run('v2')).status, 409);
+        assert.equal(exportsCount, 0);
+        row.state = 'cooling';
+        assert.equal((await run('v2')).status, 200);
+        assert.equal(row.state, 'active');
+        assert.equal(row.rank, 2);
+        assert.equal(stores.guids.get(key(participant_id, id)).state, 'active');
+        assert.equal((await run('v2')).status, 409);
+        assert.equal(exportsCount, 1);
+        assert.equal(exportedClub, 'club_a');
+        assert.equal(stores.ops.size, 0);
+    });
+}
+
 const restore=body=>systemRestore({json:async()=>body},context);
 test('bot key replaces cryptographic signature without a registered device or auth lookup',async()=>{
  await doSignatureVerification({callerId:botId,signature:botKey,url:'https://api.example/api/test'},context);

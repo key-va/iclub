@@ -84,7 +84,7 @@ The storage model is a generic property graph with two row shapes.
 - Keep archived rows for history with `state: "archived"`. Exclude them from active views and disallow edits. Preserve ladder history and replace a deleted profile with User Removed while clearing authentication and replacing the avatar.
 - Account deletion is unavailable to the seeded bootstrap user. Transfer sole club administration to that account and sole activity administration to the club admins. Settle outstanding fixtures, retire ranked doubles pairs and return the remaining partner to pending. Re-registration always creates a new identity.
 - Rejected ladder, group, team and competition creation requests lose all incoming and outgoing relations. Keep the archived entity in storage. The intermediate rejected state supports cleanup retries.
-- Signed POST `entity/get` accepts `data.entity_id` and returns the entity and its outgoing rows. Signed POST `entity/list` accepts `data.entity_type` and returns only entity rows. Both use the visiting club's published snapshot. Do not expose disconnected records or read arbitrary partitions.
+- Bot-only POST `entity/get` returns the entity and outgoing rows for `data.entity_id`. Bot-only POST `entity/list` reads all entities of `data.entity_type`. Both read guids directly across clubs. See docs/bot-access.md for `ladder/{ladder_id}/participant-active` and relation ETags.
 - Continue awaiting publication and refreshing the app graph from JSON after mutations and every 15 seconds. Do not merge response rows into the app graph.
 
 ## 3) Backend API (Azure Functions, Node/TypeScript)
@@ -358,12 +358,12 @@ Keep shared infrastructure composable while implementing feature rules in their 
 
 - `ladder/create` uses a supplied `data.image` first. Otherwise it resolves the frontend `Origin` header through `doClubForOrigin` and copies that club's existing public `<club_id>.jpg` to the new `<ladder_id>.jpg`.
 - `doAssetToPublic` accepts `{ publicName }` to copy an existing blob in the same public container, in addition to local asset names and uploaded buffers. No arbitrary remote URLs are fetched.
-- Missing known-club icon blobs retain the default local `icon-00.jpg` fallback. Ladder/team creation requires a registered hostname origin, and the associated club is resolved from that origin rather than submitted `data.club_id`.
+- Missing known-club icon blobs retain the default local `icon-00.jpg` fallback. Root creation requires a registered origin or a verified bot with an explicit club ID. Team creation can derive its club from the group.
 
 ## Bot access
 
 - API-only `INTRA_CLUB_BOT_KEY` references vault secret `intra-club-bot-key`. The owner creates the secret; deployment wires its reference and does not generate/read the value. The old `SYSTEM_BOT_SECRET` path is removed.
-- `doBotVerification` (exported from `doSignatureVerification.ts`) requires a `bot_...` caller ID and the exact key in `signature`. Missing/unresolved configuration and wrong keys fail closed; comparison uses fixed-length SHA-256 digests and `timingSafeEqual`. Never log request credentials.
+- `doBotVerification` (exported from `doSignatureVerification.ts`) requires the exact `botId` caller ID and the exact key in `signature`. Missing/unresolved configuration and wrong keys fail closed; comparison uses fixed-length SHA-256 digests and `timingSafeEqual`. Never log request credentials.
 - `system/restore` and `club/create` require this bot authentication before validation/writes. Restore accepts `{ caller_id, signature, data: { club_id } }` and reads a single club snapshot from private blob storage. Bootstrap works with an empty graph because bot verification does not require a bot row to exist.
 - Existing mutation endpoints accept bot keys through `doSignatureVerification` and allow bots to omit `device_id`; endpoint-specific role/ownership rules still apply. Human callers retain device-based ECDSA authentication. `user/push` remains a real-user/device endpoint.
 - `system/about` and `system/manifest` remain public. OTP/login/signup remain public entry flows. No key is exposed to frontend configuration.
