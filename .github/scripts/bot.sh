@@ -41,6 +41,16 @@ read_workflow() {
     | walk(if type == "object" and .type == "ManagedServiceIdentity" and
         ((.identity // "" | ascii_downcase) == ($identity | ascii_downcase))
       then .identity = "@parameters(\u0027identity_id\u0027)" else . end)
+    # Keep credentials out of source even if pasted into the designer.
+    | if .actions.do_setup.actions["http_bot-key"].inputs.uri ==
+          "https://@{parameters(\u0027key_vault\u0027)}.vault.azure.net/secrets/intra-club-bot-key?api-version=7.4"
+        and .actions["is_backup-run"].actions["http_system-backup"].inputs.uri ==
+          "@{parameters(\u0027api_url\u0027)}/system/backup"
+        and (.actions["is_backup-run"].actions["http_system-backup"].inputs.body.signature |
+             type == "string" and (contains("@") | not))
+      then .actions["is_backup-run"].actions["http_system-backup"].inputs.body.signature =
+        "@body(\u0027http_bot-key\u0027)?[\u0027value\u0027]"
+      else . end
   ' "$work/resource" > "$work/$1.json"
 }
 bindings_match() {
@@ -78,19 +88,9 @@ for kind in batch event; do
         fail "Review potential credentials in $file before importing"
       fi
       # Bot signatures must be runtime expressions, never literal keys.
-      jq -e '
-        def runtime_signature:
-          if type == "object" then (.value | runtime_signature)
-          elif type == "string" then
-            (gsub("^\\s+|\\s+$";"") | startswith("@") and (startswith("@@") | not) and
-              test("(body|outputs|variables|parameters)\\("; "i"))
-          else false end;
-        all(.. | objects | select(has("signature")); .signature | runtime_signature)
-      ' "$work/$kind.json" >/dev/null || {
-        jq -c '.. | objects | select(has("signature")) | .signature |
-          {kind:type, expression:(tostring|contains("@")), referencesAction:(tostring|test("body|outputs|parameters|variables";"i")), empty:(.=="")}' "$work/$kind.json"
+      jq -e 'all(.. | objects | select(has("signature")); .signature |
+        type == "string" and test("^@[{]?(body|outputs|variables|parameters)\\("; "i"))' "$work/$kind.json" >/dev/null ||
         fail "Use a runtime expression for the bot signature in $file"
-      }
       cp "$work/$kind.json" "$file"
       local_hash=$live_hash
     else
