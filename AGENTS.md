@@ -84,7 +84,7 @@ The storage model is a generic property graph with two row shapes.
 - Keep archived rows for history with `state: "archived"`. Exclude them from active views and disallow edits. Preserve ladder history and replace a deleted profile with User Removed while clearing authentication and replacing the avatar.
 - Account deletion is unavailable to the seeded bootstrap user. Transfer sole club administration to that account and sole activity administration to the club admins. Settle outstanding fixtures, retire ranked doubles pairs and return the remaining partner to pending. Re-registration always creates a new identity.
 - Rejected ladder, group, team and competition creation requests lose all incoming and outgoing relations. Keep the archived entity in storage. The intermediate rejected state supports cleanup retries.
-- Bot-only POST `entity/get` returns the entity and outgoing rows for `data.entity_id`. Bot-only POST `entity/list` reads all entities of `data.entity_type`. Both read guids directly across clubs. See docs/bot-access.md for `ladder/{ladder_id}/participant-active` and relation ETags.
+- Bot-only POST `entity/get` returns the entity and outgoing rows for `data.entity_id`. Bot-only POST `entity/list` reads all entities of `data.entity_type`. Both read guids directly across clubs. See docs/bot-access.md for `ladder/{ladder_id}/participant-active` and its participant ID input.
 - Continue awaiting publication and refreshing the app graph from JSON after mutations and every 15 seconds. Do not merge response rows into the app graph.
 
 ## 3) Backend API (Azure Functions, Node/TypeScript)

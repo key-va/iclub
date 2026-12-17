@@ -137,18 +137,24 @@ for (const [format, participant_id] of [['singles', 'user_a'], ['doubles', 'pair
         seed('guids', participant_id.split('_')[0], participant_id);
         seed('guids', id, participant_id, { state: 'cooling', is_participant: true, rank: 2, etag: 'v2' });
         seed('guids', participant_id, id, { state: 'cooling', etag: 'v3' });
-        const run = etag => ladderParticipantActive(botRequest({ participant_id, etag }));
-        assert.equal((await run('v1')).status, 409);
+        const run = () => ladderParticipantActive(botRequest({ participant_id }));
         const row = stores.guids.get(key(id, participant_id));
-        row.state = 'busy';
-        assert.equal((await run('v2')).status, 409);
-        assert.equal(exportsCount, 0);
+        const mirror = stores.guids.get(key(participant_id, id));
+        for (const state of ['away', 'busy', 'active', 'pending']) {
+            row.state = mirror.state = state;
+            assert.equal((await run()).status, 409);
+            assert.equal(row.state, state);
+            assert.equal(mirror.state, state);
+        }
         row.state = 'cooling';
-        assert.equal((await run('v2')).status, 200);
+        assert.equal((await run()).status, 409);
+        assert.equal(exportsCount, 0);
+        mirror.state = 'cooling';
+        assert.equal((await run()).status, 200);
         assert.equal(row.state, 'active');
         assert.equal(row.rank, 2);
         assert.equal(stores.guids.get(key(participant_id, id)).state, 'active');
-        assert.equal((await run('v2')).status, 409);
+        assert.equal((await run()).status, 409);
         assert.equal(exportsCount, 1);
         assert.equal(exportedClub, 'club_a');
         assert.equal(stores.ops.size, 0);

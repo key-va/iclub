@@ -47,7 +47,7 @@ The following POST routes require the verified bot and work without `Origin`. Us
 
 - `entity/list` takes `data.entity_type` such as `ladder` and returns all entities of that type across clubs.
 - `entity/get` takes `data.entity_id` such as `ladder_a` and returns the entity followed by its outgoing relations. A missing entity returns 404.
-- `ladder/{ladder_id}/participant-active` takes `data.participant_id` (a user for singles or a pair for doubles) and `data.etag`. Copy `et` from the relation where `pk` is the ladder ID and `rk` is the participant ID. The bot decides when cooling ends. The API changes cooling to active on both links and republishes the club. On 409 read the ladder again and reassess eligibility.
+- `ladder/{ladder_id}/participant-active` takes only `data.participant_id` (a user for singles or a pair for doubles). The bot decides when cooling ends. Both links must be cooling or the API returns 409. On success it sets both links to active and republishes the club.
 
 Both reads query `guids` directly, including archived entities and transitional states. They never read `auths` or `ops`.
 

@@ -9,7 +9,7 @@ import { recordTarget } from "../services/requestScope";
 export async function ladderParticipantActive(request: HttpRequest) {
     const body = await request.json().catch(() => null) as {
         caller_id?: string; signature?: string;
-        data?: { participant_id?: string; etag?: string };
+        data?: { participant_id?: string };
     } | null;
     try {
         doBotVerification({ callerId: body?.caller_id, signature: body?.signature });
@@ -17,10 +17,10 @@ export async function ladderParticipantActive(request: HttpRequest) {
         return reply(401, "Bot authentication required");
     }
     const id = request.params.ladder_id;
-    const { participant_id: participant, etag } = body?.data ?? {};
+    const { participant_id: participant } = body?.data ?? {};
     if (!id || !/^ladder_[A-Za-z0-9_-]+$/.test(id) || typeof participant !== "string" ||
-        !/^(user|pair)_[A-Za-z0-9_-]+$/.test(participant) || typeof etag !== "string" || !etag || etag === "*")
-        return reply(400, "Supply a ladder, participant and current relation ETag");
+        !/^(user|pair)_[A-Za-z0-9_-]+$/.test(participant))
+        return reply(400, "Supply a ladder and participant");
     recordTarget(id);
     const ladder = await get("ladder", id);
     if (!ladder) return reply(404, "Ladder not found");
@@ -34,12 +34,12 @@ export async function ladderParticipantActive(request: HttpRequest) {
             get(id, participant), get(participant, id), get(type, participant), findOwningClub(client, id)
         ]);
         if (!entity || forward?.is_participant !== true) return reply(404, "Participant not found");
-        if (!club || forward.state !== "cooling" || forward.etag !== etag ||
+        if (!club || forward.state !== "cooling" || !forward.etag ||
             reverse?.state !== "cooling" || !reverse.etag)
-            return reply(409, "Check the current ladder and cooling participant");
+            return reply(409, "Participant must be cooling on both links");
         await guard.renew();
-        // The bot decides when cooling ends. A new match or cooling period invalidates its decision.
-        await client.updateEntity({ partitionKey: id, rowKey: participant, state: "active" }, "Merge", { etag });
+        // Protect the state check against a concurrent change to away.
+        await client.updateEntity({ partitionKey: id, rowKey: participant, state: "active" }, "Merge", { etag: forward.etag });
         await client.updateEntity({ partitionKey: participant, rowKey: id, state: "active" }, "Merge", { etag: reverse.etag });
         await doGuidsToPrivate(club);
         return reply(200, "Participant is active", id);
