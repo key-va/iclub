@@ -1,41 +1,41 @@
 {
   "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "actions": {
+    "Ready": {
+      "inputs": "event workflow ready",
+      "runAfter": {},
+      "type": "Compose"
+    }
+  },
   "contentVersion": "1.0.0.0",
+  "outputs": {},
   "parameters": {
     "api_url": {
       "type": "String"
     },
-    "storage_account": {
-      "type": "String"
-    },
-    "key_vault": {
+    "bot_id": {
       "type": "String"
     },
     "identity_id": {
       "type": "String"
     },
-    "bot_id": {
+    "key_vault": {
+      "type": "String"
+    },
+    "storage_account": {
       "type": "String"
     }
   },
   "triggers": {
     "manual": {
-      "type": "Request",
-      "kind": "Http",
       "inputs": {
         "method": "POST",
         "schema": {
           "type": "object"
         }
-      }
+      },
+      "kind": "Http",
+      "type": "Request"
     }
-  },
-  "actions": {
-    "Ready": {
-      "type": "Compose",
-      "inputs": "event workflow ready",
-      "runAfter": {}
-    }
-  },
-  "outputs": {}
+  }
 }

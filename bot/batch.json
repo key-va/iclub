@@ -34,6 +34,12 @@
           "runtimeConfiguration": {
             "contentTransfer": {
               "transferMode": "Chunked"
+            },
+            "secureData": {
+              "properties": [
+                "inputs",
+                "outputs"
+              ]
             }
           },
           "type": "Http"
