@@ -1,3 +1,4 @@
+import { readRecovery } from "../services/recovery";
 import { relations } from "../services/clubEntityRequests";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { type CompRequest, withCompetitionMember, score, get, repairResult, withOpenComp, clearSeed, entrantRows, entryUsers, props, reply, saveMembership } from "../services/compActions";
@@ -35,8 +36,8 @@ export async function leaveCompetition(id: string, caller: string, context: Invo
         if (!mine) return reply(200, "Entry already withdrawn");
         if (elim.state === "open" && (mine.is_participant || mine.state === "pending"))
             return withdrawEntry(input);
-        if (typeof elim.pending_result === "string")
-            await repairResult(id, JSON.parse(elim.pending_result), context);
+        const pending = await readRecovery("comp_result", id);
+        if (pending) await repairResult(id, JSON.parse(pending.pending_result), context);
         if (elim.state === "active" && mine.is_participant) {
             for (const link of await relations(caller)) {
                 if (!link.rowKey.startsWith("match_") || !await get(id, link.rowKey)) continue;

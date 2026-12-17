@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const Module = require('node:module');
 process.env.RESOURCE_GROUP_PREFIX = 'test';
 
+const { recovery } = require('./guardFixture.cjs');
 const rows = [];
 const uploads = new Map();
 let wrap;
@@ -110,6 +111,18 @@ test('each club exports its own graph and includes shared players without traver
     uploads.clear();
     assert.equal(await doGuidsToPrivate('club_a'), a.length);
     assert.deepEqual([...uploads.keys()], ['club_a.json']);
+});
+
+test('detached rejections expose only the retry club to its own snapshot', async () => {
+    rows.length = 0;
+    add('club_a', 'club_b', 'comp_test');
+    Object.assign(rows[2], { state: 'rejected', pending_result: 'hidden', draw_version: 1, draw_notifications_pending: true });
+    recovery.set('creation_rejection/comp_test', { rejection_club: 'club_a', rejection_recipients: 'private' });
+    await doGuidsToPrivate();
+    assert.deepEqual(uploads.get('club_a.json').find(row => row.pk === 'comp'), {
+        pk: 'comp', rk: 'comp_test', state: 'rejected', rejection_club: 'club_a'
+    });
+    assert.equal(uploads.get('club_b.json').some(row => row.pk === 'comp'), false);
 });
 
 test('HTTP mutations return only the subject and its visible outgoing rows, isolated by request', async () => {

@@ -1,3 +1,4 @@
+import { readRecovery, withoutRecovery } from "./recovery";
 import { captureSnapshot } from "./subjectRows";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient } from "@azure/data-tables";
@@ -58,6 +59,11 @@ export function clubSnapshots(rows: GraphRow[]): Map<string, GraphRow[]> {
     for (const club of entities.values()) {
         if (club.pk !== "club") continue;
         const included = new Set([club.rk, ...sharedBots]);
+        // A rejection can lose both ownership links before the final archive write.
+        for (const row of entities.values()) {
+            if (ownedTypes.has(row.pk) && row.state === "rejected" && row.rejection_club === club.rk)
+                included.add(row.rk);
+        }
         for (const id of included) {
             const type = entities.get(id)!.pk;
             for (const link of links.get(id) ?? []) {
@@ -96,17 +102,15 @@ export async function doGuidsToPrivate(onlyClubId?: string): Promise<number> {
             timestamp,
             etag,
             operation_guard, operation_until, operational_until, team_request_until,
-            rejection_recipients,
-            pending_league_result,
-            pending_replacement,
-            release_notifications_pending,
-            round_publish_pending,
-            withdraw_challenger_etag,
-            withdraw_defender_etag,
-            ...properties
+            ...attributes
         } = entity;
 
         if (!partitionKey || !rowKey) continue;
+        const properties = withoutRecovery(attributes);
+        if (properties.state === "rejected") {
+            const club = attributes.rejection_club ?? (await readRecovery("creation_rejection", rowKey))?.rejection_club;
+            if (club) properties.rejection_club = club;
+        }
         rows.push({
             pk: partitionKey,
             rk: rowKey,

@@ -1,3 +1,4 @@
+import { clearRecovery, migrateRecovery, readRecovery, saveRecovery } from "../services/recovery";
 import { acquireGuard } from "../services/operationGuard";
 import { purgeBooking } from "../services/courtBookingStore";
 import { isSystemAdmin } from "../services/requestScope";
@@ -27,8 +28,7 @@ const typeOf = (id: string) => id.split("_", 1)[0];
 
 async function saveMatchResult(match: NonNullable<Awaited<ReturnType<typeof get>>>, winner: number,
     played: boolean, scores: (number | string)[]) {
-    await client.updateEntity({ partitionKey: "match", rowKey: match.rowKey,
-        pending_league_result: JSON.stringify({ winner, played, scores }) }, "Merge", { etag: match.etag });
+    await saveRecovery("league_result", match.rowKey, { pending_league_result: JSON.stringify({ winner, played, scores }) });
     for (const side of await relations(match.rowKey)) {
         if (!["competitor", "participant", "pair"].includes(String(side.role))) continue;
         const index = Number(side.slot) - 1;
@@ -39,15 +39,20 @@ async function saveMatchResult(match: NonNullable<Awaited<ReturnType<typeof get>
         });
     }
     await client.updateEntity({
-        partitionKey: "match", rowKey: match.rowKey, state: "complete", pending_league_result: "",
+        partitionKey: "match", rowKey: match.rowKey, state: "complete",
         played, is_walkover: !played && winner >= 0
-    }, "Merge");
+    }, "Merge", { etag: match.etag });
+    await clearRecovery("league_result", match.rowKey);
     await purgeBooking(match.rowKey, match.court_booking_reference);
 }
 
 async function recoverResult(match: Row) {
-    const pending = JSON.parse(String(match.pending_league_result));
+    await migrateRecovery(client, match);
+    const saved = await readRecovery("league_result", match.rowKey);
+    if (!saved) return false;
+    const pending = JSON.parse(saved.pending_league_result);
     await saveMatchResult(match, pending.winner, pending.played, pending.scores);
+    return true;
 }
 
 async function drawSeason(leagueId: string, seasonId: string, roster: LeaguePlayer[], format: string, renew: () => Promise<void>) {
@@ -111,6 +116,7 @@ async function withLeagueGuard<T>(league: Row, context: InvocationContext,
     const guard = await acquireGuard(id, 120_000, league, () => get("league", id));
     if (!guard) return undefined;
     try {
+        await migrateRecovery(client, league);
         return await action(guard.renew);
     } finally {
         await guard.release();
@@ -127,22 +133,33 @@ export async function forfeitLeagueMatches(id: string, caller: string, context: 
             await renew();
             const match = await get("match", side.rowKey);
             if (!match || !["active", "pending"].includes(String(match.state))) continue;
-            if (match.pending_league_result) await recoverResult(match);
-            else await saveMatchResult(match, 2 - Number(side.slot), false, []);
+            if (!await recoverResult(match)) await saveMatchResult(match, 2 - Number(side.slot), false, []);
         }
         return true;
     });
 }
 
+async function publicationPending(season: Row) {
+    await migrateRecovery(client, season);
+    if (await readRecovery("round_publish", season.rowKey)) return true;
+    for (const round of await seasonRounds(season.rowKey)) {
+        await migrateRecovery(client, round);
+        if (round.state !== "pending" && await readRecovery("round_notifications", round.rowKey)) return true;
+    }
+    return false;
+}
+
 async function publishLeagueRounds(season: Row, context: InvocationContext, renew: () => Promise<void>, clubId: string) {
     await doGuidsToPrivate(clubId);
-    await client.updateEntity({ partitionKey: "season", rowKey: season.rowKey,
-        round_publish_pending: false }, "Merge");
+    await migrateRecovery(client, season);
+    await clearRecovery("round_publish", season.rowKey);
     for (const round of await seasonRounds(season.rowKey)) {
-        if (round.release_notifications_pending !== true) continue;
-        // Claim once under the league guard, after the export can be read by recipients.
-        await client.updateEntity({ partitionKey: "round", rowKey: round.rowKey,
-            release_notifications_pending: false }, "Merge");
+        await migrateRecovery(client, round);
+        if (round.state === "pending") continue;
+        const notice = await readRecovery("round_notifications", round.rowKey);
+        if (!notice) continue;
+        // Claim once under the league guard after the snapshot is published.
+        await clearRecovery("round_notifications", round.rowKey, notice.etag);
         for (const link of await relations(round.rowKey)) {
             if (!link.rowKey.startsWith("match_")) continue;
             await renew();
@@ -164,7 +181,7 @@ async function publishReplacement(leagueId: string, replacement: LeagueReplaceme
     await applyLeagueReplacement(leagueId, replacement, renew);
     await doGuidsToPrivate(clubId);
     await renew();
-    await client.updateEntity({ partitionKey: "league", rowKey: leagueId, pending_replacement: "" }, "Merge");
+    await clearRecovery("league_replacement", leagueId);
     for (const fixture of replacement.fixtures.filter(match => match.active)) {
         await renew();
         await doSendPush({
@@ -186,8 +203,9 @@ export async function advanceDueLeagueRounds(context: InvocationContext) {
         if (!clubId) continue;
         try {
             await withLeagueGuard(league, context, async renew => {
-                if (league.pending_replacement) {
-                    await publishReplacement(league.rowKey, JSON.parse(String(league.pending_replacement)), clubId, context, renew);
+                const saved = await readRecovery("league_replacement", league.rowKey);
+                if (saved) {
+                    await publishReplacement(league.rowKey, JSON.parse(saved.pending_replacement), clubId, context, renew);
                     await logScheduled(context, {
                         action: "league/replace", target: league.rowKey, subject: league.rowKey,
                         success: true, message: "Pending league replacement completed"
@@ -196,7 +214,7 @@ export async function advanceDueLeagueRounds(context: InvocationContext) {
                 const current = await currentLeagueSeason(league.rowKey);
                 if (current?.rowKey !== season.rowKey || current.state !== "active") return;
                 const changed = await progressLeagueRound(current, renew, recoverResult);
-                if (changed || current.round_publish_pending === true || (await seasonRounds(current.rowKey)).some(round => round.release_notifications_pending === true))
+                if (changed || await publicationPending(current))
                     await publishLeagueRounds(current, context, renew, clubId);
                 if (changed) await logScheduled(context, {
                     action: "league/advance", target: current.rowKey, subject: league.rowKey,
@@ -251,8 +269,9 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
         return reply(403, "Only a league administrator can perform this action");
 
     const result = await withLeagueGuard(league, context, async renew => {
-        if (league.pending_replacement) {
-            const pending: LeagueReplacement = JSON.parse(String(league.pending_replacement));
+        const saved = await readRecovery("league_replacement", id);
+        if (saved) {
+            const pending: LeagueReplacement = JSON.parse(saved.pending_replacement);
             await publishReplacement(id, pending, club.clubId, context, renew);
             if (action === "replace" && data.user_id === pending.outgoing && data.replacement_id === pending.incoming)
                 return reply(200, "League participant replaced", id);
@@ -286,8 +305,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
                 return reply(409, "This player no longer has a pending request");
             const replacement = await planLeagueReplacement(season.rowKey, outgoing, incoming, renew, recoverResult);
             if (!replacement) return reply(409, "This player is no longer in the season lineup");
-            await client.updateEntity({ partitionKey: "league", rowKey: id,
-                pending_replacement: JSON.stringify(replacement) }, "Merge");
+            await saveRecovery("league_replacement", id, { pending_replacement: JSON.stringify(replacement) });
             await publishReplacement(id, replacement, club.clubId, context, renew);
             return reply(200, "League participant replaced", id);
         }
@@ -418,9 +436,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
             const isPlayer = sideLinks.some(row => row.rowKey === caller_id &&
                 (row.role === "competitor" || row.role === "participant"));
             if (!admin && !isPlayer) return reply(403, "Only a participant can submit a result");
-            if (match.pending_league_result) {
-                const pending = JSON.parse(String(match.pending_league_result));
-                await saveMatchResult(match, pending.winner, pending.played, pending.scores);
+            if (await recoverResult(match)) {
                 await doGuidsToPrivate(club.clubId);
                 return reply(200, "Pending league result recorded", match.rowKey);
             }

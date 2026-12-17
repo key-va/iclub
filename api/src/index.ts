@@ -1,3 +1,5 @@
+import { migrateGraphRecovery } from "./services/recovery";
+import { errorDetails } from "./services/diagnostics";
 import { busy, enterGraph } from './services/graphMaintenance';
 import { applyPermissionSubject } from './services/permissions';
 import { app, type HttpRequest } from '@azure/functions';
@@ -5,6 +7,7 @@ import { addSubjectRows } from './services/subjectRows';
 import { requestScope } from './services/requestScope';
 import { logResponse } from './services/logResponse';
 
+let migrated = false;
 app.setup({
     enableHttpStream: true,
 });
@@ -16,6 +19,14 @@ app.hook.preInvocation(hook => {
         const request = args[0] as HttpRequest;
         if (!request?.method) {
             if (context.functionName !== "batchHourly") return handler(...args);
+            // Use the existing exclusive maintenance gate while copying legacy recovery fields.
+            if (!migrated) {
+                try {
+                    migrated = await migrateGraphRecovery(() => enterGraph("backup", context));
+                } catch (error) {
+                    context.warn("Recovery migration will retry", errorDetails(error));
+                }
+            }
             const release = await enterGraph("write", context);
             if (!release) { context.warn("Hourly run skipped during graph maintenance"); return; }
             try { return await handler(...args); } finally { await release(); }

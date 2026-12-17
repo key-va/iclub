@@ -1,3 +1,4 @@
+import { saveRecovery } from "./recovery";
 import { client, get, relations } from "./clubEntityRequests";
 import { leagueBoundaryReached } from "./leagueSchedule";
 
@@ -29,7 +30,7 @@ async function roundMatches(roundId: string) {
 
 // Caller holds the same league guard used by scoring and season actions.
 export async function progressLeagueRound(season: Row, renew: () => Promise<void>,
-    recoverResult: (match: Row) => Promise<void>, expectedRound?: string) {
+    recoverResult: (match: Row) => Promise<boolean>, expectedRound?: string) {
     const rounds = await seasonRounds(season.rowKey);
     if (!rounds.length) return false;
     const current = rounds.find(round => round.state === "active" || round.state === "closing");
@@ -41,8 +42,7 @@ export async function progressLeagueRound(season: Row, renew: () => Promise<void
         await client.updateEntity({ partitionKey: "round", rowKey: current.rowKey, state: "closing" }, "Merge");
         for (const match of await roundMatches(current.rowKey)) {
             await renew();
-            if (match.pending_league_result) await recoverResult(match);
-            else if (match.state === "active") {
+            if (!await recoverResult(match) && match.state === "active") {
                 await client.updateEntity({ partitionKey: "match", rowKey: match.rowKey, state: "incomplete" },
                     "Merge", { etag: match.etag });
             }
@@ -51,7 +51,8 @@ export async function progressLeagueRound(season: Row, renew: () => Promise<void
     }
     const next = rounds.find(round => round.state === "pending");
     if (!next) {
-        await client.updateEntity({ partitionKey: "season", rowKey: season.rowKey, scoring_closed: true, round_publish_pending: true }, "Merge");
+        await saveRecovery("round_publish", season.rowKey, { round_publish_pending: true });
+        await client.updateEntity({ partitionKey: "season", rowKey: season.rowKey, scoring_closed: true }, "Merge");
         return true;
     }
 
@@ -62,7 +63,8 @@ export async function progressLeagueRound(season: Row, renew: () => Promise<void
                 "Merge", { etag: match.etag });
         }
     }
+    await saveRecovery("round_notifications", next.rowKey, { release_notifications_pending: true });
     await client.updateEntity({ partitionKey: "round", rowKey: next.rowKey,
-        state: "active", opened_at: Date.now(), release_notifications_pending: true }, "Merge");
+        state: "active", opened_at: Date.now() }, "Merge");
     return true;
 }

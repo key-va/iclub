@@ -1,3 +1,4 @@
+import { readRecovery, restoreRecovery, withoutRecovery } from "../services/recovery";
 import { busy, enterGraph } from "../services/graphMaintenance";
 import { recordTarget } from "../services/requestScope";
 import { errorDetails } from "../services/diagnostics";
@@ -87,8 +88,8 @@ async function applyRows(rows: GraphRow[], action: "create" | "upsert" | "delete
         // Do not resume interrupted rejection or withdrawal operations without their guards.
         if (properties.state === "rejecting" || properties.state === "withdrawing") properties.state = "pending";
         addAction(partitions, action === "delete" ? ["delete", keys]
-            : action === "create" ? ["create", { ...properties, ...keys }]
-            : ["upsert", { ...properties, ...keys }, "Replace"]);
+            : action === "create" ? ["create", { ...withoutRecovery(properties), ...keys }]
+            : ["upsert", { ...withoutRecovery(properties), ...keys }, "Replace"]);
     }
     await submitBatches(planBatches(partitions), checkLease);
 }
@@ -148,10 +149,16 @@ async function restoreClub(clubId: string, context: InvocationContext): Promise<
         catch { throw new RestoreValidationError("The club backup could not be read"); }
 
         const current: GraphRow[] = [];
-        for await (const { partitionKey, rowKey } of tableClient.listEntities({
-            queryOptions: { select: ["PartitionKey", "RowKey"] }
+        for await (const { partitionKey, rowKey, state, rejection_club } of tableClient.listEntities({
+            queryOptions: { select: ["PartitionKey", "RowKey", "state", "rejection_club"] }
         })) {
-            if (partitionKey && rowKey) current.push({ pk: partitionKey, rk: rowKey });
+            if (!partitionKey || !rowKey) continue;
+            const row: GraphRow = { pk: partitionKey, rk: rowKey };
+            if (state === "rejected" && !partitionKey.includes("_")) {
+                row.state = state;
+                row.rejection_club = rejection_club ?? (await readRecovery("creation_rejection", rowKey))?.rejection_club;
+            }
+            current.push(row);
         }
 
         const plan = planClubRestore(clubId, backup, current);
@@ -159,6 +166,7 @@ async function restoreClub(clubId: string, context: InvocationContext): Promise<
         const scoped = plan.writes.filter(row => row.pk !== "user" && row.pk !== "bot");
         await applyRows(plan.anchors, "create", checkLease);
         await applyRows(shared, "create", checkLease);
+        await restoreRecovery(scoped, plan.removals, checkLease);
         await applyRows(scoped, "upsert", checkLease);
         await applyRows(plan.removals, "delete", checkLease);
         await applyRows(plan.finalRemovals, "delete", checkLease);

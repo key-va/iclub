@@ -1,3 +1,4 @@
+import { beginRecovery, clearRecovery, migrateRecovery, readRecovery } from "./recovery";
 import { isSystemAdmin } from "./requestScope";
 import { isAdmin, isArchived, archivedResponse } from "./permissions";
 import type { HttpRequest, InvocationContext } from "@azure/functions";
@@ -17,18 +18,27 @@ async function reject(
     if (entity.state !== "pending" && entity.state !== "rejected")
         return reply(409, `Only a pending ${type === "comp" ? "competition" : type} can be rejected`);
 
-    const club = typeof entity.rejection_club === "string" ? entity.rejection_club : clubId;
+    let saved = await readRecovery("creation_rejection", id);
+    const club = entity.state === "rejected" ? saved?.rejection_club ?? entity.rejection_club ?? clubId : clubId;
     if (!club || !isSystemAdmin() && !isAdmin(await get(club, caller)))
         return reply(403, `Only a club admin can reject this ${type === "comp" ? "competition" : type}`);
-    const recipients = typeof entity.rejection_recipients === "string"
-        ? entity.rejection_recipients.split(",").filter(Boolean) : admins;
-
-    // Store authorization and notification context until cleanup finishes.
-    if (entity.rejection_club === undefined &&
-        !(await updateIfCurrent(entity, {
-            state: "rejected", rejection_club: club, rejection_recipients: recipients.join(","),
-        })))
-        return reply(409, "This creation request has already changed");
+    if (entity.rejection_club || entity.rejection_recipients) {
+        await migrateRecovery(client, entity);
+        saved = await readRecovery("creation_rejection", id);
+    }
+    if (entity.state === "pending") {
+        saved = await beginRecovery("creation_rejection", id, {
+            rejection_club: club, rejection_recipients: admins.join(","),
+        });
+        if (saved.rejection_club !== club || !await updateIfCurrent(entity, { state: "rejected" })) {
+            const latest = await get(type, id, true);
+            if (!latest || !["pending", "rejected"].includes(String(latest.state)))
+                await clearRecovery("creation_rejection", id, saved.etag);
+            return reply(409, "This creation request has already changed");
+        }
+    }
+    const recipients = typeof saved?.rejection_recipients === "string"
+        ? saved.rejection_recipients.split(",").filter(Boolean) : admins;
 
     const related = await relations(id);
     for await (const row of client.listEntities({ queryOptions: { filter: odata`RowKey eq ${id}` } })) {
@@ -38,10 +48,9 @@ async function reject(
     const current = await get(type, id);
     if (current?.state !== "rejected")
         return reply(409, "This creation request has already changed");
-    // Clear temporary retry metadata only after both directions have been removed.
-    const { partitionKey, rowKey, timestamp, etag, rejection_club, rejection_recipients, ...attributes } = current;
-    if (!(await updateIfCurrent(current, { ...attributes, state: "archived" }, "Replace")))
+    if (!await updateIfCurrent(current, { state: "archived" }))
         return reply(409, "This creation request has already changed");
+    if (saved) await clearRecovery("creation_rejection", id, saved.etag);
     await doGuidsToPrivate();
     await sendRejection(
         id, String(entity.name), recipients,

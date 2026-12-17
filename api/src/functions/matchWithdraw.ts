@@ -1,3 +1,4 @@
+import { beginRecovery, clearRecovery, migrateRecovery, readRecovery } from "../services/recovery";
 import { isSystemAdmin } from "../services/requestScope";
 import { isArchived, archivedResponse } from "../services/permissions";
 import { signatureFailure } from "../services/signatureError";
@@ -42,24 +43,32 @@ export async function matchWithdraw(request: HttpRequest, context: InvocationCon
     const challengers = await doCompetitorUsers(client, challenger);
     if (!isSystemAdmin() && !challengers.includes(caller_id)) return reply(403, "Only the challenger can withdraw this challenge");
 
-    if (match.state === "pending" || (match.state === "withdrawing" && !match.withdraw_challenger_etag)) {
-        const [first, second] = await Promise.all([get(ladder, challenger), get(ladder, defender)]);
-        if (!first || !second) return reply(409, "Both players must be on the ladder");
-        // Keep the reservation versions so a retry cannot release a player's later match.
-        if (!(await updateIfCurrent(match, {
-            state: "withdrawing",
-            withdraw_challenger_etag: first.etag,
-            withdraw_defender_etag: second.etag,
-        }))) return reply(409, "The challenge has already changed");
-    } else if (match.state !== "withdrawing" && match.state !== "withdrawn") {
+    if (!["pending", "withdrawing", "withdrawn"].includes(String(match.state)))
         return reply(409, "Only pending challenges can be withdrawn");
+    await migrateRecovery(client, match);
+    let saved = await readRecovery("match_withdrawal", id);
+    if (match.state === "pending") {
+        if (!saved) {
+            const [first, second] = await Promise.all([get(ladder, challenger), get(ladder, defender)]);
+            if (!first || !second) return reply(409, "Both players must be on the ladder");
+            saved = await beginRecovery("match_withdrawal", id, {
+                withdraw_challenger_etag: first.etag, withdraw_defender_etag: second.etag,
+            });
+        }
+        if (!await updateIfCurrent(match, { state: "withdrawing" })) {
+            const latest = await get("match", id);
+            if (!latest || !["pending", "withdrawing"].includes(String(latest.state)))
+                await clearRecovery("match_withdrawal", id, saved.etag);
+            return reply(409, "The challenge has already changed");
+        }
     }
-
     const current = await get("match", id);
     if (current?.state === "withdrawing") {
+        if (!saved?.withdraw_challenger_etag || !saved.withdraw_defender_etag)
+            return reply(409, "The original ladder reservations are unavailable");
         for (const [player, etag] of [
-            [challenger, current.withdraw_challenger_etag],
-            [defender, current.withdraw_defender_etag],
+            [challenger, saved.withdraw_challenger_etag],
+            [defender, saved.withdraw_defender_etag],
         ] as const) {
             const mirror = await get(player, ladder);
             const reservation = await get(ladder, player);
@@ -69,8 +78,8 @@ export async function matchWithdraw(request: HttpRequest, context: InvocationCon
             if (!(await updateIfCurrent(reservation, { state: "active" })))
                 return reply(409, "The ladder changed. Refresh and try withdrawing the challenge again");
         }
-        const { partitionKey, rowKey, timestamp, etag, withdraw_challenger_etag, withdraw_defender_etag, ...attributes } = current;
-        if (await updateIfCurrent(current, { ...attributes, state: "withdrawn" }, "Replace")) {
+        if (await updateIfCurrent(current, { state: "withdrawn" })) {
+            await clearRecovery("match_withdrawal", id, saved.etag);
             await doGuidsToPrivate();
             await doSendPush({
                 userIds: await doCompetitorUsers(client, defender),
@@ -83,6 +92,7 @@ export async function matchWithdraw(request: HttpRequest, context: InvocationCon
         }
     }
     if ((await get("match", id))?.state !== "withdrawn") return reply(409, "The challenge could not be withdrawn. Refresh and try again");
+    if (saved) await clearRecovery("match_withdrawal", id, saved.etag);
     await doGuidsToPrivate();
     return reply(200, "Challenge withdrawn", id);
 }

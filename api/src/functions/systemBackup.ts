@@ -1,3 +1,4 @@
+import { includeRecovery } from "../services/recovery";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient } from "@azure/data-tables";
@@ -40,6 +41,7 @@ export async function systemBackup(request: HttpRequest, context: InvocationCont
         if (!rows.length) return { status: 409, jsonBody: {
             success: false, subject: "EMPTY_GRAPH", message: "No records to back up"
         } };
+        await includeRecovery(rows);
         await backups.getBlockBlobClient(name).uploadData(Buffer.from(JSON.stringify(rows)), {
             blobHTTPHeaders: { blobContentType: "application/json" }
         });
