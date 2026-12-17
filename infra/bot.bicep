@@ -1,6 +1,5 @@
 // Deploy separately so routine infrastructure changes never replace designer edits.
 param location string = resourceGroup().location
-param hashes object
 
 var prefix = resourceGroup().name
 
@@ -21,7 +20,7 @@ var workflows = {
   event: loadJsonContent('../bot/event.json')
 }
 
-resource bots 'Microsoft.Logic/workflows@2019-05-01' = [for workflow in items(workflows): if (contains(hashes, workflow.key)) {
+resource bots 'Microsoft.Logic/workflows@2019-05-01' = [for workflow in items(workflows): {
   name: '${resourceGroup().name}xla-${workflow.key}'
   location: location
   identity: {
@@ -29,9 +28,6 @@ resource bots 'Microsoft.Logic/workflows@2019-05-01' = [for workflow in items(wo
     userAssignedIdentities: {
       '${botIdentity.id}': {}
     }
-  }
-  tags: {
-    botDefinitionHash: hashes[workflow.key]
   }
   properties: {
     state: 'Enabled'

@@ -9,23 +9,11 @@ on:
       - '.github/workflows/bot.yml'
       - '.github/scripts/bot.sh'
       - 'config.json'
-  schedule:
-    - cron: '15 * * * *'
-  workflow_dispatch:
-    inputs:
-      action:
-        type: choice
-        required: true
-        default: import
-        options: [import, deploy]
-
 permissions:
   id-token: write
-  contents: read
-
+  contents: write
 jobs:
-  deploy:
-    if: github.event_name == 'push' || inputs.action == 'deploy'
+  cleanup:
     runs-on: ubuntu-latest
     concurrency: bot-${{ github.ref_name }}
     steps:
@@ -35,24 +23,20 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      - name: Deploy and verify Logic Apps
-        run: bash .github/scripts/bot.sh deploy
-
-  import:
-    if: github.event_name == 'schedule' || inputs.action == 'import'
-    runs-on: ubuntu-latest
-    concurrency: bot-next
-    permissions:
-      id-token: write
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: next
-      - uses: azure/login@v2
-        with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      - name: Import designer changes into next
+      - name: Remove only the old bot sync tag
+        run: |
+          set -euo pipefail
+          group=$(jq -er --arg branch "$GITHUB_REF_NAME" '.environments[$branch].resource_group' config.json)
+          [[ "$group" == next || "$group" == iclub ]]
+          for kind in batch event; do
+            name="${group}xla-$kind"
+            id=$(az resource show -g "$group" --resource-type Microsoft.Logic/workflows -n "$name" --query id -o tsv)
+            before=$(az tag list --resource-id "$id" -o json | jq -cS '(.properties.tags // {}) | del(.botDefinitionHash)')
+            az tag update --resource-id "$id" --operation Delete --tags botDefinitionHash -o none
+            after=$(az tag list --resource-id "$id" -o json | jq -cS '.properties.tags // {}')
+            [[ "$after" == "$before" ]]
+            echo "$name verified"
+          done
+      - run: bash -n .github/scripts/bot.sh && az bicep build --file infra/bot.bicep --stdout > /dev/null
+      - if: github.ref_name == 'next'
         run: bash .github/scripts/bot.sh import

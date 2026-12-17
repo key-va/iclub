@@ -13,9 +13,7 @@ scope=$(az group show -n "$group" --query id -o tsv)
 identity="$scope/providers/Microsoft.ManagedIdentity/userAssignedIdentities/${group}xumai"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-az resource list -g "$group" --resource-type Microsoft.Logic/workflows --query '[].name' -o tsv > "$work/names"
 
-digest() { jq -cS . "$1" | sha256sum | cut -d' ' -f1; }
 resource() { echo "$scope/providers/Microsoft.Logic/workflows/${group}xla-$1"; }
 read_workflow() {
   az rest --method get --url "$(resource "$1")?api-version=2019-05-01" > "$work/resource"
@@ -57,43 +55,25 @@ bindings_match() {
     }
   ' "$work/resource" >/dev/null
 }
-hashes='{}'
-for kind in batch event; do
-  file="bot/$kind.json"
-  local_hash=$(digest "$file")
-  if grep -Fxiq "${group}xla-$kind" "$work/names"; then
-    read_workflow "$kind"
-    live_hash=$(digest "$work/$kind.json")
-    base=$(jq -r '.tags.botDefinitionHash // ""' "$work/resource")
-    if [[ "$1" == import ]]; then
-      [[ "$local_hash" == "$base" || "$local_hash" == "$live_hash" ]] || fail "Pending repo edits in $file. Resolve before importing."
-      bindings_match || fail "Review identity or parameter bindings for $kind"
-      [[ "$live_hash" != "$base" ]] || continue
-      jq -e --slurpfile repo "$file" '.parameters == $repo[0].parameters' "$work/$kind.json" >/dev/null ||
-        fail "Declare parameter changes in Bicep and Git before importing $file"
-      if grep -Fiq "$scope/" "$work/$kind.json"; then
-        fail "Replace hardcoded Azure resource IDs with parameters in $file"
-      fi
-      if grep -Eiq 'https?://[^" ]*[?&](sig|code|key)=|AccountKey=|SharedAccessSignature=|"(password|authorization|secret|x-api-key|apiKey|token)"[[:space:]]*:' "$work/$kind.json"; then
-        fail "Review potential credentials in $file before importing"
-      fi
-      # Bot signatures must be runtime expressions, never literal keys.
-      jq -e 'all(.. | objects | select(has("signature")); .signature |
-        type == "string" and test("^@[{]?(body|outputs|variables|parameters)\\("; "i"))' "$work/$kind.json" >/dev/null ||
-        fail "The published $kind workflow has a non-expression signature. Publish the draft using a Key Vault reference."
-      cp "$work/$kind.json" "$file"
-      local_hash=$live_hash
-    else
-      if [[ "$local_hash" == "$live_hash" && "$local_hash" == "$base" ]] && bindings_match; then continue; fi
-      [[ "$live_hash" == "$base" || "$live_hash" == "$local_hash" ]] || fail "Unimported Azure edits in $file. Resolve before deploying."
-    fi
-  elif [[ "$1" == import ]]; then
-    fail "Missing $kind Logic App"
-  fi
-  hashes=$(jq -c --arg k "$kind" --arg h "$local_hash" '.[$k]=$h' <<< "$hashes")
-done
-
 if [[ "$1" == import ]]; then
+  for kind in batch event; do
+    file="bot/$kind.json"
+    read_workflow "$kind"
+    bindings_match || fail "Review identity or parameter bindings for $kind"
+    jq -e --slurpfile repo "$file" '.parameters == $repo[0].parameters' "$work/$kind.json" >/dev/null ||
+      fail "Declare parameter changes in Bicep and Git before importing $file"
+    if grep -Fiq "$scope/" "$work/$kind.json"; then
+      fail "Replace hardcoded Azure resource IDs with parameters in $file"
+    fi
+    if grep -Eiq 'https?://[^" ]*[?&](sig|code|key)=|AccountKey=|SharedAccessSignature=|"(password|authorization|secret|x-api-key|apiKey|token)"[[:space:]]*:' "$work/$kind.json"; then
+      fail "Review potential credentials in $file before importing"
+    fi
+    # Bot signatures must be runtime expressions, never literal keys.
+    jq -e 'all(.. | objects | select(has("signature")); .signature |
+      type == "string" and test("^@[{]?(body|outputs|variables|parameters)\\("; "i"))' "$work/$kind.json" >/dev/null ||
+      fail "The published $kind workflow has a non-expression signature. Publish the draft using a Key Vault reference."
+    cp "$work/$kind.json" "$file"
+  done
   git add -- bot/batch.json bot/event.json
   if ! git diff --cached --quiet; then
     git config user.name 'github-actions[bot]'
@@ -101,23 +81,15 @@ if [[ "$1" == import ]]; then
     git commit -m "Import next Logic App designer changes"
     git push origin HEAD:next
   fi
-  # Record the common version only after GitHub has accepted the commit.
-  for kind in $(jq -r 'keys[]' <<< "$hashes"); do
-    az tag update --resource-id "$(resource "$kind")" --operation Merge \
-      --tags "botDefinitionHash=$(digest "bot/$kind.json")" -o none
-  done
 else
   # Redeploying also refreshes the callback secret after a signing key rotation.
-  az deployment group create -g "$group" --name bot --template-file infra/bot.bicep \
-    --parameters hashes="$hashes" -o none
+  az deployment group create -g "$group" --name bot --template-file infra/bot.bicep -o none
 fi
 
 for kind in batch event; do
   read_workflow "$kind"
   jq -e '.properties.state == "Enabled" and .properties.provisioningState == "Succeeded"' "$work/resource" >/dev/null || fail "$kind is not ready"
-  [[ "$(digest "bot/$kind.json")" == "$(digest "$work/$kind.json")" ]] || fail "$kind definition differs from the repository"
+  jq -e --slurpfile repo "bot/$kind.json" '. == $repo[0]' "$work/$kind.json" >/dev/null || fail "$kind definition differs from the repository"
   bindings_match || fail "Unexpected identity or parameters for $kind"
-  jq -e --slurpfile repo "bot/$kind.json" '.parameters == $repo[0].parameters' "$work/$kind.json" >/dev/null ||
-    fail "Unexpected parameter declarations for $kind"
   echo "${group}xla-$kind enabled with ${group}xumai and all five parameters verified"
 done
