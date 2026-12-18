@@ -10,15 +10,6 @@
       },
       "type": "Compose"
     },
-    "do_ladder-jobs": {
-      "actions": {},
-      "runAfter": {
-        "Ready": [
-          "Succeeded"
-        ]
-      },
-      "type": "Scope"
-    },
     "do_setup": {
       "actions": {
         "http_bot-key": {
@@ -48,44 +39,548 @@
       "runAfter": {},
       "type": "Scope"
     },
-    "is_backup-run": {
+    "do_try": {
       "actions": {
-        "http_system-backup": {
-          "inputs": {
-            "body": {
-              "caller_id": "bot_0000-00-00_00-00-00_bootstrap00b",
-              "signature": "@{body('http_bot-key')?['value']}"
+        "do_ladder-jobs": {
+          "actions": {
+            "each_ladder": {
+              "actions": {
+                "clear-cooling": {
+                  "actions": {
+                    "each_c-clear": {
+                      "actions": {
+                        "http_c-clear": {
+                          "inputs": {
+                            "body": {
+                              "caller_id": "bot_0000-00-00_00-00-00_bootstrap00b",
+                              "data": {
+                                "participant_id": "@{item()?['rk']}"
+                              },
+                              "signature": "@{body('http_bot-key')?['value']}"
+                            },
+                            "method": "POST",
+                            "uri": "@{parameters('api_url')}/ladder/@{outputs('compose_ladder-id')}/participant-active"
+                          },
+                          "runtimeConfiguration": {
+                            "contentTransfer": {
+                              "transferMode": "Chunked"
+                            }
+                          },
+                          "type": "Http"
+                        }
+                      },
+                      "foreach": "@body('filter_c-clear')",
+                      "runAfter": {
+                        "filter_c-clear": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "Foreach"
+                    },
+                    "filter_c-clear": {
+                      "inputs": {
+                        "from": "@body('filter_u-cooling')",
+                        "where": "@less(sub(outputs('compose_cool-hours'), div(sub(ticks(utcNow()), ticks(item()?['ts'])), 36000000000)), 1)"
+                      },
+                      "runAfter": {
+                        "filter_u-cooling": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "Query"
+                    },
+                    "filter_u-cooling": {
+                      "inputs": {
+                        "from": "@body('filter_ladder-users')",
+                        "where": "@equals(item()?['state'], 'cooling')"
+                      },
+                      "type": "Query"
+                    }
+                  },
+                  "runAfter": {
+                    "filter_ladder-users": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Scope"
+                },
+                "compose_cool-hours": {
+                  "inputs": "@mul(int(item()?['cool_period']),24)",
+                  "runAfter": {
+                    "compose_ladder-id": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Compose"
+                },
+                "compose_ladder-id": {
+                  "inputs": "@item()?['rk']",
+                  "type": "Compose"
+                },
+                "compose_play-hours": {
+                  "inputs": "@item()?['play_period']",
+                  "runAfter": {
+                    "compose_cool-hours": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Compose"
+                },
+                "filter_ladder-matches": {
+                  "inputs": {
+                    "from": "@body('json_ladder-data')",
+                    "where": "@startsWith(item()?['rk'], 'match_')"
+                  },
+                  "runAfter": {
+                    "json_ladder-data": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Query"
+                },
+                "filter_ladder-users": {
+                  "inputs": {
+                    "from": "@body('json_ladder-data')",
+                    "where": "@startsWith(item()?['rk'], 'user_')"
+                  },
+                  "runAfter": {
+                    "json_ladder-data": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Query"
+                },
+                "http_ladder-data": {
+                  "inputs": {
+                    "body": {
+                      "caller_id": "bot_0000-00-00_00-00-00_bootstrap00b",
+                      "data": {
+                        "entity_id": "@{outputs('compose_ladder-id')}"
+                      },
+                      "signature": "@{body('http_bot-key')?['value']}"
+                    },
+                    "method": "POST",
+                    "uri": "@{parameters('api_url')}/entity/get"
+                  },
+                  "runAfter": {
+                    "compose_play-hours": [
+                      "Succeeded"
+                    ]
+                  },
+                  "runtimeConfiguration": {
+                    "contentTransfer": {
+                      "transferMode": "Chunked"
+                    }
+                  },
+                  "type": "Http"
+                },
+                "json_ladder-data": {
+                  "inputs": {
+                    "content": "@body('http_ladder-data')['data']",
+                    "schema": {
+                      "items": {
+                        "properties": {
+                          "cool_period": {
+                            "type": "integer"
+                          },
+                          "et": {
+                            "type": "string"
+                          },
+                          "format": {
+                            "type": "string"
+                          },
+                          "is_admin": {
+                            "type": "boolean"
+                          },
+                          "is_participant": {
+                            "type": "boolean"
+                          },
+                          "ladder_system": {
+                            "type": "string"
+                          },
+                          "match_format": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "odata.metadata": {
+                            "type": "string"
+                          },
+                          "pk": {
+                            "type": "string"
+                          },
+                          "play_period": {
+                            "type": "integer"
+                          },
+                          "points": {
+                            "type": "integer"
+                          },
+                          "rank": {
+                            "type": "integer"
+                          },
+                          "rk": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "ts": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "pk",
+                          "rk",
+                          "ts",
+                          "et"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "runAfter": {
+                    "http_ladder-data": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "ParseJson"
+                },
+                "time-violation": {
+                  "actions": {
+                    "match-active": {
+                      "actions": {
+                        "each_a-forfeit": {
+                          "actions": {},
+                          "foreach": "@body('filter_a-warning')",
+                          "runAfter": {
+                            "filter_a-forfeit": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "Foreach"
+                        },
+                        "each_a-warning": {
+                          "actions": {
+                            "http_a-warning": {
+                              "inputs": {
+                                "body": {
+                                  "caller_id": "bot_0000-00-00_00-00-00_bootstrap00b",
+                                  "data": {
+                                    "match_id": "@{item()?['rk']}",
+                                    "text": "Time violation warning. 24 hours left to complete this match."
+                                  },
+                                  "signature": "@{body('http_bot-key')?['value']}"
+                                },
+                                "method": "POST",
+                                "uri": "@{parameters('api_url')}/message/create"
+                              },
+                              "runtimeConfiguration": {
+                                "contentTransfer": {
+                                  "transferMode": "Chunked"
+                                }
+                              },
+                              "type": "Http"
+                            }
+                          },
+                          "foreach": "@body('filter_a-warning')",
+                          "runAfter": {
+                            "filter_a-warning": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "Foreach"
+                        },
+                        "filter_a-forfeit": {
+                          "inputs": {
+                            "from": "@body('filter_m-active')",
+                            "where": "@less(sub(outputs('compose_play-hours'), div(sub(ticks(utcNow()), ticks(item()?['ts'])), 36000000000)), 1)"
+                          },
+                          "runAfter": {
+                            "each_a-warning": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "Query"
+                        },
+                        "filter_a-warning": {
+                          "inputs": {
+                            "from": "@body('filter_m-active')",
+                            "where": "@equals(sub(outputs('compose_play-hours'), div(sub(ticks(utcNow()), ticks(item()?['ts'])), 36000000000)), 24)"
+                          },
+                          "runAfter": {
+                            "filter_m-active": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "Query"
+                        },
+                        "filter_m-active": {
+                          "inputs": {
+                            "from": "@body('filter_ladder-matches')",
+                            "where": "@equals(item()?['state'], 'active')"
+                          },
+                          "type": "Query"
+                        }
+                      },
+                      "type": "Scope"
+                    },
+                    "match-pending": {
+                      "actions": {
+                        "each_p-forfeit": {
+                          "actions": {},
+                          "foreach": "@body('filter_p-forfeit')",
+                          "runAfter": {
+                            "filter_p-forfeit": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "Foreach"
+                        },
+                        "each_p-warning": {
+                          "actions": {
+                            "http_p-warning": {
+                              "inputs": {
+                                "body": {
+                                  "caller_id": "bot_0000-00-00_00-00-00_bootstrap00b",
+                                  "data": {
+                                    "match_id": "@{item()?['rk']}",
+                                    "text": "Time violation warning. 24 hours left to accept this match."
+                                  },
+                                  "signature": "@{body('http_bot-key')?['value']}"
+                                },
+                                "method": "POST",
+                                "uri": "@{parameters('api_url')}/message/create"
+                              },
+                              "runtimeConfiguration": {
+                                "contentTransfer": {
+                                  "transferMode": "Chunked"
+                                }
+                              },
+                              "type": "Http"
+                            }
+                          },
+                          "foreach": "@body('filter_p-warning')",
+                          "runAfter": {
+                            "filter_p-warning": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "Foreach"
+                        },
+                        "filter_m-pending": {
+                          "inputs": {
+                            "from": "@body('filter_ladder-matches')",
+                            "where": "@equals(item()?['state'], 'pending')"
+                          },
+                          "type": "Query"
+                        },
+                        "filter_p-forfeit": {
+                          "inputs": {
+                            "from": "@body('filter_m-pending')",
+                            "where": "@less(sub(outputs('compose_cool-hours'), div(sub(ticks(utcNow()), ticks(item()?['ts'])), 36000000000)), 1)"
+                          },
+                          "runAfter": {
+                            "each_p-warning": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "Query"
+                        },
+                        "filter_p-warning": {
+                          "inputs": {
+                            "from": "@body('filter_m-pending')",
+                            "where": "@equals(sub(outputs('compose_cool-hours'), div(sub(ticks(utcNow()), ticks(item()?['ts'])), 36000000000)), 24)"
+                          },
+                          "runAfter": {
+                            "filter_m-pending": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "Query"
+                        }
+                      },
+                      "type": "Scope"
+                    }
+                  },
+                  "runAfter": {
+                    "filter_ladder-matches": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Scope"
+                }
+              },
+              "foreach": "@body('json_ladders')",
+              "runAfter": {
+                "json_ladders": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Foreach"
             },
-            "method": "POST",
-            "uri": "@{parameters('api_url')}/system/backup"
-          },
-          "runtimeConfiguration": {
-            "contentTransfer": {
-              "transferMode": "Chunked"
+            "http_ladders": {
+              "inputs": {
+                "body": {
+                  "caller_id": "bot_0000-00-00_00-00-00_bootstrap00b",
+                  "data": {
+                    "entity_type": "ladder"
+                  },
+                  "signature": "@{body('http_bot-key')?['value']}"
+                },
+                "method": "POST",
+                "uri": "@{parameters('api_url')}/entity/list"
+              },
+              "runtimeConfiguration": {
+                "contentTransfer": {
+                  "transferMode": "Chunked"
+                }
+              },
+              "type": "Http"
+            },
+            "json_ladders": {
+              "inputs": {
+                "content": "@body('http_ladders')['data']",
+                "schema": {
+                  "items": {
+                    "properties": {
+                      "cool_period": {
+                        "type": "integer"
+                      },
+                      "et": {
+                        "type": "string"
+                      },
+                      "format": {
+                        "type": "string"
+                      },
+                      "ladder_system": {
+                        "type": "string"
+                      },
+                      "match_format": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "pk": {
+                        "type": "string"
+                      },
+                      "play_period": {
+                        "type": "integer"
+                      },
+                      "rk": {
+                        "type": "string"
+                      },
+                      "state": {
+                        "type": "string"
+                      },
+                      "ts": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "cool_period",
+                      "format",
+                      "ladder_system",
+                      "match_format",
+                      "name",
+                      "play_period",
+                      "state",
+                      "pk",
+                      "rk",
+                      "ts",
+                      "et"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "runAfter": {
+                "http_ladders": [
+                  "Succeeded"
+                ]
+              },
+              "type": "ParseJson"
             }
           },
-          "type": "Http"
-        }
-      },
-      "else": {
-        "actions": {}
-      },
-      "expression": {
-        "or": [
-          {
-            "equals": [
-              "@int(formatDateTime(convertTimeZone(utcNow(), 'UTC', 'AUS Eastern Standard Time'), 'HH'))",
-              2
+          "type": "Scope"
+        },
+        "do_league-jobs": {
+          "actions": {
+            "advance-round": {
+              "actions": {},
+              "runAfter": {
+                "http_leagues": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Scope"
+            },
+            "http_leagues": {
+              "inputs": {
+                "body": {
+                  "caller_id": "bot_0000-00-00_00-00-00_bootstrap00b",
+                  "data": {
+                    "entity_type": "league"
+                  },
+                  "signature": "@{body('http_bot-key')?['value']}"
+                },
+                "method": "POST",
+                "uri": "@{parameters('api_url')}/entity/list"
+              },
+              "runtimeConfiguration": {
+                "contentTransfer": {
+                  "transferMode": "Chunked"
+                }
+              },
+              "type": "Http"
+            }
+          },
+          "type": "Scope"
+        },
+        "is_backup-run": {
+          "actions": {
+            "http_system-backup": {
+              "inputs": {
+                "body": {
+                  "caller_id": "bot_0000-00-00_00-00-00_bootstrap00b",
+                  "signature": "@{body('http_bot-key')?['value']}"
+                },
+                "method": "POST",
+                "uri": "@{parameters('api_url')}/system/backup"
+              },
+              "runtimeConfiguration": {
+                "contentTransfer": {
+                  "transferMode": "Chunked"
+                }
+              },
+              "type": "Http"
+            }
+          },
+          "else": {
+            "actions": {}
+          },
+          "expression": {
+            "or": [
+              {
+                "equals": [
+                  "@int(formatDateTime(convertTimeZone(utcNow(), 'UTC', 'AUS Eastern Standard Time'), 'HH'))",
+                  2
+                ]
+              }
             ]
-          }
-        ]
+          },
+          "type": "If"
+        }
       },
       "runAfter": {
         "Ready": [
           "Succeeded"
         ]
       },
-      "type": "If"
+      "type": "Scope"
     }
   },
   "contentVersion": "1.0.0.0",
