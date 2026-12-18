@@ -4,7 +4,7 @@
 	import { competitionFinal, competitionSlots, nextCompetitionMatch } from '../competitions/competitionBracket.ts';
 	import { entrantIncludesUser } from '../competitions/competitionPlayers.ts';
 	import { matchFormatSetting } from '../ladders/ladderSettings.ts';
-	import { matchSideName } from './matchRules.ts';
+	import { confirmedBooking, matchSideName } from './matchRules.ts';
 	import MatchActions from './MatchActions.svelte';
 	import MatchCourts from './MatchCourts.svelte';
 	import { isCourtCheckCommand, parseCourtCheckCommand } from './courtCheckCommand.ts';
@@ -87,7 +87,7 @@
 		courtSearch = undefined;
 		if (!hasCourtVenue || !canManageMatch || !['pending', 'active'].includes(String(match.state)))
 			throw new Error('Court checks are unavailable for this match.');
-		if (match.court_booking_reference) throw new Error('This match already has a court booking.');
+		if (confirmedBooking(match)) throw new Error('This match already has a court booking.');
 		const search = parseCourtCheckCommand(message);
 		if (!search) throw new Error('Try Bot-please-check Friday after 6 or Bot-please-check Saturday 6pm.');
 		const response = await checkMatchCourt(matchId, search.date);

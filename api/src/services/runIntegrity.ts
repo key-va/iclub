@@ -42,6 +42,8 @@ async function guards() {
 // still need replay even when the initial entity write already succeeded.
 async function clearFinished(rows: Record<string, any>[], guarded: Set<string>) {
     const entities = new Map(rows.filter(r => !r.partitionKey.includes("_")).map(r => [r.rowKey, r]));
+    const linkedBookings = new Set(rows.filter(r => r.partitionKey.startsWith("match_") && r.rowKey.startsWith("booking_"))
+        .map(r => r.partitionKey + "|" + r.rowKey));
     for (const kind of ["comp_draw","match_withdrawal","creation_rejection","court_booking"]) {
         for await (const row of partition(kind)) {
             if (!row.etag || guarded.has(row.rowKey)) continue;
@@ -50,7 +52,9 @@ async function clearFinished(rows: Record<string, any>[], guarded: Set<string>) 
                 (kind === "match_withdrawal" && entity && entity.state !== "withdrawing") ||
                 (kind === "creation_rejection" && entity && entity.state !== "rejected") ||
                 (kind === "court_booking" && entity?.state === "complete" && row.status === "confirmed" &&
-                    row.reference && row.reference === entity.court_booking_reference);
+                    row.reference && (row.booking_id
+                        ? linkedBookings.has(row.rowKey + "|" + row.booking_id) && entities.get(row.booking_id)?.reference === row.reference
+                        : row.reference === entity.court_booking_reference));
             if (done) await ops.deleteEntity(kind, row.rowKey, { etag: row.etag });
         }
     }

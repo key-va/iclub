@@ -7,6 +7,18 @@ import {
 	nameOf
 } from '#lib/stores/guids.ts';
 
+export function confirmedBooking(match: GuidRow) {
+	let legacy = match.court_booking_reference;
+	for (const link of relationsOf(match.rk)) {
+		if (!link.rk.startsWith('booking_')) continue;
+		const booking = entityOf(link.rk);
+		if (!booking) continue;
+		if (booking.reference === legacy) legacy = undefined;
+		if (booking.state === 'confirmed') return booking;
+	}
+	if (legacy) return { reference: legacy, summary: match.court_booking_summary ?? legacy };
+}
+
 export function isMatchPlayer(links: GuidRow[], callerId: string | null) {
 	return !!callerId && links.some(row =>
 		(row.role === 'challenger' || row.role === 'defender' || row.role === 'competitor' ||

@@ -1,3 +1,5 @@
+import { confirmedBooking, recordBooking } from "../services/bookingGraph";
+import { doNewGuid } from "../services/doNewGuid";
 import { branding } from "../services/branding";
 import { randomUUID } from "node:crypto";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
@@ -10,7 +12,7 @@ import { doCompetitorUsers } from "../services/doCompetitorUsers";
 import { doSendPush } from "../services/doSendPush";
 
 export function matchCourtBook(request: HttpRequest, context: InvocationContext) {
-    return withMatchCourt(request, context, async ({ id, match, clubId, venue, date, starts, data }) => {
+    return withMatchCourt(request, context, async ({ id, match, clubId, callerId, venue, date, starts, data }) => {
         const { court_id: courtId, start } = data;
         if (typeof start !== "number" || !starts.includes(start) || typeof courtId !== "string" || !courtId)
             return reply(400, "Choose a court and time within the match booking window");
@@ -40,41 +42,36 @@ export function matchCourtBook(request: HttpRequest, context: InvocationContext)
             }
         }
 
-        async function publish(reference: string, summary: string) {
-            const match = await get("match", id);
-            if (!match) return reply(409, "The court was booked, but the match no longer exists", { reference });
-            const originalTimestamp = match.court_booking_match_state === match.state
-                ? match.court_booking_state_since ?? match.timestamp : match.timestamp;
-            if (match.court_booking_reference !== reference) {
-                await client.updateEntity({
-                    partitionKey: "match", rowKey: id,
-                    court_booking_reference: reference, court_booking_summary: summary,
-                    ...(originalTimestamp ? { court_booking_state_since: String(originalTimestamp), court_booking_match_state: match.state } : {})
-                }, "Merge", { etag: match.etag });
-            }
+        async function publish(claim: Record<string, unknown>, reference: string, summary: string) {
+            const current = await get("match", id);
+            if (!current) return reply(409, "The court was booked, but the match no longer exists", { reference });
+            await recordBooking(id, clubId, claim, reference, summary);
+            await doGuidsToPrivate(clubId);
+            await notifyBooking(reference, current.name, summary);
+            return reply(200, "Court booked", { reference, summary }, id);
+        }
+
+        const active = await confirmedBooking(id, match);
+        if (active) {
+            const reference = String(active.reference), summary = String(active.summary);
+            if (!active.rowKey) await recordBooking(id, clubId, {}, reference, summary);
             await doGuidsToPrivate(clubId);
             await notifyBooking(reference, match.name, summary);
             return reply(200, "Court booked", { reference, summary }, id);
         }
-
-        if (typeof match.court_booking_reference === "string" && match.court_booking_reference &&
-            typeof match.court_booking_summary === "string") {
-            await doGuidsToPrivate(clubId);
-            await notifyBooking(match.court_booking_reference, match.name, match.court_booking_summary);
-            return reply(200, "Court booked", {
-                reference: match.court_booking_reference, summary: match.court_booking_summary
-            }, id);
-        }
         const identity = { partitionKey: partition, rowKey: id };
         const claim = randomUUID();
-        const preparation = { ...identity, status: "preparing", claim, expiresAt: Date.now() + 120_000 };
+        const preparation = {
+            ...identity, status: "preparing", claim, booking_id: doNewGuid("booking"),
+            booked_by: callerId, expiresAt: Date.now() + 120_000
+        };
         try {
             await bookings.createEntity(preparation);
         } catch (error: any) {
             if (error.statusCode !== 409) throw error;
             const existing = await bookings.getEntity(partition, id);
             if (existing.status === "confirmed" && typeof existing.reference === "string" && typeof existing.summary === "string")
-                return publish(existing.reference, existing.summary);
+                return publish(existing, existing.reference, existing.summary);
             if (existing.status === "submitted")
                 return reply(409, "The court may already be booked. Check Play Tennis before trying again");
             if (existing.status !== "preparing" || Number(existing.expiresAt) > Date.now())
@@ -91,7 +88,7 @@ export function matchCourtBook(request: HttpRequest, context: InvocationContext)
                 return reply(409, "This court is no longer available at that time");
             const confirm = await preparePlayTennisBooking(clubId, venue, date, start, court, session.ID);
             const match = await get("match", id);
-            if (!match || match.court_booking_reference || !["pending", "active"].includes(String(match.state)))
+            if (!match || await confirmedBooking(id, match) || !["pending", "active"].includes(String(match.state)))
                 return reply(409, "Court booking is no longer available for this match");
             const currentClaim = await bookings.getEntity(partition, id);
             if (currentClaim.claim !== claim || currentClaim.status !== "preparing")
@@ -103,8 +100,9 @@ export function matchCourtBook(request: HttpRequest, context: InvocationContext)
                 return reply(502, "No booking reference was received. Check Play Tennis before trying again");
             const time = `${String(Math.floor(start / 60)).padStart(2, "0")}:${String(start % 60).padStart(2, "0")}`;
             const summary = `${court.Name} • ${date} • ${time}`;
-            await bookings.updateEntity({ ...identity, status: "confirmed", reference, summary }, "Merge");
-            return await publish(reference, summary);
+            const confirmed = { ...identity, status: "confirmed", reference, summary, court_name: court.Name, date, time };
+            await bookings.updateEntity(confirmed, "Merge");
+            return await publish({ ...preparation, ...confirmed }, reference, summary);
         } catch (error) {
             if (submitted)
                 return reply(502, "The booking may have succeeded. Refresh the match and check Play Tennis before trying again");
@@ -137,7 +135,8 @@ export function matchCourtCancel(request: HttpRequest, context: InvocationContex
         const requested = data.reference;
         if (typeof requested !== "string" || !requested)
             return reply(400, "A booking reference is required");
-        const reference = match.court_booking_reference;
+        const active = await confirmedBooking(id, match);
+        const reference = active?.reference;
         if (reference && reference !== requested) return reply(409, "The court booking has changed");
         await migrateBooking(id);
         let booking;
@@ -149,7 +148,7 @@ export function matchCourtCancel(request: HttpRequest, context: InvocationContex
                 await doGuidsToPrivate(clubId);
                 return reply(200, "Court booking cancelled", undefined, id);
             }
-            await bookings.createEntity({ partitionKey: partition, rowKey: id, status: "confirmed", reference });
+            await bookings.createEntity({ partitionKey: partition, rowKey: id, status: "confirmed", reference, booking_id: active?.rowKey || undefined });
             booking = await bookings.getEntity(partition, id);
         }
         if (booking.reference !== requested ||
@@ -172,17 +171,11 @@ export function matchCourtCancel(request: HttpRequest, context: InvocationContex
             await bookings.updateEntity({ ...identity, status: "cancelled" }, "Merge");
         }
 
-        const current = await get("match", id);
-        if (current?.court_booking_reference && current.court_booking_reference !== requested)
-            return reply(409, "The court booking has changed");
-        if (current?.court_booking_reference === requested) {
-            const since = current.court_booking_match_state === current.state
-                ? current.court_booking_state_since ?? current.timestamp : current.timestamp;
-            await client.updateEntity({
-                partitionKey: "match", rowKey: id, court_booking_reference: "", court_booking_summary: "",
-                ...(since ? { court_booking_state_since: String(since), court_booking_match_state: current.state } : {})
-            }, "Merge", { etag: current.etag });
-        }
+        const bookingId = active?.rowKey || await recordBooking(id, clubId, { ...booking, status: "cancelled" }, requested,
+            String(active?.summary ?? booking.summary ?? requested));
+        await client.updateEntity({
+            partitionKey: "booking", rowKey: bookingId, state: "cancelled"
+        }, "Merge");
         await doGuidsToPrivate(clubId);
         const cancelled = await bookings.getEntity(partition, id);
         if (cancelled.status === "cancelled" && cancelled.reference === requested)

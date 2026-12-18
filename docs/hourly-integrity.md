@@ -19,4 +19,10 @@ Hourly writes share one publication request. A failed publication leaves the req
 
 ## Expected ops contents
 
-Expired OTP helpers are deleted once the code, send window, failure window and any lockout have all expired. Active guard leases, live OTP limits, court bookings and unfinished work can survive a run. Completed court claims are removed only when their confirmed reference matches the completed match. Unknown booking outcomes require provider reconciliation. Scores, replacements, unprocessed notifications and rejection context needed after relationship deletion are preserved until handled. The graph state alone identifies new draws and withdrawals.
+Expired OTP helpers are deleted once the code, send window, failure window and any lockout have all expired. Active guard leases, live OTP limits, court bookings and unfinished work can survive a run. Completed court claims are removed only when their confirmed reference matches the booking for the completed match. Unknown booking outcomes require provider reconciliation. Scores, replacements, unprocessed notifications and rejection context needed after relationship deletion are preserved until handled. The graph state alone identifies new draws and withdrawals.
+
+## Court bookings
+
+Each confirmed booking has mirrored links to its match, club and booking user (role `booked_by`). Cancelling changes the booking state to `cancelled` and leaves the links in place. Only confirmed bookings appear on the match. The private `ops` claim is keyed by match and retains the original booking ID and caller for retries. No booking operation writes the match row.
+
+Older inline bookings remain readable and are linked on a repeat booking request or cancellation. The original booker is unknown for these records. The deadline and court availability checks respect a legacy saved timestamp only for its original match state.

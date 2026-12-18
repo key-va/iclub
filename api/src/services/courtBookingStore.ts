@@ -37,7 +37,7 @@ export async function migrateBooking(id: string) {
     }
 }
 
-// Only discard a confirmed claim once the match itself holds the provider reference.
+// Inline references are legacy only. Hourly integrity checks linked bookings before clearing their claims.
 export async function purgeBooking(id: string, reference: unknown) {
     if (!reference || typeof reference !== "string") return;
     try {

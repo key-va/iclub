@@ -56,6 +56,10 @@ test('each club exports its own graph and includes shared players without traver
         'round_team', 'round_comp', 'match_a', 'match_b', 'match_comp', 'pair_a', 'message_a',
         'user_shared', 'user_partner', 'user_sender', 'user_b', 'user_member', 'group_unowned',
         'league_a', 'season_a', 'round_league', 'match_league', 'user_league_entrant');
+    add('booking_a');
+    link('booking_a', 'club_a');
+    link('booking_a', 'match_a');
+    link('booking_a', 'user_shared', {role:'booked_by'});
     link('club_a', 'league_a');
     link('league_a', 'season_a', { number: 1 });
     link('season_a', 'user_league_entrant', { role: 'entrant' });
@@ -94,7 +98,9 @@ test('each club exports its own graph and includes shared players without traver
     assert.ok(a.some(row => row.pk === 'bot_shared' && row.rk === 'message_a'));
     assert.ok(!b.some(row => row.rk === 'message_a'));
     const ids = snapshot => snapshot.filter(({ pk }) => !pk.includes('_')).map(({ rk }) => rk).sort();
-    assert.deepEqual(ids(a), ['bot_shared', 'club_a', 'comp_a', 'group_a', 'ladder_a', 'league_a', 'match_a', 'match_comp',
+    assert.ok(!b.some(row => row.rk === 'booking_a' || row.pk === 'booking_a'));
+    assert.ok(a.some(row => row.pk === 'match_a' && row.rk === 'booking_a'));
+    assert.deepEqual(ids(a), ['booking_a', 'bot_shared', 'club_a', 'comp_a', 'group_a', 'ladder_a', 'league_a', 'match_a', 'match_comp',
         'match_league', 'message_a', 'pair_a', 'round_comp', 'round_league', 'round_team', 'season_a', 'team_a',
         'user_league_entrant', 'user_member', 'user_partner', 'user_sender', 'user_shared']);
     assert.deepEqual(a.find(row => row.rk === 'round_league' && row.pk === 'round'),

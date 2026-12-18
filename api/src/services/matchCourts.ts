@@ -1,3 +1,4 @@
+import { matchStateStart } from "./doFindDueMatches";
 import { isSystemAdmin } from "./requestScope";
 import { isAdmin, isArchived, archivedResponse } from "./permissions";
 import type { HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
@@ -21,7 +22,7 @@ export function isSlotAvailable(sessions: Session[], start: number) {
 }
 
 type CourtMatchContext = {
-    id: string; match: Match; clubId: string; venue: string; ownerId?: string; data: Record<string, unknown>;
+    id: string; callerId: string; match: Match; clubId: string; venue: string; ownerId?: string; data: Record<string, unknown>;
 };
 
 export async function withCourtMatch(
@@ -51,7 +52,7 @@ export async function withCourtMatch(
         if (!clubId || typeof venue !== "string" || !/^[a-z\d-]+$/i.test(venue))
             return reply(409, "Court bookings are unavailable for this club");
 
-        return action({ id, match, clubId, venue, ownerId: owner?.rowKey, data: input.data });
+        return action({ id, callerId: input.caller_id, match, clubId, venue, ownerId: owner?.rowKey, data: input.data });
     });
 }
 
@@ -78,7 +79,7 @@ export function withMatchCourt(
         const [hour, minute] = localTime.split(":").map(Number);
         const ladder = ownerId?.startsWith("ladder_") ? await get("ladder", ownerId) : undefined;
         const playPeriod = Number(ladder?.play_period ?? 9);
-        const accepted = new Date(String(match.court_booking_match_state === match.state ? match.court_booking_state_since ?? match.timestamp : match.timestamp)).getTime();
+        const accepted = matchStateStart(match);
         const deadline = match.state === "active" && ladder && Number.isFinite(accepted) ? accepted + playPeriod * 86_400_000 : undefined;
         const [lastDay, lastTime] = deadline === undefined ? [] : clock.format(deadline).split(" ");
         if (date < today || (lastDay ? date > lastDay : parsedDate - Date.parse(today) > playPeriod * 86_400_000))

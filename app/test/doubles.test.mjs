@@ -126,3 +126,16 @@ test('history describes withdrawn and incomplete matches and names the winner by
         'challenge withdrawn', 'incomplete', 'Alex Smith wins by default'
     ]);
 });
+
+test('match courts show only the current booking and never revive a cancelled inline booking',async()=>{
+    const match = {pk:'match',rk:'match_a',court_booking_reference:'old',court_booking_summary:'Court 1'};
+    await loadGraph(guids,[match]);
+    assert.equal(summary.confirmedBooking(match).reference,'old');
+    const items = [match,{pk:'match_a',rk:'booking_a'},
+        {pk:'booking',rk:'booking_a',state:'cancelled',reference:'old'}];
+    await loadGraph(guids,items);
+    assert.equal(summary.confirmedBooking(match),undefined);
+    await loadGraph(guids,[...items,{pk:'match_a',rk:'booking_b'},
+        {pk:'booking',rk:'booking_b',state:'confirmed',reference:'new',summary:'Court 2'}]);
+    assert.equal(summary.confirmedBooking(match).summary,'Court 2');
+});

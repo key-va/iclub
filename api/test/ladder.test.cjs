@@ -612,3 +612,20 @@ test('account departure forfeits a singles challenge and keeps the other ladder 
     assert.equal(get(L,A).is_admin,false);
     mirrored();
 });
+
+test('linked courts leave pending deadlines intact and legacy timestamps only apply to their saved state',async()=>{
+    doubles();
+    const id = await challenge();
+    const match = get('match',id);
+    match.timestamp = new Date(Date.now()-4*86400000);
+    entity('booking','booking_a',{state:'confirmed'});
+    relation(id,'booking_a');
+    assert.equal((await doFindDueMatches('pending'))[0].matchId,id);
+    match.court_booking_match_state = 'pending';
+    match.court_booking_state_since = match.timestamp.toISOString();
+    match.timestamp = new Date();
+    assert.equal((await doFindDueMatches('pending'))[0].matchId,id);
+    match.state = 'active';
+    match.court_booking_state_since = new Date(Date.now()-10*86400000).toISOString();
+    assert.equal((await doFindDueMatches('active')).length,0);
+});

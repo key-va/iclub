@@ -1,6 +1,7 @@
 import { odata, type TableClient } from "@azure/data-tables";
 
 const parentTypes: Record<string, string[]> = {
+    booking: [],
     ladder: [],
     league: [],
     season: ["league"],

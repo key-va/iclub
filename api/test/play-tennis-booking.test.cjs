@@ -85,9 +85,11 @@ test("uses the signed-in review form to confirm only the verified free court boo
 test("records the provider reference and republishes it on a repeat without booking twice", async () => {
     const match = { name: "Test match", state: "active", etag: "match-etag", timestamp: "2026-12-14T01:00:00Z" };
     const id = "match_fixture";
-    let bookingRow, legacyRow;
+    const graph = new Map();
+    const originalMatch = {...match};
+    let bookingRow, legacyRow, cancellations = 0;
     let confirmations = 0;
-    let publishes = 0;
+    let publishes = 0, failLink = true, failCancellationPublish = true;
     const notifications = [];
     const court = { ID: "fixture", Name: "Court 1", Days: [{ Date: "2026-12-19", Sessions: [
         { ID: "slot", Category: 0, StartTime: 1080, EndTime: 1170 }
@@ -97,6 +99,14 @@ test("records the provider reference and republishes it on a repeat without book
         if (name === "@azure/identity") return { DefaultAzureCredential: class {} };
         if (name === "@azure/data-tables") return { TableClient: class {
             constructor(url, table) { this.table = table; }
+            async upsertEntity(row) {
+                assert.equal(this.table, "guids");
+                if (row.partitionKey === id && failLink) {
+                    failLink = false;
+                    throw Error("Interrupted match link");
+                }
+                graph.set(row.partitionKey + "/" + row.rowKey, row);
+            }
             async deleteEntity(pk, rk, options) {
                 if (this.table === "auths") { legacyRow = undefined; return; }
                 assert.equal(pk, "court_booking");
@@ -117,66 +127,110 @@ test("records the provider reference and republishes it on a repeat without book
             async updateEntity(row) { Object.assign(bookingRow, row); }
         } };
         if (name.endsWith("/teamActions")) return {
-            get: async () => match,
-            relations: async () => [{ rowKey: "user_one", role: "challenger" }, { rowKey: "pair_two", role: "defender" }],
-            client: { updateEntity: async (row, mode) => { assert.equal(mode, "Merge"); Object.assign(match, row); } },
+            get: async (pk, rk) => pk === "match" ? match : graph.get(pk + "/" + rk),
+            relations: async () => [...[...graph.values()].filter(row => row.partitionKey === id), { rowKey: "user_one", role: "challenger" }, { rowKey: "pair_two", role: "defender" }],
+            client: {
+                async createEntity(row) {
+                    assert.equal(row.partitionKey, "booking");
+                    const key = "booking/" + row.rowKey;
+                    if (graph.has(key)) throw {statusCode:409};
+                    graph.set(key, row);
+                },
+                async updateEntity(row, mode) {
+                    assert.equal(row.partitionKey, "booking");
+                    assert.equal(mode, "Merge");
+                    Object.assign(graph.get("booking/" + row.rowKey), row);
+                }
+            },
             reply: (status, message, data) => ({ status, message, data })
         };
         if (name.endsWith("/matchCourts")) return {
+            withCourtMatch: async (req, ctx, callback) => callback({
+                id, match, callerId: "user_one", clubId: club, venue: "HurlinghamParkTennisClub", data: req
+            }),
             withMatchCourt: async (_request, _context, callback) => callback({
-                id, match, clubId: club, venue: "HurlinghamParkTennisClub",
+                id, match, callerId: "user_one", clubId: club, venue: "HurlinghamParkTennisClub",
                 date: "2026-12-19", starts: [1080], data: { court_id: court.ID, start: 1080 }
             }),
             playTennisCourts: async () => [court],
             isSlotAvailable: () => true
         };
         if (name.endsWith("/playTennisBooking")) return {
+            cancelPlayTennisBooking: async () => { cancellations++; },
             playTennisBookingEmail: () => "fixture@example.test",
-            preparePlayTennisBooking: async () => async () => { confirmations++; return reference; }
+            preparePlayTennisBooking: async () => async () => { return ++confirmations === 1 ? reference : "second"; }
         };
         if (name.endsWith("/doCompetitorUsers")) return {
             doCompetitorUsers: async (_client, id) => id === "pair_two" ? ["user_two", "user_three"] : [id]
         };
         if (name.endsWith("/doSendPush")) return { doSendPush: async payload => notifications.push(payload) };
         if (name.endsWith("/doGuidsToPrivate")) return {
-            doGuidsToPrivate: async clubId => { assert.equal(clubId, club); publishes++; }
+            doGuidsToPrivate: async clubId => {
+                if (bookingRow?.status === "cancelled" && failCancellationPublish) {
+                    failCancellationPublish = false;
+                    throw Error("Interrupted publication");
+                }
+                assert.equal(clubId, club);
+                publishes++;
+            }
         };
         if (name.endsWith("/resourceNames")) return {
             resourceName: () => "nextxsa", resourceSuffix: { storageAccount: "xsa" }
         };
         return originalLoad.call(this, name, ...args);
     };
-    let matchCourtBook;
+    let matchCourtBook, matchCourtCancel;
     try {
-        ({ matchCourtBook } = require("../dist/src/functions/matchCourtBook"));
+        ({ matchCourtBook, matchCourtCancel } = require("../dist/src/functions/matchCourtBook"));
     } finally {
         Module._load = originalLoad;
     }
 
+    assert.equal((await matchCourtBook({}, {})).status, 502);
+    const bookingId = bookingRow.booking_id;
     assert.equal((await matchCourtBook({}, {})).status, 200);
-    assert.equal(match.court_booking_reference, reference);
-    assert.equal(match.court_booking_summary, "Court 1 • 2026-12-19 • 18:00");
-    assert.equal(match.court_booking_state_since, match.timestamp);
+    assert.equal(bookingRow.booking_id, bookingId);
+    const saved = graph.get("booking/" + bookingId);
+    assert.equal(saved.reference, reference);
+    assert.equal(saved.summary, "Court 1 • 2026-12-19 • 18:00");
+    assert.equal(saved.duration, 90);
+    assert.equal(saved.state, "confirmed");
+    assert.equal(saved.claim, undefined);
+    for (const target of [club, id, "user_one"]) {
+        assert.ok(graph.has(target + "/" + bookingId));
+        assert.ok(graph.has(bookingId + "/" + target));
+    }
+    assert.equal(graph.get(bookingId + "/user_one").role, "booked_by");
     assert.equal((await matchCourtBook({}, {})).status, 200);
     assert.equal(confirmations, 1);
+    assert.equal((await matchCourtCancel({reference:"stale"}, {})).status,409);
+    await assert.rejects(matchCourtCancel({reference}, {}), /Interrupted publication/);
+    assert.equal((await matchCourtCancel({reference}, {})).status,200);
+    assert.equal(saved.state, "cancelled");
+    assert.equal(cancellations,1);
+    assert.equal((await matchCourtBook({}, {})).status,200);
+    assert.equal(confirmations,2);
+    assert.notEqual(bookingRow.booking_id,bookingId);
+    assert.equal(graph.get("booking/" + bookingRow.booking_id).state,"confirmed");
+    assert.deepEqual(match,originalMatch);
     const { purgeBooking } = require("../dist/src/services/courtBookingStore");
     await purgeBooking(id, "different");
     assert.ok(bookingRow);
     bookingRow.status = "cancelling";
-    await purgeBooking(id, reference);
+    await purgeBooking(id, "second");
     assert.ok(bookingRow);
     bookingRow.status = "confirmed";
-    await purgeBooking(id, reference);
+    await purgeBooking(id, "second");
     assert.equal(bookingRow, undefined);
-    assert.equal(match.court_booking_reference, reference);
+    assert.equal(saved.state, "cancelled");
     legacyRow = { partitionKey: "court_booking", rowKey: id, status: "submitted", claim: "existing" };
     const { migrateBooking } = require("../dist/src/services/courtBookingStore");
     await migrateBooking(id);
     assert.equal(legacyRow, undefined);
     assert.equal(bookingRow.status, "submitted");
     assert.equal(bookingRow.claim, "existing");
-    assert.equal(publishes, 2);
-    assert.equal(notifications.length, 1);
+    assert.equal(publishes, 4);
+    assert.equal(notifications.length, 2);
     assert.deepEqual(notifications[0].userIds, ["user_one", "user_two", "user_three"]);
     assert.equal(notifications[0].heading, "Court booked");
     assert.equal(notifications[0].entityId, id);
