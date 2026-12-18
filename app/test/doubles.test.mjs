@@ -136,6 +136,7 @@ test('match courts show only the current booking and never revive a cancelled in
     await loadGraph(guids,items);
     assert.equal(summary.confirmedBooking(match),undefined);
     await loadGraph(guids,[...items,{pk:'match_a',rk:'booking_b'},
-        {pk:'booking',rk:'booking_b',state:'confirmed',reference:'new',summary:'Court 2'}]);
+        {pk:'booking',rk:'booking_b',state:'confirmed',ext_reference:'new',summary:'Court 2'}]);
     assert.equal(summary.confirmedBooking(match).summary,'Court 2');
+    assert.equal(summary.confirmedBooking(match).reference,'new');
 });

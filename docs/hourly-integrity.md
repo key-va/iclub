@@ -23,6 +23,8 @@ Expired OTP helpers are deleted once the code, send window, failure window and a
 
 ## Court bookings
 
+Play Tennis fields use `ext_provider`, `ext_reference`, `ext_court_id`, `ext_court_name`, `ext_date` and `ext_time`. The app controls `name`, `state`, `summary` and the fixed `duration` in minutes. Existing rows with `reference` remain readable.
+
 Each confirmed booking has mirrored links to its match, club and booking user (role `booked_by`). Cancelling changes the booking state to `cancelled` and leaves the links in place. Only confirmed bookings appear on the match. The private `ops` claim is keyed by match and retains the original booking ID and caller for retries. No booking operation writes the match row.
 
 Older inline bookings remain readable and are linked on a repeat booking request or cancellation. The original booker is unknown for these records. The deadline and court availability checks respect a legacy saved timestamp only for its original match state.

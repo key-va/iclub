@@ -68,7 +68,7 @@ test("hourly repair coalesces publications, persists failed delivery and leaves 
     put("ops",{partitionKey:"otp_challenge",rowKey:"recent",expires:0,sends:String(Date.now())});
     put("ops",{partitionKey:"court_booking",rowKey:"match_a",status:"confirmed"});
     put("guids",{partitionKey:"match",rowKey:"match_done",state:"complete"});
-    put("guids",{partitionKey:"booking",rowKey:"booking_done",reference:"saved",state:"confirmed"});
+    put("guids",{partitionKey:"booking",rowKey:"booking_done",ext_reference:"saved",state:"confirmed"});
     put("guids",{partitionKey:"match_done",rowKey:"booking_done"});
     put("guids",{partitionKey:"booking_done",rowKey:"match_done"});
     put("ops",{partitionKey:"court_booking",rowKey:"match_done",status:"confirmed",booking_id:"booking_done",reference:"saved"});

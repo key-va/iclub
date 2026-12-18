@@ -1,3 +1,4 @@
+import { bookingReference, bookingProvider } from "../services/bookingData";
 import { confirmedBooking, recordBooking } from "../services/bookingGraph";
 import { doNewGuid } from "../services/doNewGuid";
 import { branding } from "../services/branding";
@@ -23,7 +24,7 @@ export function matchCourtBook(request: HttpRequest, context: InvocationContext)
         async function notifyBooking(reference: string, name: unknown, summary: string) {
             try {
                 const row = await bookings.getEntity(partition, id);
-                if (row.status !== "confirmed" || row.reference !== reference || row.notification_claimed === true)
+                if (row.status !== "confirmed" || bookingReference(row) !== reference || row.notification_claimed === true)
                     return;
                 const participants = (await relations(id)).filter(link =>
                     ["challenger", "defender", "participant", "competitor"].includes(String(link.role)));
@@ -70,8 +71,9 @@ export function matchCourtBook(request: HttpRequest, context: InvocationContext)
         } catch (error: any) {
             if (error.statusCode !== 409) throw error;
             const existing = await bookings.getEntity(partition, id);
-            if (existing.status === "confirmed" && typeof existing.reference === "string" && typeof existing.summary === "string")
-                return publish(existing, existing.reference, existing.summary);
+            const reference = bookingReference(existing);
+            if (existing.status === "confirmed" && reference && typeof existing.summary === "string")
+                return publish(existing, reference, existing.summary);
             if (existing.status === "submitted")
                 return reply(409, "The court may already be booked. Check Play Tennis before trying again");
             if (existing.status !== "preparing" || Number(existing.expiresAt) > Date.now())
@@ -100,7 +102,11 @@ export function matchCourtBook(request: HttpRequest, context: InvocationContext)
                 return reply(502, "No booking reference was received. Check Play Tennis before trying again");
             const time = `${String(Math.floor(start / 60)).padStart(2, "0")}:${String(start % 60).padStart(2, "0")}`;
             const summary = `${court.Name} • ${date} • ${time}`;
-            const confirmed = { ...identity, status: "confirmed", reference, summary, court_name: court.Name, date, time };
+            const confirmed = {
+                ...identity, status: "confirmed", summary, ext_provider: bookingProvider,
+                ext_reference: reference, ext_court_id: court.ID, ext_court_name: court.Name,
+                ext_date: date, ext_time: time
+            };
             await bookings.updateEntity(confirmed, "Merge");
             return await publish({ ...preparation, ...confirmed }, reference, summary);
         } catch (error) {
@@ -148,10 +154,10 @@ export function matchCourtCancel(request: HttpRequest, context: InvocationContex
                 await doGuidsToPrivate(clubId);
                 return reply(200, "Court booking cancelled", undefined, id);
             }
-            await bookings.createEntity({ partitionKey: partition, rowKey: id, status: "confirmed", reference, booking_id: active?.rowKey || undefined });
+            await bookings.createEntity({ partitionKey: partition, rowKey: id, status: "confirmed", ext_reference: reference, booking_id: active?.rowKey || undefined });
             booking = await bookings.getEntity(partition, id);
         }
-        if (booking.reference !== requested ||
+        if (bookingReference(booking) !== requested ||
             !["confirmed", "cancelling", "cancelled"].includes(String(booking.status)))
             return reply(409, "The court booking has changed");
         const identity = { partitionKey: partition, rowKey: id };
@@ -178,7 +184,7 @@ export function matchCourtCancel(request: HttpRequest, context: InvocationContex
         }, "Merge");
         await doGuidsToPrivate(clubId);
         const cancelled = await bookings.getEntity(partition, id);
-        if (cancelled.status === "cancelled" && cancelled.reference === requested)
+        if (cancelled.status === "cancelled" && bookingReference(cancelled) === requested)
             await bookings.deleteEntity(partition, id, { etag: cancelled.etag });
         return reply(200, "Court booking cancelled", undefined, id);
     });

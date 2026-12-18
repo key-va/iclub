@@ -13,8 +13,9 @@ export function confirmedBooking(match: GuidRow) {
 		if (!link.rk.startsWith('booking_')) continue;
 		const booking = entityOf(link.rk);
 		if (!booking) continue;
-		if (booking.reference === legacy) legacy = undefined;
-		if (booking.state === 'confirmed') return booking;
+		const reference = booking.ext_reference ?? booking.reference;
+		if (reference === legacy) legacy = undefined;
+		if (booking.state === 'confirmed') return { reference, summary: booking.summary };
 	}
 	if (legacy) return { reference: legacy, summary: match.court_booking_summary ?? legacy };
 }

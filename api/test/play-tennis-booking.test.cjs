@@ -191,7 +191,15 @@ test("records the provider reference and republishes it on a repeat without book
     assert.equal((await matchCourtBook({}, {})).status, 200);
     assert.equal(bookingRow.booking_id, bookingId);
     const saved = graph.get("booking/" + bookingId);
-    assert.equal(saved.reference, reference);
+    assert.equal(saved.ext_reference, reference);
+    assert.equal(saved.ext_provider, "play_tennis");
+    assert.equal(saved.ext_court_id, court.ID);
+    assert.equal(saved.ext_court_name, court.Name);
+    assert.equal(saved.ext_date, "2026-12-19");
+    assert.equal(saved.ext_time, "18:00");
+    assert.equal(bookingRow.ext_reference, reference);
+    assert.equal(saved.reference, undefined);
+    assert.equal(bookingRow.reference, undefined);
     assert.equal(saved.summary, "Court 1 • 2026-12-19 • 18:00");
     assert.equal(saved.duration, 90);
     assert.equal(saved.state, "confirmed");

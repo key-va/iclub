@@ -1,3 +1,4 @@
+import { bookingReference } from "./bookingData";
 import { purgeExpiredOtps } from "./otpChallenge";
 import type { InvocationContext } from "@azure/functions";
 import { TableClient, odata } from "@azure/data-tables";
@@ -48,13 +49,14 @@ async function clearFinished(rows: Record<string, any>[], guarded: Set<string>) 
         for await (const row of partition(kind)) {
             if (!row.etag || guarded.has(row.rowKey)) continue;
             const entity = entities.get(row.rowKey);
+            const reference = bookingReference(row);
             const done = kind === "comp_draw" ||
                 (kind === "match_withdrawal" && entity && entity.state !== "withdrawing") ||
                 (kind === "creation_rejection" && entity && entity.state !== "rejected") ||
                 (kind === "court_booking" && entity?.state === "complete" && row.status === "confirmed" &&
-                    row.reference && (row.booking_id
-                        ? linkedBookings.has(row.rowKey + "|" + row.booking_id) && entities.get(row.booking_id)?.reference === row.reference
-                        : row.reference === entity.court_booking_reference));
+                    reference && (row.booking_id
+                        ? linkedBookings.has(row.rowKey + "|" + row.booking_id) && bookingReference(entities.get(row.booking_id)) === reference
+                        : reference === entity.court_booking_reference));
             if (done) await ops.deleteEntity(kind, row.rowKey, { etag: row.etag });
         }
     }
