@@ -161,7 +161,7 @@
 		const sets = mine.map((games, i) => `${games}-${theirs[i] ?? 0}`).join(' ');
 		if (loser?.result === 'walkover' || match.is_walkover) return `${matchSideName(match, winner)} wins by walkover`;
 		return loser?.result === 'forfeiter'
-			? `${matchSideName(match, winner)} wins by forfeit${sets ? ` ${sets}` : ''}`
+			? `${matchSideName(match, winner)} wins by default`
 			: `${matchSideName(match, winner)} wins${sets ? ` ${sets}` : ''}`;
 	});
 	let challengerScores = $state<string[]>(['', '', '']);
@@ -241,7 +241,40 @@
 
 <SummaryHelp {help}>
 	{#snippet actions()}
-		{#if challenger && defender && !elim && !league}
+		{#if challenger && defender && showScores}
+			{#if correcting}
+				<div class="score-actions" use:trackActions={count => { correctionPending = count; }}>
+					<button type="button" class="blue" disabled={correctionPending > 0}
+						onclick={() => { correcting = false; }}><p>cancel</p></button>
+					<ActionConfirmation inline arrow showLabel name="submit" navigate={false}
+						message={`${scoreSummary}?`}
+						action={() => league
+							? recordLeagueResult(league.rk, matchId, 'score', { first_score: challengerSets, second_score: defenderSets })
+							: submitElimScore()}
+						disabled={!canCorrect || !scoreValid || challengerWon === defenderWon}
+						onsuccess={() => { correcting = false; correctionPending = 0; }} />
+				</div>
+			{:else}
+				<div class="score-actions">
+					<ActionConfirmation inline
+						arrow
+						showLabel
+						name="submit"
+						message={`${scoreSummary}?`}
+						action={() => league
+							? recordLeagueResult(league.rk, matchId, 'score', { first_score: challengerSets, second_score: defenderSets })
+							: elim
+							? submitElimScore()
+							: completeMatch(matchId, {
+								challenger_score: challengerSets,
+								defender_score: defenderSets
+							})}
+						disabled={!scoreValid || !(isPlayer || isLadderAdmin || isElimAdmin || isLeagueAdmin)
+							|| (!!(elim || league) && challengerWon === defenderWon)}
+					/>
+				</div>
+			{/if}
+		{:else if challenger && defender && !elim && !league}
 			<MatchActions
 				inline
 				{match}
@@ -283,18 +316,7 @@
 				</p>
 			</div>
 		{/if}
-	{:else if elim && match.state === 'bye'}
-		<p class="info center">{nameOf(slots.find((player) => player)?.rk ?? '')} advances with a bye.</p>
-	{:else if elim && match.state === 'waiting'}
-		<p class="info center">{roundRobin ? 'Waiting for this round to open.' : 'Waiting for earlier results.'}</p>
-	{/if}
-</SummaryHelp>
-
-{#if match.state === 'active' && !canManageMatch}
-	<div class="group"><p class="info center">This match is in progress.</p></div>
-{:else if challenger && defender}
-	{#if showScores}
-		<div class="group">
+		{#if showScores}
 			{#each labels as label, i (label)}
 				<div class="row scores">
 					<input
@@ -333,40 +355,16 @@
 					<p class="error">Enter a completed single set score (6–0 to 6–4, 7–5 or 7–6).</p>
 				</div>
 			{/if}
-		</div>
-		{#if correcting}
-			<div use:trackActions={count => { correctionPending = count; }}>
-				<ActionConfirmation arrow showLabel name="submit" navigate={false}
-					message={`${scoreSummary}?`}
-					action={() => league
-						? recordLeagueResult(league.rk, matchId, 'score', { first_score: challengerSets, second_score: defenderSets })
-						: submitElimScore()}
-					disabled={!canCorrect || !scoreValid || challengerWon === defenderWon}
-					onsuccess={() => { correcting = false; correctionPending = 0; }}>
-					<button type="button" class="blue" disabled={correctionPending > 0}
-						onclick={() => { correcting = false; }}><p>cancel</p></button>
-				</ActionConfirmation>
-			</div>
-		{:else}
-			<ActionConfirmation
-				arrow
-				showLabel
-				name="submit"
-				message={`${scoreSummary}?`}
-				action={() => league
-					? recordLeagueResult(league.rk, matchId, 'score', { first_score: challengerSets, second_score: defenderSets })
-					: elim
-					? submitElimScore()
-					: completeMatch(matchId, {
-						challenger_score: challengerSets,
-						defender_score: defenderSets
-					})}
-				disabled={!scoreValid || !(isPlayer || isLadderAdmin || isElimAdmin || isLeagueAdmin)
-					|| (!!(elim || league) && challengerWon === defenderWon)}
-			/>
 		{/if}
+	{:else if elim && match.state === 'bye'}
+		<p class="info center">{nameOf(slots.find((player) => player)?.rk ?? '')} advances with a bye.</p>
+	{:else if elim && match.state === 'waiting'}
+		<p class="info center">{roundRobin ? 'Waiting for this round to open.' : 'Waiting for earlier results.'}</p>
 	{/if}
-{/if}
+	{#if match.state === 'active' && !canManageMatch}
+		<div class="row center"><p class="info">This match is in progress.</p></div>
+	{/if}
+</SummaryHelp>
 
 {#if !elim || challenger && defender}
 	<MessageThread parentId={matchId} showTime hideHeading intercept={interceptMessage}>
@@ -405,6 +403,8 @@
 {/if}
 
 <style>
+	.score-actions { display: contents; }
+
 	.scores {
 		gap: 0.5rem;
 		padding: 0 0.5rem 0.5rem;

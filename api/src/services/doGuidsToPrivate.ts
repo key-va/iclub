@@ -1,3 +1,5 @@
+import { hourlyWork, markChanged } from "./hourlyWork";
+import { withoutRecovery } from "./recovery";
 import { captureSnapshot } from "./subjectRows";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient } from "@azure/data-tables";
@@ -9,7 +11,7 @@ const storageAccount = resourceName(resourceSuffix.storageAccount);
 
 const credential = new DefaultAzureCredential();
 
-const tableClient = new TableClient(
+export const tableClient = new TableClient(
     `https://${storageAccount}.table.core.windows.net`,
     "guids",
     credential
@@ -24,6 +26,17 @@ export interface GraphRow {
     pk: string;
     rk: string;
     [key: string]: unknown;
+}
+
+export function graphRow(entity: Record<string, unknown>): GraphRow {
+    const { partitionKey, rowKey, timestamp, etag, "odata.etag": metadata, ...attributes } = entity;
+    if (typeof partitionKey !== "string" || typeof rowKey !== "string") throw new Error("Missing graph keys");
+    return {
+        ...withoutRecovery(attributes),
+        pk: partitionKey, rk: rowKey,
+        ...(timestamp ? { ts: timestamp } : {}),
+        ...(etag ? { et: etag } : {})
+    };
 }
 
 const ownedTypes = new Set(["ladder", "comp", "team", "group", "league"]);
@@ -86,35 +99,11 @@ export function clubSnapshots(rows: GraphRow[]): Map<string, GraphRow[]> {
 
 export async function doGuidsToPrivate(onlyClubId?: string): Promise<number> {
 
+    if (hourlyWork.getStore()) { await markChanged(); return 0; }
     const rows: GraphRow[] = [];
 
     for await (const entity of tableClient.listEntities()) {
-
-        const {
-            partitionKey,
-            rowKey,
-            timestamp,
-            etag,
-            rejection_recipients,
-            pending_league_result,
-            pending_replacement,
-            release_notifications_pending,
-            round_publish_pending,
-            withdraw_challenger_etag,
-            withdraw_defender_etag,
-            ...properties
-        } = entity;
-
-        if (!partitionKey || !rowKey) continue;
-        rows.push({
-            pk: partitionKey,
-            rk: rowKey,
-            ...properties,
-            // Keep the reject control available if request cleanup needs a retry.
-            ...(["rejecting", "withdrawing"].includes(String(properties.state)) ? { state: "pending" } : {}),
-            ...(timestamp ? { ts: timestamp } : {}),
-            ...(etag ? { et: etag } : {})
-        });
+        rows.push(graphRow(entity));
     }
 
     const container = blobServiceClient.getContainerClient("private");

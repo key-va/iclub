@@ -276,7 +276,7 @@ test('active match spectators see progress and empty match chat has no heading',
     const rows = fixture().filter(row => row.pk !== 'message' && row.rk !== 'message_test');
     rows.find(row => row.pk === 'match').state = 'active';
     const spectator = await output('match', 'user_visitor', 'match_test', rows);
-    assert.match(spectator, /This match is in progress/);
+    assert.match(spectator, /challenger(?:(?!class="group")[\s\S])*defender(?:(?!class="group")[\s\S])*This match is in progress/);
     assert.doesNotMatch(spectator, /class="row scores\b|aria-label="Messages"/);
     for (const player of ['user_bob', 'user_admin']) {
         const match = await output('match', player, 'match_test', rows);
@@ -625,7 +625,7 @@ test('Competition rounds and user profiles show active matches and elimination s
     assert.match(match, /<strong>Alice Smith vs Morgan Jones<\/strong>/);
     assert.match(match, /competitor/);
     assert.doesNotMatch(match, />challenger<|>defender</);
-    assert.match(match, /aria-label="help"[\s\S]*<input[^>]+inputmode="numeric"[\s\S]*<button[^>]+class="grey"[^>]+aria-label="submit"[^>]+disabled/);
+    assert.match(match, /competitor(?:(?!class="group")[\s\S])*<input[^>]+inputmode="numeric"[\s\S]*page-actions">[\s\S]*class="score-actions[^"]*"[\s\S]*<button[^>]+class="grey"[^>]+aria-label="submit"[^>]+disabled[\s\S]*aria-label="help"/);
     assert.match(match, /aria-label="More Options"[\s\S]*aria-label="forfeit"/);
     const adminRows = [...rows, { pk: 'comp_test', rk: 'user_bob', is_admin: true }];
     assert.equal(hasAction(await output('match', 'user_bob', 'match_final', adminRows), 'forfeit'), false);

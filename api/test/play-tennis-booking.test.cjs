@@ -85,7 +85,7 @@ test("uses the signed-in review form to confirm only the verified free court boo
 test("records the provider reference and republishes it on a repeat without booking twice", async () => {
     const match = { name: "Test match", state: "active", etag: "match-etag", timestamp: "2026-12-14T01:00:00Z" };
     const id = "match_fixture";
-    let bookingRow;
+    let bookingRow, legacyRow;
     let confirmations = 0;
     let publishes = 0;
     const notifications = [];
@@ -96,11 +96,24 @@ test("records the provider reference and republishes it on a repeat without book
         if (name === "@azure/functions") return { app: { http() {} } };
         if (name === "@azure/identity") return { DefaultAzureCredential: class {} };
         if (name === "@azure/data-tables") return { TableClient: class {
+            constructor(url, table) { this.table = table; }
+            async deleteEntity(pk, rk, options) {
+                if (this.table === "auths") { legacyRow = undefined; return; }
+                assert.equal(pk, "court_booking");
+                assert.equal(rk, id);
+                assert.equal(options.etag, "booking-etag");
+                bookingRow = undefined;
+            }
             async createEntity(row) {
+                assert.equal(this.table, "ops");
                 if (bookingRow) throw Object.assign(new Error("Conflict"), { statusCode: 409 });
                 bookingRow = row;
             }
-            async getEntity() { return { ...bookingRow, etag: "booking-etag" }; }
+            async getEntity() {
+                const row = this.table === "auths" ? legacyRow : bookingRow;
+                if (!row) throw { statusCode: 404 };
+                return { ...row, etag: "booking-etag" };
+            }
             async updateEntity(row) { Object.assign(bookingRow, row); }
         } };
         if (name.endsWith("/teamActions")) return {
@@ -146,6 +159,22 @@ test("records the provider reference and republishes it on a repeat without book
     assert.equal(match.court_booking_state_since, match.timestamp);
     assert.equal((await matchCourtBook({}, {})).status, 200);
     assert.equal(confirmations, 1);
+    const { purgeBooking } = require("../dist/src/services/courtBookingStore");
+    await purgeBooking(id, "different");
+    assert.ok(bookingRow);
+    bookingRow.status = "cancelling";
+    await purgeBooking(id, reference);
+    assert.ok(bookingRow);
+    bookingRow.status = "confirmed";
+    await purgeBooking(id, reference);
+    assert.equal(bookingRow, undefined);
+    assert.equal(match.court_booking_reference, reference);
+    legacyRow = { partitionKey: "court_booking", rowKey: id, status: "submitted", claim: "existing" };
+    const { migrateBooking } = require("../dist/src/services/courtBookingStore");
+    await migrateBooking(id);
+    assert.equal(legacyRow, undefined);
+    assert.equal(bookingRow.status, "submitted");
+    assert.equal(bookingRow.claim, "existing");
     assert.equal(publishes, 2);
     assert.equal(notifications.length, 1);
     assert.deepEqual(notifications[0].userIds, ["user_one", "user_two", "user_three"]);

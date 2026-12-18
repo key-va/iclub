@@ -1,0 +1,22 @@
+# Hourly graph integrity
+
+The existing batchHourly timer runs at the top of the hour. The invocation hook in api/src/index.ts calls runHourly around the normal deadline and league processing. At 02:00 Sydney time, before acquiring the hourly write lock, it backs up the graph to backup/guids.DD using the Sydney day of month. A failed or busy backup is logged and does not block deadline processing.
+
+## Repairs
+
+- Inspect a complete graph under the exclusive maintenance gate. Defer inspection when another writer is active. Respect live entity guards and use conditional writes. Stop starting repair writes after the 30-second inspection budget.
+- Repair mirrors where the application has a known forward writer. An inverse membership alone cannot create a membership or grant admin rights. Report ambiguous ownership and conflicting admin flags for review.
+- Remove abandoned ladder challenge links only when the match is missing and all its links are older than an hour. Report other dangling references. Release stale busy status only where the ladder and outstanding match links support that decision.
+- Finish interrupted join rejections, creation rejections and challenge withdrawals. Keep admin membership when removing a join application. Older withdrawal versions are respected when present.
+- Resume competition draws, pending scores, league season draws, round closures, league replacements and team imports using the same entity guards and application services as interactive requests. External imports run outside exclusive graph maintenance. Missing or inconsistent source data can require review.
+- Look for graph/integrity and graph/recover activities and Function warnings. The next run retries unfinished work.
+
+## Publication and delivery
+
+The exporter preserves actual states and club boundaries. It still strips obsolete private properties during migration. The app filters transitional entities, related fixtures and both directions of incomplete requests. Recovery does not require a user to click a retry button.
+
+Hourly writes share one publication request. A failed publication leaves the request in ops and defers notification delivery. The queue stores message details and user or device IDs, never subscription secrets. A transient push failure retries the affected device. Expired subscriptions are cleared. Each run handles up to 100 queued messages. Retry records expire after five attempts or 24 hours. Delivery is best effort and a crash after provider acceptance can cause repeat delivery.
+
+## Expected ops contents
+
+Expired OTP helpers are deleted once the code, send window, failure window and any lockout have all expired. Active guard leases, live OTP limits, court bookings and unfinished work can survive a run. Completed court claims are removed only when their confirmed reference matches the completed match. Unknown booking outcomes require provider reconciliation. Scores, replacements, unprocessed notifications and rejection context needed after relationship deletion are preserved until handled. The graph state alone identifies new draws and withdrawals.

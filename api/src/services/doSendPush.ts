@@ -1,3 +1,4 @@
+import { hourlyWork, enqueueNotice } from "./hourlyWork";
 import { errorDetails } from "./diagnostics";
 import { InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
@@ -27,8 +28,9 @@ export interface PushMessage {
 }
 
 // Best effort, as before. A notification failure must never fail the user's action.
-export async function doSendPush(message: PushMessage, context?: InvocationContext): Promise<boolean> {
+export async function doSendPush(message: PushMessage, context?: InvocationContext, retryDevice?: string): Promise<boolean> {
     try {
+        if (hourlyWork.getStore()) { await enqueueNotice(message); return true; }
         const vapidDetails = doWebPushConfig();
         if (!vapidDetails) { context?.warn("WEB_PUSH_VAPID_KEYS is not configured; push not sent."); return false; }
         const recipients = new Set(message.userIds.filter(id => id !== message.exceptUserId));
@@ -56,8 +58,10 @@ export async function doSendPush(message: PushMessage, context?: InvocationConte
 
         const seen = new Set<string>();
         let accepted = false;
+        let retry = false;
         for (const userId of recipients) {
             for await (const row of client.listEntities({ queryOptions: { filter: odata`PartitionKey eq ${userId} and origin eq ${origin}` } })) {
+                if (retryDevice && row.rowKey !== retryDevice) continue;
                 const endpoint = row.push_endpoint as string;
                 if (row.origin !== origin || !row.rowKey?.startsWith("device_") || !isPushEndpoint(endpoint) || seen.has(endpoint)) continue;
                 seen.add(endpoint);
@@ -74,10 +78,16 @@ export async function doSendPush(message: PushMessage, context?: InvocationConte
                         // Conditional merge protects a subscription refreshed during sending.
                         try { await client.updateEntity({ partitionKey: row.partitionKey, rowKey: row.rowKey, push_endpoint: "", push_p256dh: "", push_auth: "" }, "Merge", { etag: row.etag }); }
                         catch { context?.warn("Could not clear expired push subscription."); }
-                    } else context?.warn("Web Push failed", errorDetails(err));
+                    } else {
+                        context?.warn("Web Push failed", errorDetails(err));
+                        if (!err.statusCode || err.statusCode === 429 || err.statusCode >= 500) {
+                            if (retryDevice) retry = true;
+                            else await enqueueNotice({ ...message, userIds: [userId], clubId }, row.rowKey);
+                        }
+                    }
                 }
             }
         }
-        return accepted;
+        return retryDevice === undefined ? accepted : !retry;
     } catch (error) { context?.warn("Web Push dispatch failed", errorDetails(error)); return false; }
 }

@@ -1,3 +1,4 @@
+import { removeLegacyGuards } from "../services/operationGuard";
 import { logScheduled } from "../services/logResponse";
 import { errorDetails } from "../services/diagnostics";
 import { advanceDueLeagueRounds } from "./league";
@@ -24,7 +25,7 @@ const guidsClient = new TableClient(
 
 const HOUR_MS = 3600000;
 const DAY_MS = 24 * HOUR_MS;
-const WARNING_HOURS = 12;
+const WARNING_HOURS = { pending: 12, active: 24 };
 
 // Records the action as a bot message in the match history and notifies both players with it
 async function postBotMessage(context: InvocationContext, matchId: string, name: string, text: string): Promise<void> {
@@ -83,13 +84,13 @@ async function forfeitOverdueMatches(context: InvocationContext, state: MatchDea
     return forfeited > 0;
 }
 
-// Warns both players once, in the hourly run that falls 12 hours before their match will be forfeited.
+// Warns both players once, in the hourly run that falls in the warning window before their match will be forfeited.
 // Returns true when the public graph changed.
 async function warnDueMatches(context: InvocationContext, state: MatchDeadlineState): Promise<boolean> {
 
     const due = await doFindDueMatches(state, {
-        afterMs: (WARNING_HOURS - 1) * HOUR_MS,
-        withinMs: WARNING_HOURS * HOUR_MS
+        afterMs: (WARNING_HOURS[state] - 1) * HOUR_MS,
+        withinMs: WARNING_HOURS[state] * HOUR_MS
     });
 
     for (const { matchId, name } of due) {
@@ -155,6 +156,7 @@ export async function batchHourly(_timer: Timer, context: InvocationContext): Pr
 
         if (changed.some(Boolean)) await doGuidsToPrivate();
         await advanceDueLeagueRounds(context);
+        await removeLegacyGuards(guidsClient).catch(error => context.warn("Legacy guard cleanup failed", errorDetails(error)));
     } catch (error) {
         await logScheduled(context, { action: "batch/hourly", success: false, message: "Hourly processing interrupted" });
         context.error("Hourly processing failed", errorDetails(error));

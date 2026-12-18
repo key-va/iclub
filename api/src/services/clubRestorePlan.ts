@@ -9,6 +9,17 @@ const validKey = (key: unknown): key is string =>
 export class RestoreValidationError extends Error {}
 export const restoreRowKey = ({ pk, rk }: GraphRow) => JSON.stringify([pk, rk]);
 
+// Detached rejection context belongs only to restore planning, never to published data.
+function restoreSnapshots(rows: GraphRow[]) {
+    const graphs = clubSnapshots(rows);
+    for (const row of rows) {
+        if (!clubOwned.has(row.pk) || row.state !== "rejected" || typeof row.rejection_club !== "string") continue;
+        const graph = graphs.get(row.rejection_club);
+        if (graph && !graph.includes(row)) graph.push(row);
+    }
+    return graphs;
+}
+
 function ownedIds(rows: GraphRow[], snapshots: Map<string, GraphRow[]>, clubId: string) {
     const ids = new Set((snapshots.get(clubId) ?? [])
         .filter(row => clubOwned.has(row.pk)).map(row => row.rk));
@@ -19,13 +30,16 @@ function ownedIds(rows: GraphRow[], snapshots: Map<string, GraphRow[]>, clubId: 
     return ids;
 }
 
-export function planClubRestore(clubId: string, backup: unknown, current: GraphRow[]) {
+// Validate the full export before filtering. A dangling link must not silently
+// disappear during graph traversal and be interpreted as a requested deletion.
+function backupGraphsFor(backup: unknown, clubId: string) {
     if (!Array.isArray(backup)) throw new RestoreValidationError("The backup must contain a list of records");
     const desired = new Map<string, GraphRow>();
     for (const row of backup) {
         if (!row || Array.isArray(row) || !validKey(row.pk) || !validKey(row.rk) ||
             Object.entries(row).some(([key, value]) =>
                 ["partitionKey", "rowKey", "timestamp", "etag", "odata.etag", "rejection_recipients",
+                    "operation_guard", "operation_until", "operational_until", "team_request_until",
                     "withdraw_challenger_etag", "withdraw_defender_etag"].includes(key) ||
                 !["string", "boolean", "number"].includes(typeof value))) {
             throw new RestoreValidationError("The backup contains an invalid record");
@@ -36,27 +50,40 @@ export function planClubRestore(clubId: string, backup: unknown, current: GraphR
     }
 
     const incoming = [...desired.values()];
-    const backupGraphs = clubSnapshots(incoming);
-    const selected = backupGraphs.get(clubId);
-    if (backupGraphs.size !== 1 || !selected || selected.length !== incoming.length ||
-        incoming.some(row => !row.pk.includes("_") && typeOf(row.rk) !== row.pk)) {
-        throw new RestoreValidationError("The backup must contain only the selected club");
-    }
+    if (incoming.some(row => !row.pk.includes("_") && typeOf(row.rk) !== row.pk))
+        throw new RestoreValidationError("The backup contains an invalid entity");
 
+    const graphs = restoreSnapshots(incoming);
+    const scope = ownedIds(incoming, graphs, clubId);
+    scope.add(clubId);
     for (const { pk, rk, ts, et, ...attributes } of incoming) {
+        if (!scope.has(pk) && !scope.has(rk)) continue;
         if (!pk.includes("_")) continue;
+        if ((!scope.has(pk) && !shared.has(typeOf(pk))) || (!scope.has(rk) && !shared.has(typeOf(rk))))
+            throw new RestoreValidationError("The backup contains an unrelated or incomplete club link");
+        if (!desired.has(restoreRowKey({ pk: typeOf(pk), rk: pk })) ||
+            !desired.has(restoreRowKey({ pk: typeOf(rk), rk })))
+            throw new RestoreValidationError("The backup references a missing entity");
         const mirror = desired.get(restoreRowKey({ pk: rk, rk: pk }));
         if (!mirror || Object.entries(attributes).some(([key, value]) => mirror[key] !== value)) {
             throw new RestoreValidationError("The backup contains an incomplete relationship");
         }
     }
 
+    return graphs;
+}
+
+export function planClubRestore(clubId: string, backup: unknown, current: GraphRow[]) {
+    const backupGraphs = backupGraphsFor(backup, clubId);
+    const incoming = backupGraphs.get(clubId);
+    if (!incoming) throw new RestoreValidationError("The selected club is missing from the backup");
+    const desired = new Map(incoming.map(row => [restoreRowKey(row), row]));
     const live = new Map(current.map(row => [restoreRowKey(row), row]));
-    const liveGraphs = clubSnapshots(current);
+    const liveGraphs = restoreSnapshots(current);
     const currentOwned = ownedIds(current, liveGraphs, clubId);
     const incomingOwned = ownedIds(incoming, backupGraphs, clubId);
     const foreignOwned = new Set<string>();
-    for (const [id, graph] of liveGraphs) {
+    for (const [id, graph] of [...liveGraphs, ...backupGraphs]) {
         if (id === clubId) continue;
         for (const row of graph) if (clubOwned.has(row.pk)) foreignOwned.add(row.rk);
     }

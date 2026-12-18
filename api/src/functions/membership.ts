@@ -1,5 +1,5 @@
+import { acquireGuard } from "../services/operationGuard";
 import { isSystemAdmin } from "../services/requestScope";
-import { errorDetails } from "../services/diagnostics";
 import { isAdmin, isParticipant, isArchived, archivedResponse } from "../services/permissions";
 import { signatureFailure } from '../services/signatureError';
 import { notificationName } from '../services/notificationName';
@@ -115,23 +115,8 @@ async function updateMembership(
 	if (!mine || mine.state === 'left')
 		return reply(409, `No membership found for this ${type}`);
 
-	const busyUntil = Math.max(
-		Number(entity.operation_guard) || 0,
-		Number(entity.operation_until) || 0
-	);
-	if (busyUntil > Date.now())
-		return reply(409, 'Another update is in progress. Refresh and try again');
-	try {
-		await client.updateEntity(
-			{ partitionKey: type, rowKey: id, operation_guard: Date.now() + 180000 },
-			'Merge',
-			{ etag: entity.etag }
-		);
-	} catch (error: any) {
-		if (error.statusCode === 412 || error.statusCode === 409)
-			return reply(409, 'Another update is in progress. Refresh and try again');
-		throw error;
-	}
+	const guard = await acquireGuard(id, 180_000, entity, () => get(type, id));
+	if (!guard) return reply(409, 'Another update is in progress. Refresh and try again');
 	try {
 		if (removeMember && !isSystemAdmin() && !isAdmin(await get(id, removeMember)))
 			return reply(403, 'Only a group admin can remove a member');
@@ -151,14 +136,7 @@ async function updateMembership(
 		);
 		return removeMember && response.status === 200 ? reply(200, 'Member removed from the group', id) : response;
 	} finally {
-		try {
-			await client.updateEntity(
-				{ partitionKey: type, rowKey: id, operation_guard: 0 },
-				'Merge'
-			);
-		} catch (error) {
-			context.warn('Membership operation guard release failed', errorDetails(error));
-		}
+		await guard.release();
 	}
 }
 

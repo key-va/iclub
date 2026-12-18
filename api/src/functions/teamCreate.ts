@@ -8,7 +8,7 @@ import { doNewGuid } from "../services/doNewGuid";
 import { doUpsertEntity } from "../services/doUpsertEntity";
 import { doUpsertRelation } from "../services/doUpsertRelation";
 import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { doClubForOrigin } from "../services/doClubForOrigin";
+import { requestClub } from "../services/requestClub";
 import { providerFor } from "../services/trols";
 import { doCreateManualRounds, doSyncTeam } from "../services/doSyncTeam";
 import { teamExternalFields, externalTeamKey } from "../services/competitionData";
@@ -41,9 +41,7 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
         const minToField = data.min_to_field === undefined ? 4 : data.min_to_field;
         if (typeof minToField !== "number" || !Number.isSafeInteger(minToField) || minToField < 1)
             return reply(400, "Enter a minimum team size of at least one player");
-        const brand = await doClubForOrigin(
-            request.headers.get("origin") ?? "",
-        );
+        const brand = await requestClub(request, client, data.group_id);
         if (!brand)
             return reply(400, "Open the club website to request a team");
         let mapping;
@@ -97,24 +95,13 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
                 await doUpsertRelation(groupId, id);
                 await doUpsertEntity("team", id, {
                     ...(mapping ? { ...teamExternalFields(mapping), external_key: key } : { manual_round_count: roundCount }),
-                    name, min_to_field: minToField, state: "importing", operation_guard: 0
+                    name, min_to_field: minToField, state: "importing"
                 });
             }
             return locked(id, async () => {
                 if (current?.state === "pending")
                     await client.updateEntity({ partitionKey: "team", rowKey: id, state: "importing" }, "Merge");
-                const participants = members.filter(row => row.rowKey.startsWith("user_") &&
-                    row.is_participant === true && row.state !== "left");
-                const participantIds = new Set(participants.map(row => row.rowKey));
-                const previous = teams.find(row => row.state === "complete");
-                const previousRanks = previous ? rankedTeamMembers(await relations(previous.rowKey))
-                    .filter(row => participantIds.has(row.rowKey)) : [];
-                const ranks = new Map(previousRanks.map((row, index) => [row.rowKey, index + 1]));
-                for (const member of participants)
-                    await doUpsertRelation(id, member.rowKey, {
-                        is_admin: member.is_admin === true, is_member: true,
-                        ...(ranks.has(member.rowKey) ? { rank: ranks.get(member.rowKey) } : {})
-                    });
+                await importMembers(id, members, teams);
                 const summary = typeof roundCount === "number" && manual
                     ? await doCreateManualRounds(id, brand.clubId, roundCount)
                     : await doSyncTeam(id, snapshot);
@@ -122,6 +109,45 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
             });
         }, "group");
     });
+}
+
+async function importMembers(id: string, members: Awaited<ReturnType<typeof relations>>, teams: Awaited<ReturnType<typeof groupTeams>>) {
+    const participants = members.filter(row => row.rowKey.startsWith("user_") &&
+        row.is_participant === true && row.state !== "left");
+    const participantIds = new Set(participants.map(row => row.rowKey));
+    const previous = teams.find(row => row.state === "complete");
+    const previousRanks = previous ? rankedTeamMembers(await relations(previous.rowKey))
+        .filter(row => participantIds.has(row.rowKey)) : [];
+    const ranks = new Map(previousRanks.map((row, index) => [row.rowKey, index + 1]));
+    for (const member of participants)
+        await doUpsertRelation(id, member.rowKey, {
+            is_admin: member.is_admin === true, is_member: true,
+            ...(ranks.has(member.rowKey) ? { rank: ranks.get(member.rowKey) } : {})
+        });
+}
+
+export async function recoverTeamImport(id: string) {
+    const links = await relations(id);
+    const groups = links.filter(link => link.rowKey.startsWith("group_"));
+    const clubs = links.filter(link => link.rowKey.startsWith("club_"));
+    if (groups.length !== 1 || clubs.length !== 1) throw Error("Missing import owner");
+    const groupId = groups[0].rowKey;
+    const clubId = clubs[0].rowKey;
+    await locked(groupId, () => locked(id, async () => {
+        const team = await get("team", id);
+        if (team?.state !== "importing") return;
+        if ((await get("group", groupId))?.state !== "active" || !await get(clubId, groupId) || !await get(groupId,id))
+            throw Error("Invalid import ownership");
+        const teams = await groupTeams(groupId);
+        if (teams.some(other => other.rowKey !== id && other.state === "active"))
+            throw Error("Another team is active");
+        await importMembers(id, await relations(groupId), teams);
+        const count = team.manual_round_count;
+        if (typeof count === "number" && Number.isSafeInteger(count) && count >= 1 && count <= 100)
+            await doCreateManualRounds(id, clubId, count);
+        else if (team.external_key) await doSyncTeam(id);
+        else throw Error("Missing import source");
+    }), "group");
 }
 
 app.http("teamcreate", {

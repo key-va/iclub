@@ -9,6 +9,8 @@ const rows = [];
 let wrap, fail, warnings;
 const original = Module._load;
 Module._load = function (id) {
+    if (id === "./services/recovery") return { migrateGraphRecovery: async () => true };
+    if (arguments[0].endsWith('/graphMaintenance')) return { enterGraph: async () => async () => {} };
     if (id === '@azure/functions') return { app: { setup() {}, hook: { preInvocation(fn) { wrap = fn; } } } };
     if (id === '@azure/identity') return { DefaultAzureCredential: class {} };
     if (id === '@azure/data-tables') return { TableClient: class {
@@ -182,4 +184,37 @@ test('events use the activity ID, exclude sensitive data and tolerate failed del
     assert.equal(events.length, 2);
     assert.equal(events[1].action, 'match/forfeit');
     assert.equal(events[1].caller_id, 'bot_0000-00-00_00-00-00_bootstrap00b');
+});
+
+test('hourly backup precedes the writer and a busy backup does not skip the batch', async t => {
+    t.after(() => { Module._load = original; });
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-06-01T16:00:00Z') });
+    for (const success of [true, false]) {
+        const calls = [];
+        Module._load = function (id) {
+            if (id === './functions/systemBackup') return { backupGraph: async () => {
+                calls.push('backup');
+                return { jsonBody: { success, message: success ? 'Saved' : 'Busy' } };
+            } };
+            if (id === './services/runIntegrity') return { runHourly: async (_, batch) => {
+                calls.push('writer');
+                await batch();
+            } };
+            return original.apply(this, arguments);
+        };
+        const hook = {
+            invocationContext: { functionName: 'batchHourly', invocationId: 'hourly' },
+            functionHandler: async () => calls.push('batch')
+        };
+        wrap(hook);
+        await hook.functionHandler({});
+        assert.deepEqual(calls, ['backup', 'writer', 'batch']);
+        assert.equal(rows.at(-1).action, 'system/backup');
+        assert.equal(rows.at(-1).success, success);
+        t.mock.timers.tick(3600000);
+        calls.length = 0;
+        await hook.functionHandler({});
+        assert.deepEqual(calls, ['writer', 'batch']);
+        t.mock.timers.tick(23 * 3600000);
+    }
 });

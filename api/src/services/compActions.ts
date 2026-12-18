@@ -1,3 +1,6 @@
+import { clearRecovery, migrateRecovery, readRecovery, saveRecovery } from "./recovery";
+import { acquireGuard } from "./operationGuard";
+import { purgeBooking } from "./courtBookingStore";
 import { isSystemAdmin } from "./requestScope";
 import { recordTarget } from "./requestScope";
 import { errorDetails } from "./diagnostics";
@@ -51,7 +54,7 @@ export async function get(pk: string, rk: string): Promise<Row | undefined> {
     }
 }
 
-const entryLinks = (id: string) => links(id, "user", "pair");
+export const entryLinks = (id: string) => links(id, "user", "pair");
 
 export function entrantRows(comp: Row, members: Row[]) {
     const prefix = comp.format === "doubles" ? "pair_" : "user_";
@@ -190,9 +193,12 @@ async function projectMatch(matchId: string, label: string, players: Competitor[
         name = bye ? `${names[0]} (bye)` : names.join(" vs ");
     }
     await writeCompetitors(matchId, players);
-    await writeIfChanged("match", matchId, {
-        name, state: bye ? "bye" : winnerOf(players) ? "complete" : players.length === 2 && open ? "active" : "waiting",
-    });
+    const state = bye ? "bye" : winnerOf(players) ? "complete" : players.length === 2 && open ? "active" : "waiting";
+    const match = await get("match", matchId);
+    const booking = Object.fromEntries(Object.entries(match ?? {}).filter(([key]) => key.startsWith("court_booking_")));
+    const attributes = { name, state, ...booking };
+    if (!sameAttributes(match, attributes)) await doUpsertEntity("match", matchId, attributes);
+    if (state === "complete") await purgeBooking(matchId, match?.court_booking_reference);
 }
 
 async function prepareDrawMatch(
@@ -240,7 +246,7 @@ export async function startDraw(elim: Row, entrants: Row[], renewGuard: () => Pr
     const clubId = await findOwningClub(client, id);
     if (elim.comp_system === "round_robin") {
         await startRoundRobin(elim, entrants, renewGuard, clubId);
-        await updateComp(id, { state: "active", draw_notifications_pending: true }, ["draw_version"]);
+        await activateDraw(id);
         return;
     }
     const { rounds, slots } = elimDraw(id, entrants.map(row => ({
@@ -268,7 +274,12 @@ export async function startDraw(elim: Row, entrants: Row[], renewGuard: () => Pr
             await prepareDrawMatch(id, round, position, label, players, clubId);
         }
     }
-    await updateComp(id, { state: "active", draw_notifications_pending: true }, ["draw_version"]);
+    await activateDraw(id);
+}
+
+async function activateDraw(id: string) {
+    await saveRecovery("draw_notifications", id, { draw_notifications_pending: true });
+    await updateComp(id, { state: "active" }, []);
 }
 
 async function notifyDrawnMatch(matchId: string, context: InvocationContext) {
@@ -283,13 +294,16 @@ async function notifyDrawnMatch(matchId: string, context: InvocationContext) {
 export async function publishDraw(id: string, context: InvocationContext, renewGuard: () => Promise<void>) {
     await doGuidsToPrivate();
     const comp = await get("comp", id);
-    if (comp?.draw_notifications_pending !== true) return;
+    if (!comp || !["active", "complete"].includes(String(comp.state))) return;
+    await clearRecovery("comp_draw", id);
+    const notice = await readRecovery("draw_notifications", id);
+    if (!notice) return;
     const parent = comp.comp_system === "round_robin" ? elimBracketId("round", id, 1) : id;
     for (const match of await links(parent, "match")) {
         await renewGuard();
         await notifyDrawnMatch(match.rowKey, context);
     }
-    await updateComp(id, {}, ["draw_notifications_pending"]);
+    await clearRecovery("draw_notifications", id, notice.etag);
 }
 
 async function updateComp(id: string, changes: Record<string, unknown>, removeFields: string[]) {
@@ -361,7 +375,7 @@ export async function migrateComp(elim: Row, renewGuard: () => Promise<void>) {
                         matchId: match.rowKey, players, action: String(match.result_action),
                         excludeUser: String(match.result_exclude_user ?? "") || undefined,
                     };
-                    await updateComp(id, { pending_result: JSON.stringify(pending) }, []);
+                    await saveRecovery("comp_result", id, { pending_result: JSON.stringify(pending) });
                 }
                 await doUpsertRelation(round.rowKey, match.rowKey, { bracket_match: match.bracket_match });
                 await writeCompetitors(match.rowKey, players);
@@ -373,8 +387,7 @@ export async function migrateComp(elim: Row, renewGuard: () => Promise<void>) {
         comp_system: elim.comp_system ?? elim.competition_type,
         format: elim.format ?? "singles",
         match_format: elim.match_format ?? "super_set",
-    }, ["competition_type", "rounds", "champion_id", "pending_match_id",
-        ...(elim.state === "drawing" ? [] : ["draw_version"])]);
+    }, ["competition_type", "rounds", "champion_id", "pending_match_id"]);
 }
 
 async function advanceRoundRobin(id: string, round: number, rounds: number, pending: PendingResult) {
@@ -392,7 +405,7 @@ async function advanceRoundRobin(id: string, round: number, rounds: number, pend
         const states = await Promise.all(nextMatches.map(link => get("match", link.rowKey)));
         if (!states.some(match => match?.state === "waiting")) return;
         pending.openedRoundId = next;
-        await updateComp(id, { pending_result: JSON.stringify(pending) }, []);
+        await saveRecovery("comp_result", id, { pending_result: JSON.stringify(pending) });
     }
     for (const link of await links(pending.openedRoundId, "match")) {
         const match = await get("match", link.rowKey);
@@ -422,7 +435,7 @@ export async function repairResult(id: string, pending: PendingResult, context: 
             // Record the transition before writing the active match. If
             // publishing is interrupted, recovery still knows what to notify.
             pending.drawnMatchId = nextId;
-            await updateComp(id, { pending_result: JSON.stringify(pending) }, []);
+            await saveRecovery("comp_result", id, { pending_result: JSON.stringify(pending) });
         }
         await projectMatch(nextId, elimRoundName(round + 1, rounds), nextPlayers);
     }
@@ -439,7 +452,7 @@ export async function repairResult(id: string, pending: PendingResult, context: 
         : `${callerName} has submitted match scores`;
     await notify(context, await matchUserIds(players), pending.excludeUser,
         String(match?.name), notice, `match/${matchId}`, matchId);
-    await updateComp(id, {}, ["pending_result"]);
+    await clearRecovery("comp_result", id);
 }
 
 export async function score(
@@ -525,7 +538,7 @@ export async function score(
     const pending: PendingResult = {
         matchId, players: updated, action, excludeUser: caller,
     };
-    await updateComp(id, { pending_result: JSON.stringify(pending) }, []);
+    await saveRecovery("comp_result", id, { pending_result: JSON.stringify(pending) });
     await repairResult(id, pending, context);
     const message = forfeit ? "Match forfeited" : action === "correct" ? "Match score corrected" : "Match score submitted";
     return reply(200, message, matchId);
@@ -579,43 +592,16 @@ export async function withCompetitionMember(
         return reply(409, "Choose a supported competition type");
     if (elim.state === "pending") return reply(409, "The competition is awaiting club approval");
     if (elim.state === "rejected") return reply(409, "The competition request was rejected");
-    const leaseLength = 300_000;
-    let guard = Date.now() + leaseLength;
-    if (Number(elim.operation_guard ?? 0) > Date.now())
-        return reply(409, "Another competition action is in progress. Try again shortly");
+    const guard = await acquireGuard(id, 300_000, elim, () => get("comp", id));
+    if (!guard) return reply(409, "Another competition action is in progress. Try again shortly");
+    const renewGuard = guard.renew;
     try {
-        await client.updateEntity({
-            partitionKey: "comp", rowKey: id, operation_guard: guard,
-        }, "Merge", { etag: elim.etag });
-    } catch (error) {
-        if (hasStatus(error, 412)) return reply(409, "The competition changed. Refresh and try again");
-        throw error;
-    }
-
-    async function renewGuard() {
-        if (guard - Date.now() > 60_000) return;
-        const current = await get("comp", id);
-        if (current?.operation_guard !== guard)
-            throw new Error("The competition operation expired. Please retry");
-        const renewed = Date.now() + leaseLength;
-        await client.updateEntity({
-            partitionKey: "comp", rowKey: id, operation_guard: renewed,
-        }, "Merge", { etag: current.etag });
-        guard = renewed;
-    }
-
-    try {
+        await migrateRecovery(client, elim);
         const members = await entryLinks(id);
         const mine = members.find(row => row.rowKey === caller);
         return await run({ id, elim, caller, user, data, members, mine, admin: isSystemAdmin() || isAdmin(mine), renewGuard });
     } finally {
-        const current = await get("comp", id);
-        if (current?.operation_guard === guard) {
-            const { operation_guard, ...attributes } = props(current);
-            await client.updateEntity({
-                partitionKey: "comp", rowKey: id, ...attributes,
-            }, "Replace", { etag: current.etag });
-        }
+        await guard.release();
     }
 }
 
@@ -662,10 +648,10 @@ export async function withCompResult(
         if (!input.admin && !isParticipant(input.mine))
             return reply(403, "Only an entrant or a competition admin can submit scores");
         await migrateComp(input.elim, input.renewGuard);
-        const current = (await get("comp", input.id))!;
-        if (current.draw_notifications_pending === true)
+        if (await readRecovery("draw_notifications", input.id))
             await publishDraw(input.id, context, input.renewGuard);
-        if (typeof current.pending_result === "string")
+        const current = await readRecovery("comp_result", input.id);
+        if (current)
             await repairResult(input.id, JSON.parse(current.pending_result), context);
         if (typeof input.data.match_id === "string") recordTarget(input.data.match_id);
         return run({ ...input, elim: (await get("comp", input.id))! });

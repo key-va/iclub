@@ -14,7 +14,7 @@ export async function doClubForOrigin(origin: string) {
     for await (const row of client.listEntities({ queryOptions: { filter: odata`PartitionKey eq ${"club"} and url eq ${url.hostname}` } })) {
         if (row.url !== url.hostname) continue;
         const {
-            partitionKey, rowKey, timestamp, etag, team_request_until, operation_guard,
+            partitionKey, rowKey, timestamp, etag, team_request_until, operation_guard, operation_until, operational_until,
             ...attributes
         } = row;
         const colour = (value: unknown, fallback: string) => typeof value === "string" && /^#[\da-f]{6}$/i.test(value) ? value : fallback;

@@ -60,6 +60,8 @@ export function matchSummary(matchId: string): string {
 		['challenger', 'defender', 'competitor'].includes(String(player.role))
 	);
 	const match = entityOf(matchId);
+	if (match?.state === 'withdrawn') return 'challenge withdrawn';
+	if (match?.state === 'incomplete') return 'incomplete';
 	const winner = players.find((player) => player.result === 'winner');
 	if (!winner) return match?.played === false ? 'unplayed' : '';
 	const loser = players.find((player) => player !== winner);
@@ -68,8 +70,8 @@ export function matchSummary(matchId: string): string {
 		.map((games, i) => `${games}-${theirs[i] ?? 0}`)
 		.join(' ');
 	if (loser?.result === 'walkover' || match?.is_walkover) return `${matchSideName(match, winner)} wins by walkover`;
-	const how = loser?.result === 'forfeiter' ? 'wins by forfeit' : 'wins';
-	return `${matchSideName(match, winner)} ${how}${sets ? ` ${sets}` : ''}`;
+	if (loser?.result === 'forfeiter') return `${matchSideName(match, winner)} wins by default`;
+	return `${matchSideName(match, winner)} wins${sets ? ` ${sets}` : ''}`;
 }
 
 // Completed matches (not pending or active) among the given match rows
@@ -79,6 +81,5 @@ export const pastMatches = (matches: GuidRow[]) =>
 			entityOf(match.rk)?.state !== 'pending' &&
 			entityOf(match.rk)?.state !== 'active' &&
 			entityOf(match.rk)?.state !== 'waiting' &&
-			entityOf(match.rk)?.state !== 'incomplete' &&
 			entityOf(match.rk)?.state !== 'bye'
 	);

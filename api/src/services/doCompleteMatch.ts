@@ -1,3 +1,4 @@
+import { purgeBooking } from "./courtBookingStore";
 import { isArchived } from "./permissions";
 import { isSingleSetResult, matchFormatRules, setsWon } from "./matchFormats";
 import { doCompetitorUsers } from "./doCompetitorUsers";
@@ -210,6 +211,7 @@ export async function doCompleteMatch(input: CompleteMatchInput, context: Invoca
         }
     }
     await doUpsertEntity("match", matchId, { ...attributesOf(match), state: "complete" });
+    await purgeBooking(matchId, match.court_booking_reference);
 
     await doGuidsToPrivate();
 

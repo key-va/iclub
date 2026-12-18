@@ -1,4 +1,5 @@
 process.env.RESOURCE_GROUP_PREFIX = "test";
+const { recovery } = require("./guardFixture.cjs");
 const { test, beforeEach, after } = require("node:test");
 const assert = require("node:assert/strict");
 const Module = require("node:module");
@@ -40,6 +41,7 @@ class TableClient {
         if (options?.etag && options.etag !== old.etag) throw { statusCode: 412 };
         if (mode === "Replace") rows.delete(key(row.partitionKey, row.rowKey));
         rows.set(key(row.partitionKey, row.rowKey), Object.assign(mode === "Merge" ? old : {}, row, { etag: `v${Number(old.etag.slice(1)) + 1}` }));
+        return { etag: get(row.partitionKey, row.rowKey).etag };
     }
     async submitTransaction(updates) {
         for (const [action, row] of updates) {
@@ -542,8 +544,11 @@ test("Elim seeds follow tap order and a failed draw reuses match IDs and ranked 
     failWrite = key("match", secondId);
     await assert.rejects(elimCall(id, "draw", elimAdmin), /Table write interrupted/);
     assert.equal(get("comp", id).state, "drawing");
+    assert.equal(recovery.has("comp_draw/" + id), false);
     assert.equal((await elimCall(id, "accept", elimAdmin, { user_id: elimAdmin })).status, 409);
     const saved = { ...get("match", firstId) };
+    await require("../dist/src/functions/compDraw").recoverCompetition(id, {warn(){}});
+    assert.equal(get("comp", id).state, "active");
     assert.equal((await elimCall(id, "draw", elimAdmin)).status, 200);
     assert.deepEqual(get("match", firstId), saved);
     assert.equal(get("comp", id).state, "active");
@@ -582,9 +587,11 @@ test("Elim score repair advances winners, notifies the right players and guards 
     failWrite = key(final, firstScore.first_id);
     await assert.rejects(elimCall(id, "score", firstScore.first_id, firstScore), /Table write interrupted/);
     assert.equal(winner(firstMatch), firstScore.first_id);
-    assert.equal(JSON.parse(get("comp", id).pending_result).matchId, firstMatch);
+    assert.equal(get("comp", id).pending_result, undefined);
+    assert.equal(JSON.parse(recovery.get("comp_result/" + id).pending_result).matchId, firstMatch);
     assert.equal((await elimCall(id, "score", firstScore.first_id, firstScore)).status, 200);
     assert.equal(get("comp", id).pending_result, undefined);
+    assert.equal(recovery.has("comp_result/" + id), false);
     assert.equal(pushes.at(-1).exceptUserId, firstScore.first_id);
     assert.deepEqual(pushes.at(-1).userIds, [firstScore.first_id, firstScore.second_id]);
     assert.equal(slot(final, 1), firstScore.first_id);
@@ -982,6 +989,8 @@ test("a club admin can reject a pending comp creation and prevent later approval
     failDelete = key("user_visitor", id);
     await assert.rejects(elimCall(id, "reject-creation", clubAdmin), /Table delete interrupted/);
     assert.equal(get("comp", id).state, "rejected");
+    assert.equal(get("comp", id).rejection_club, undefined);
+    assert.equal(recovery.get("creation_rejection/" + id).rejection_club, "club_home");
     assert.equal(get(id, "club_home"), undefined);
     assert.equal((await elimCall(id, "reject-creation", "user_otheradmin")).status, 403);
     const rejected = await elimCall(id, "reject-creation", clubAdmin);
@@ -989,6 +998,7 @@ test("a club admin can reject a pending comp creation and prevent later approval
     assert.equal(rejected.jsonBody.subject, clubAdmin);
     assert.equal(get("comp", id).state, "archived");
     assert.equal(get("comp", id).name, "Club knockout");
+    assert.equal(recovery.has("creation_rejection/" + id), false);
     assert.equal(get("comp", id).rejection_recipients, undefined);
     assert.equal(get("comp", id).rejection_club, undefined);
     assert.equal(get("club_home", id), undefined);

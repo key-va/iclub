@@ -1,4 +1,5 @@
 process.env.RESOURCE_GROUP_PREFIX = 'iclub-test';
+require("./guardFixture.cjs");
 const { test, beforeEach, after } = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
@@ -16,7 +17,9 @@ const activity = [];
 class TableClient {
     constructor(url, table) { this.table = table; }
     async createEntity(row) { assert.equal(this.table, 'logs'); activity.push(row); }
-    async getEntity(pk,rk) { const row = get(pk,rk); if (!row) throw Object.assign(new Error('Missing'),{statusCode:404}); return {...row, etag: String(versions.get(key(pk,rk)) ?? 0)}; }
+    async getEntity(pk,rk) {
+        if (pk === 'court_booking' && this.table !== 'ops') throw {statusCode:404};
+        const row = get(pk,rk); if (!row) throw Object.assign(new Error('Missing'),{statusCode:404}); return {...row, etag: String(versions.get(key(pk,rk)) ?? 0)}; }
     async updateEntity(row, mode, options) {
         const id=key(row.partitionKey,row.rowKey), current=get(row.partitionKey,row.rowKey);
         if(options?.etag !== undefined && options.etag !== String(versions.get(id) ?? 0)) throw {statusCode:412};
@@ -142,6 +145,21 @@ test('singles match names use full player names and retain the missing-name fall
     assert.equal(get('match',fallback.jsonBody.subject).name,'Player vs Player');
 });
 
+test('scores and forfeits clear the confirmed booking helper and retain the match reference', async () => {
+    for (const action of [complete, forfeit]) {
+        rows.clear();
+        doubles();
+        const id = await challenge();
+        await call(matchAccept, A, undefined, {match_id:id});
+        get('match', id).court_booking_reference = 'fixture';
+        entity('court_booking', id, {status:'confirmed', reference:'fixture'});
+        const scores = action === complete ? {challenger_score:6, defender_score:2} : undefined;
+        assert.equal((await call(action, A, scores, {match_id:id})).status, 200);
+        assert.equal(get('match', id).court_booking_reference, 'fixture');
+        assert.equal(get('court_booking', id), undefined);
+    }
+});
+
 test('all four participants may submit results; ranks, points, cooling and user history are pair-aware',async()=>{
     for (const caller of [A,B,C,D]) {
         rows.clear();doubles();const id=await challenge();await call(matchAccept,A,undefined,{match_id:id});
@@ -207,9 +225,9 @@ test('scheduled processing handles doubles deadlines, bot pushes and cooling rel
     assert.ok(activity.some(row=>row.action==='ladder/release' && row.target==='pair_top' && row.subject===L));
 });
 
-test('active doubles matches expire after play period; 12-hour warnings target four players',async()=>{
+test('active doubles matches expire after play period; 24-hour warnings target four players',async()=>{
     doubles();const id=await challenge();await call(matchAccept,B,undefined,{match_id:id});
-    get('match',id).timestamp=new Date(Date.now()-(9*24-11.5)*3600000);await batch({},context);
+    get('match',id).timestamp=new Date(Date.now()-(9*24-23.5)*3600000);await batch({},context);
     assert.equal(get('match',id).state,'active');assert.ok(activity.some(row=>row.action==='match/warn' && row.target===id));assert.match(pushes.at(-1).content,/warning/);assert.equal(pushes.at(-1).userIds.length,4);
     get('match',id).timestamp=new Date(Date.now()-10*86400000);await batch({},context);assert.equal(get('match',id).state,'complete');
 });
@@ -409,7 +427,7 @@ test('membership guard prevents simultaneous partner changes from losing the pai
  assert.deepEqual(results.map(result=>result.status).sort(),[200,409]);
  const remaining=get(L,A).state==='away'?A:B;assert.equal(get(L,'pair_top').state,'away');
  assert.equal((await membership('ladder','return',remaining)).status,200);assert.equal(get(L,'pair_top').state,'cooling');
- assert.equal(get('ladder',L).operation_guard,0);mirrored();
+ assert.equal(get('ladder',L).operation_guard,undefined);mirrored();
 });
 test('simultaneous admin departures leave an administrator and busy operations reject without membership writes',async()=>{
  const id='group_test';entity('group',id,{state:'active'});relation(id,A,{is_admin:true,is_participant:true});relation(id,B,{is_admin:true,is_participant:true});

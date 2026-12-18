@@ -1,0 +1,51 @@
+import { TableClient } from "@azure/data-tables";
+import { DefaultAzureCredential } from "@azure/identity";
+import { resourceName, resourceSuffix } from "../stores/resourceNames";
+import { errorDetails } from "./diagnostics";
+
+const endpoint = `https://${resourceName(resourceSuffix.storageAccount)}.table.core.windows.net`;
+const credential = new DefaultAzureCredential();
+export const bookings = new TableClient(endpoint, "ops", credential);
+const legacy = new TableClient(endpoint, "auths", credential);
+export const partition = "court_booking";
+
+async function read(table: TableClient, id: string) {
+    try {
+        return await table.getEntity(partition, id);
+    } catch (error) {
+        if (errorDetails(error).status !== 404) throw error;
+    }
+}
+
+// Carry forward old claims before allowing another request to reach Play Tennis.
+export async function migrateBooking(id: string) {
+    const row = await read(legacy, id);
+    if (!row) return;
+    const { etag, timestamp, "odata.etag": metadata, ...fields } = row;
+    try {
+        await bookings.createEntity({ ...fields, partitionKey: partition, rowKey: id });
+    } catch (error) {
+        if (errorDetails(error).status !== 409) throw error;
+        const current = await read(bookings, id);
+        if (!current || !((row.claim && row.claim === current.claim) ||
+            (row.reference && row.reference === current.reference))) throw error;
+    }
+    try {
+        await legacy.deleteEntity(partition, id, { etag });
+    } catch (error) {
+        if (errorDetails(error).status !== 404) throw error;
+    }
+}
+
+// Only discard a confirmed claim once the match itself holds the provider reference.
+export async function purgeBooking(id: string, reference: unknown) {
+    if (!reference || typeof reference !== "string") return;
+    try {
+        await migrateBooking(id);
+        const row = await read(bookings, id);
+        if (row?.status === "confirmed" && row.reference === reference && row.etag)
+            await bookings.deleteEntity(partition, id, { etag: row.etag });
+    } catch (error) {
+        console.warn("Court booking cleanup deferred", id, errorDetails(error));
+    }
+}

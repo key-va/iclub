@@ -25,7 +25,7 @@ async function playerName(id: string) {
 }
 
 export async function planLeagueReplacement(season: string, outgoing: string, incoming: string,
-    renew: () => Promise<void>, recoverResult: (match: NonNullable<Awaited<ReturnType<typeof get>>>) => Promise<void>) {
+    renew: () => Promise<void>, recoverResult: (match: NonNullable<Awaited<ReturnType<typeof get>>>) => Promise<boolean>) {
     const entrant = await get(season, outgoing);
     if (entrant?.role !== "entrant" || (await get(season, incoming))?.role === "entrant")
         return;
@@ -52,10 +52,7 @@ export async function planLeagueReplacement(season: string, outgoing: string, in
                 if (oldSide?.role !== "competitor" && oldSide?.role !== "participant") continue;
                 const match = await get("match", link.rowKey);
                 if (!match || (match.state !== "active" && match.state !== "pending")) continue;
-                if (match.pending_league_result) {
-                    await recoverResult(match);
-                    continue;
-                }
+                if (await recoverResult(match)) continue;
                 const slot = Number(oldSide.slot);
                 const other = (await relations(match.rowKey)).find(row => row.role === "competitor" && row.slot !== slot);
                 if (!other || (slot !== 1 && slot !== 2)) throw new Error("League fixture is missing a side");

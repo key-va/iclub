@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
 process.env.RESOURCE_GROUP_PREFIX = 'test';
+const { recovery } = require("./guardFixture.cjs");
 const { drawDivisions, leagueRounds, leagueBoundaryReached } = require('../dist/src/services/leagueSchedule');
 
 const roster = count => Array.from({ length: count }, (_, index) => ({ id: `user_${index}`, division: 1 }));
@@ -94,7 +95,7 @@ const { leagueAction, advanceDueLeagueRounds } = require('../dist/src/functions/
 Module._load = original;
 const context = { warn() {} };
 const run = (action, caller, leagueId, data = {}) =>
-    leagueAction({ params: { action, league_id: leagueId }, caller, data, headers: new Headers() }, context);
+    leagueAction({ params: { action, league_id: leagueId }, caller, data, headers: new Headers(leagueId ? {} : { origin: "https://club.example" }) }, context);
 
 test('league season handles releases, results, expiry and fresh pairs on rollover', async t => {
     let now = Date.parse('2026-12-11T19:00:00Z');
@@ -174,7 +175,18 @@ test('league season handles releases, results, expiry and fresh pairs on rollove
     const participant = (await relations(doubles.rowKey)).find(row => row.role === 'participant').rowKey;
     assert.equal((await run('score', creator, league, { match_id: future.rowKey, ...score })).status, 409);
     assert.equal((await run('score', 'user_outside', league, { match_id: doubles.rowKey, ...score })).status, 403);
+    const update = client.updateEntity;
+    client.updateEntity = async row => {
+        if (row.rowKey === doubles.rowKey && row.state === 'complete') throw Error('Interrupted result');
+        return update(row);
+    };
+    try {
+        await assert.rejects(run('score', participant, league, { match_id: doubles.rowKey, ...score }), /Interrupted result/);
+    } finally { client.updateEntity = update; }
+    assert.equal((await get('match', doubles.rowKey)).pending_league_result, undefined);
+    assert.ok(recovery.has('league_result/' + doubles.rowKey));
     assert.equal((await run('score', participant, league, { match_id: doubles.rowKey, ...score })).status, 200);
+    assert.equal(recovery.has('league_result/' + doubles.rowKey), false);
     assert.equal((await get(doubles.rowKey, participant)).score, 7);
     assert.equal((await run('score', singlesPlayer, league, { match_id: singles.rowKey, ...score })).status, 200);
     assert.equal((await run('end', creator, league)).status, 409);

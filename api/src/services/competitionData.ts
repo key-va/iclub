@@ -74,11 +74,13 @@ export function teamExternalFields(source: Record<string, any>) {
     );
 }
 export function teamAttributes(row: Record<string, any>) {
-    // Preserve app-owned display/lifecycle fields and the in-entity operational guard.
+    // Preserve app-owned display/lifecycle fields.
     const next = attributes(row, [
         ...Object.keys(teamFields).filter((key) => key !== "name"),
         "club_id",
         "requested_by",
+        "operation_guard",
+        "team_request_until",
         "operation_until",
         "operational_until",
     ]);
@@ -86,12 +88,6 @@ export function teamAttributes(row: Record<string, any>) {
         if (next[`ext_${external}`] === undefined && row[key] !== undefined)
             next[`ext_${external}`] = row[key];
     }
-    if (
-        next.operation_guard === undefined &&
-        (row.operation_until !== undefined ||
-            row.operational_until !== undefined)
-    )
-        next.operation_guard = row.operation_until ?? row.operational_until;
     next.external_key = externalTeamKey(teamMapping(row));
     return next;
 }

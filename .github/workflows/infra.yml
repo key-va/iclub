@@ -91,7 +91,7 @@ jobs:
             --name infra \
             --template-file infra/main.bicep \
             --parameters "@$RUNNER_TEMP/parameters.json"
-      - name: Verify snapshot container access
+      - name: Verify storage containers and operations table
         env:
           RESOURCE_GROUP_PREFIX: ${{ steps.config.outputs.group }}
         run: |
@@ -101,3 +101,8 @@ jobs:
           public_access=$(az resource show --ids "$storage/public" --api-version 2025-06-01 --query properties.publicAccess -o tsv)
           [[ "$private_access" == None || -z "$private_access" ]]
           [[ "$public_access" == Blob ]]
+          backup_access=$(az resource show --ids "$storage/backup" --api-version 2025-06-01 --query properties.publicAccess -o tsv)
+          [[ "$backup_access" == None || -z "$backup_access" ]]
+          account="${storage%/blobServices/default/containers}"
+          az resource show --ids "$account/tableServices/default/tables/ops" --api-version 2025-06-01 --output none
+          echo "Verified private backup container and ops table"

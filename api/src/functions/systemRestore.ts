@@ -1,3 +1,5 @@
+import { readRecovery, restoreRecovery, withoutRecovery } from "../services/recovery";
+import { busy, enterGraph } from "../services/graphMaintenance";
 import { recordTarget } from "../services/requestScope";
 import { errorDetails } from "../services/diagnostics";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
@@ -22,10 +24,10 @@ const tableClient = new TableClient(
     credential
 );
 
-const privateContainer = new BlobServiceClient(
+const backupContainer = new BlobServiceClient(
     `https://${storageAccount}.blob.core.windows.net`,
     credential
-).getContainerClient("private");
+).getContainerClient("backup");
 
 const maxBatchOperations = 100;
 // Leave room below Azure's 4 MiB limit for multipart framing and SDK serialization.
@@ -83,9 +85,11 @@ async function applyRows(rows: GraphRow[], action: "create" | "upsert" | "delete
     const partitions = new Map<string, TransactionAction[]>();
     for (const { pk, rk, ts, et, ...properties } of rows) {
         const keys = { partitionKey: pk, rowKey: rk };
+        // Do not resume interrupted rejection or withdrawal operations without their guards.
+        if (properties.state === "rejecting" || properties.state === "withdrawing") properties.state = "pending";
         addAction(partitions, action === "delete" ? ["delete", keys]
-            : action === "create" ? ["create", { ...properties, ...keys }]
-            : ["upsert", { ...properties, ...keys }, "Replace"]);
+            : action === "create" ? ["create", { ...withoutRecovery(properties), ...keys }]
+            : ["upsert", { ...withoutRecovery(properties), ...keys }, "Replace"]);
     }
     await submitBatches(planBatches(partitions), checkLease);
 }
@@ -106,7 +110,15 @@ export async function systemRestore(
     }
 
     recordTarget(clubId);
-    const blob = privateContainer.getBlockBlobClient(`${clubId}.restore`);
+    const release = await enterGraph("restore", context);
+    if (!release) return busy();
+    try { return await restoreClub(clubId, context); }
+    finally { await release(); }
+}
+
+async function restoreClub(clubId: string, context: InvocationContext): Promise<HttpResponseInit> {
+    const blob = backupContainer.getBlockBlobClient("guids.restore");
+    let consumed = false;
     const lease = blob.getBlobLeaseClient();
     try {
         await lease.acquireLease(60);
@@ -137,10 +149,16 @@ export async function systemRestore(
         catch { throw new RestoreValidationError("The club backup could not be read"); }
 
         const current: GraphRow[] = [];
-        for await (const { partitionKey, rowKey } of tableClient.listEntities({
-            queryOptions: { select: ["PartitionKey", "RowKey"] }
+        for await (const { partitionKey, rowKey, state, rejection_club } of tableClient.listEntities({
+            queryOptions: { select: ["PartitionKey", "RowKey", "state", "rejection_club"] }
         })) {
-            if (partitionKey && rowKey) current.push({ pk: partitionKey, rk: rowKey });
+            if (!partitionKey || !rowKey) continue;
+            const row: GraphRow = { pk: partitionKey, rk: rowKey };
+            if (state === "rejected" && !partitionKey.includes("_")) {
+                row.state = state;
+                row.rejection_club = rejection_club ?? (await readRecovery("creation_rejection", rowKey))?.rejection_club;
+            }
+            current.push(row);
         }
 
         const plan = planClubRestore(clubId, backup, current);
@@ -148,18 +166,26 @@ export async function systemRestore(
         const scoped = plan.writes.filter(row => row.pk !== "user" && row.pk !== "bot");
         await applyRows(plan.anchors, "create", checkLease);
         await applyRows(shared, "create", checkLease);
+        await restoreRecovery(scoped, plan.removals, checkLease);
         await applyRows(scoped, "upsert", checkLease);
         await applyRows(plan.removals, "delete", checkLease);
         await applyRows(plan.finalRemovals, "delete", checkLease);
 
         checkLease();
         const exported = await doGuidsToPrivate(clubId);
+        if (!exported) throw new Error("No club data was published");
+        clearInterval(renew);
+        await renewal;
+        checkLease();
+        await blob.delete({ conditions: { leaseId: lease.leaseId } });
+        consumed = true;
         const existing = new Set(current.map(restoreRowKey));
         const deleted = plan.removals.length + plan.finalRemovals.filter(row => existing.has(restoreRowKey(row))).length;
         return {
             status: 200,
             jsonBody: {
                 success: true,
+                subject: clubId,
                 message: `Club restored. ${plan.writes.length} records written, ${deleted} removed, ${exported} published`,
                 data: { club_id: clubId, deleted, restored: plan.writes.length, exported }
             }
@@ -172,7 +198,7 @@ export async function systemRestore(
     } finally {
         clearInterval(renew);
         await renewal;
-        await lease.releaseLease().catch(error => context.warn("Could not release club restore lease.", errorDetails(error)));
+        if (!consumed) await lease.releaseLease().catch(error => context.warn("Could not release club restore lease.", errorDetails(error)));
     }
 }
 

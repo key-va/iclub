@@ -1,4 +1,5 @@
 process.env.RESOURCE_GROUP_PREFIX = "iclub-test";
+require("./guardFixture.cjs");
 const { test, beforeEach, after } = require("node:test");
 const assert = require("node:assert/strict");
 const Module = require("node:module");
@@ -1098,7 +1099,7 @@ test("legacy directions migrate to the team-round relation even for omitted roun
     mirrored();
 });
 
-test("migration removes team foreign references, preserves explicit administrators and keeps guard expiry on the team", async () => {
+test("migration removes team foreign references, preserves explicit administrators and removes legacy guards", async () => {
     seed();
     get("team", T).operation_until = 0;
     relation(T, U, { is_member: true });
@@ -1107,7 +1108,7 @@ test("migration removes team foreign references, preserves explicit administrato
     assert.equal(team.club_id, undefined);
     assert.equal(team.requested_by, undefined);
     assert.equal(team.operation_until, undefined);
-    assert.equal(team.operation_guard, 0);
+    assert.equal(team.operation_guard, undefined);
     assert.ok(team.external_key);
     assert.equal(get(T, A).is_admin, true);
     assert.equal(get(A, T).is_admin, true);
@@ -1276,6 +1277,7 @@ test("group seasons import one current team, carry ranks and preserve completed 
 test("manual seasons create numbered rounds directly without TROLS", async () => {
     seed();
     const group = "group_manual";
+    const { recoverTeamImport } = require("../dist/src/functions/teamCreate");
     entity("group", group, { name: "Social Tennis", state: "active" });
     relation(C, group);
     relation(group, A, { is_admin: true, is_participant: true });
@@ -1292,6 +1294,9 @@ test("manual seasons create numbered rounds directly without TROLS", async () =>
     assert.equal(get("team", team).state, "active");
     assert.equal((await call("activate", CLUBADMIN, {}, team)).status, 409);
     assert.equal(get("team", team).name, "Social Tennis");
+    get("team", team).state = "importing";
+    await recoverTeamImport(team);
+    assert.equal(get("team", team).state, "active");
     assert.equal(get("team", team).min_to_field, 2);
     assert.deepEqual(rounds().map(row => row.name), Array.from({ length: 12 }, (_, i) => `Round ${i + 1}`));
     for (const round of rounds()) {

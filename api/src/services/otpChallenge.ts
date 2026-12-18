@@ -1,10 +1,10 @@
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import { DefaultAzureCredential } from "@azure/identity";
-import { TableClient } from "@azure/data-tables";
+import { TableClient, odata } from "@azure/data-tables";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
 const storage = resourceName(resourceSuffix.storageAccount);
-const client = new TableClient(`https://${storage}.table.core.windows.net`, "auths", new DefaultAzureCredential());
+const client = new TableClient(`https://${storage}.table.core.windows.net`, "ops", new DefaultAzureCredential());
 const partitionKey = "otp_challenge";
 const lifetimeMs = 5 * 60_000;
 const rowKeyFor = (contact: string) => createHash("sha256").update(contact).digest("hex");
@@ -141,5 +141,18 @@ export async function consumeOtp(contact: string, proof: string, userId: string)
     } catch (error: any) {
         if (![404, 412].includes(error?.statusCode)) throw error;
         return false;
+    }
+}
+
+// Expired codes can still protect a live rate-limit window. Never delete a refreshed row.
+export async function purgeExpiredOtps(now = Date.now()) {
+    const queryOptions = { filter: odata`PartitionKey eq ${partitionKey}`,
+        select: ["RowKey", "expires", "lockedUntil", "sends", "failures"] };
+    for await (const row of client.listEntities<Challenge>({ queryOptions })) {
+        if (!row.rowKey || !row.etag || !(row.expires <= now) || Number(row.lockedUntil ?? 0) > now) continue;
+        if (recent(row.sends, now - sendWindow).length || recent(row.failures, now - attemptWindow).length) continue;
+        if (row.sends === undefined && row.expires - lifetimeMs > now - sendWindow) continue;
+        try { await client.deleteEntity(partitionKey, row.rowKey, { etag: row.etag }); }
+        catch (error: any) { if (![404, 412].includes(error.statusCode)) throw error; }
     }
 }

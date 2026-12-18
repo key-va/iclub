@@ -64,12 +64,14 @@ test('admin-only relations display administrator without an acceptance action', 
 test('only ladder admins can accept genuine pending singles requests', async () => {
     const relation = { state: 'pending', is_participant: false };
     const admin = await renderUser({ relation });
+    assert.match(admin, /join request pending/);
     assert.match(admin, /aria-label="accept"/);
     assert.doesNotMatch(admin, /No pending matches/);
     const applicant = await renderUser({ relation, caller: 'user_viewed' });
     assert.match(applicant, /join request pending/);
     assert.doesNotMatch(applicant, /No pending matches|aria-label="accept"/);
     const visitor = await renderUser({ relation, caller: 'user_other' });
+    assert.match(visitor, /join request pending/);
     assert.doesNotMatch(visitor, /No pending matches/);
     assert.doesNotMatch(visitor, /aria-label="accept"/);
     assert.doesNotMatch(await renderUser({ relation: { state: 'pending', is_participant: true } }), /aria-label="accept"/);

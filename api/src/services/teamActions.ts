@@ -1,3 +1,4 @@
+import { acquireGuard } from "./operationGuard";
 import { errorDetails } from "./diagnostics";
 import { isArchived, archivedResponse } from "./permissions";
 import { signatureFailure } from "./signatureError";
@@ -59,48 +60,14 @@ export async function push(
         context.warn("Team push delivery failed", errorDetails(error));
     }
 }
-// Serialize mutations to the same team/round across function instances using the existing entity's ETag.
-// A crashed invocation's lease expires; no new storage row or entity type is introduced.
 export async function locked<T>(teamId: string, action: () => Promise<T>, type: "team" | "group" = "team"): Promise<T> {
     const row = await client.getEntity(type, teamId);
-    if (
-        Math.max(
-            Number(row.operation_guard) || 0,
-            Number(row.operation_until) || 0,
-        ) > Date.now()
-    )
-        throw Object.assign(Error("Update in progress; please retry"), {
-            statusCode: 409,
-        });
-    try {
-        await client.updateEntity(
-            {
-                partitionKey: type,
-                rowKey: teamId,
-                operation_guard: Date.now() + 180000,
-            },
-            "Merge",
-            { etag: row.etag },
-        );
-    } catch (e: any) {
-        if (e.statusCode === 412)
-            throw Object.assign(
-                Error("Update in progress; please retry"),
-                { statusCode: 409 },
-            );
-        throw e;
-    }
+    const guard = await acquireGuard(teamId, 180_000, row, () => client.getEntity(type, teamId));
+    if (!guard) throw Object.assign(Error("Update in progress; please retry"), { statusCode: 409 });
     try {
         return await action();
     } finally {
-        try {
-            await client.updateEntity(
-                { partitionKey: type, rowKey: teamId, operation_guard: 0 },
-                "Merge",
-            );
-        } catch (error: any) {
-            if (error?.statusCode !== 404) throw error;
-        }
+        await guard.release();
     }
 }
 export async function teamRequest(request: HttpRequest, context: InvocationContext, signed = true) {

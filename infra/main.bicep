@@ -94,6 +94,11 @@
    name: 'logs'
  }
 
+ resource opsTable 'Microsoft.Storage/storageAccounts/tableServices/tables@2025-06-01' = {
+   parent: tableService
+   name: 'ops'
+ }
+
  // -----------------------------------------------------------------------------
  // Blob Storage
  // -----------------------------------------------------------------------------
@@ -138,6 +143,15 @@
  resource privateContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2025-06-01' = {
    parent: blobService
    name: 'private'
+
+   properties: {
+     publicAccess: 'None'
+   }
+ }
+
+ resource backupContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2025-06-01' = {
+   parent: blobService
+   name: 'backup'
 
    properties: {
      publicAccess: 'None'

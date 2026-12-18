@@ -14,9 +14,9 @@ identity="$scope/providers/Microsoft.ManagedIdentity/userAssignedIdentities/${gr
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-resource() { echo "$scope/providers/Microsoft.Logic/workflows/${group}xla-$1"; }
+resource() { echo "$scope/providers/Microsoft.Logic/workflows/${group}xla"; }
 read_workflow() {
-  az rest --method get --url "$(resource "$1")?api-version=2019-05-01" > "$work/resource"
+  az rest --method get --url "$(resource)?api-version=2019-05-01" > "$work/resource"
   # Ignore only the empty placeholder the Consumption designer adds on save.
   # Never discard a connection, a custom default or a deployment binding.
   jq -e '
@@ -39,7 +39,7 @@ read_workflow() {
     | walk(if type == "object" and .type == "ManagedServiceIdentity" and
         ((.identity // "" | ascii_downcase) == ($identity | ascii_downcase))
       then .identity = "@parameters(\u0027identity_id\u0027)" else . end)
-  ' "$work/resource" > "$work/$1.json"
+  ' "$work/resource" > "$work/event.json"
 }
 bindings_match() {
   # Only environment bindings managed by Bicep can be promoted. Never export values.
@@ -56,25 +56,23 @@ bindings_match() {
   ' "$work/resource" >/dev/null
 }
 if [[ "$1" == import ]]; then
-  for kind in batch event; do
-    file="bot/$kind.json"
-    read_workflow "$kind"
-    bindings_match || fail "Review identity or parameter bindings for $kind"
-    jq -e --slurpfile repo "$file" '.parameters == $repo[0].parameters' "$work/$kind.json" >/dev/null ||
-      fail "Declare parameter changes in Bicep and Git before importing $file"
-    if grep -Fiq "$scope/" "$work/$kind.json"; then
-      fail "Replace hardcoded Azure resource IDs with parameters in $file"
-    fi
-    if grep -Eiq 'https?://[^" ]*[?&](sig|code|key)=|AccountKey=|SharedAccessSignature=|"(password|authorization|secret|x-api-key|apiKey|token)"[[:space:]]*:' "$work/$kind.json"; then
-      fail "Review potential credentials in $file before importing"
-    fi
-    # Bot signatures must be runtime expressions, never literal keys.
-    jq -e 'all(.. | objects | select(has("signature")); .signature |
-      type == "string" and test("^@[{]?(body|outputs|variables|parameters)\\("; "i"))' "$work/$kind.json" >/dev/null ||
-      fail "The published $kind workflow has a non-expression signature. Publish the draft using a Key Vault reference."
-    cp "$work/$kind.json" "$file"
-  done
-  git add -- bot/batch.json bot/event.json
+  file="bot/event.json"
+  read_workflow
+  bindings_match || fail "Review identity or parameter bindings for event"
+  jq -e --slurpfile repo "$file" '.parameters == $repo[0].parameters' "$work/event.json" >/dev/null ||
+    fail "Declare parameter changes in Bicep and Git before importing $file"
+  if grep -Fiq "$scope/" "$work/event.json"; then
+    fail "Replace hardcoded Azure resource IDs with parameters in $file"
+  fi
+  if grep -Eiq 'https?://[^" ]*[?&](sig|code|key)=|AccountKey=|SharedAccessSignature=|"(password|authorization|secret|x-api-key|apiKey|token)"[[:space:]]*:' "$work/event.json"; then
+    fail "Review potential credentials in $file before importing"
+  fi
+  # Bot signatures must be runtime expressions, never literal keys.
+  jq -e 'all(.. | objects | select(has("signature")); .signature |
+    type == "string" and test("^@[{]?(body|outputs|variables|parameters)\\("; "i"))' "$work/event.json" >/dev/null ||
+    fail "The published event workflow has a non-expression signature. Publish the draft using a Key Vault reference."
+  cp "$work/event.json" "$file"
+  git add -- bot/event.json
   if ! git diff --cached --quiet; then
     git config user.name 'github-actions[bot]'
     git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -86,10 +84,8 @@ else
   az deployment group create -g "$group" --name bot --template-file infra/bot.bicep -o none
 fi
 
-for kind in batch event; do
-  read_workflow "$kind"
-  jq -e '.properties.state == "Enabled" and .properties.provisioningState == "Succeeded"' "$work/resource" >/dev/null || fail "$kind is not ready"
-  jq -e --slurpfile repo "bot/$kind.json" '. == $repo[0]' "$work/$kind.json" >/dev/null || fail "$kind definition differs from the repository"
-  bindings_match || fail "Unexpected identity or parameters for $kind"
-  echo "${group}xla-$kind enabled with ${group}xumai and all five parameters verified"
-done
+read_workflow
+jq -e '.properties.state == "Enabled" and .properties.provisioningState == "Succeeded"' "$work/resource" >/dev/null || fail "event is not ready"
+jq -e --slurpfile repo "bot/event.json" '. == $repo[0]' "$work/event.json" >/dev/null || fail "event definition differs from the repository"
+bindings_match || fail "Unexpected identity or parameters for event"
+echo "${group}xla enabled with ${group}xumai and all five parameters verified"
