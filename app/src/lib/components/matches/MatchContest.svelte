@@ -161,7 +161,7 @@
 		const sets = mine.map((games, i) => `${games}-${theirs[i] ?? 0}`).join(' ');
 		if (loser?.result === 'walkover' || match.is_walkover) return `${matchSideName(match, winner)} wins by walkover`;
 		return loser?.result === 'forfeiter'
-			? `${matchSideName(match, winner)} wins by forfeit${sets ? ` ${sets}` : ''}`
+			? `${matchSideName(match, winner)} wins by default`
 			: `${matchSideName(match, winner)} wins${sets ? ` ${sets}` : ''}`;
 	});
 	let challengerScores = $state<string[]>(['', '', '']);
@@ -361,12 +361,10 @@
 	{:else if elim && match.state === 'waiting'}
 		<p class="info center">{roundRobin ? 'Waiting for this round to open.' : 'Waiting for earlier results.'}</p>
 	{/if}
+	{#if match.state === 'active' && !canManageMatch}
+		<div class="row center"><p class="info">This match is in progress.</p></div>
+	{/if}
 </SummaryHelp>
-
-{#if match.state === 'active' && !canManageMatch}
-	<div class="group"><p class="info center">This match is in progress.</p></div>
-
-{/if}
 
 {#if !elim || challenger && defender}
 	<MessageThread parentId={matchId} showTime hideHeading intercept={interceptMessage}>

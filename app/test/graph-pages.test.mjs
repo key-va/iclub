@@ -276,7 +276,7 @@ test('active match spectators see progress and empty match chat has no heading',
     const rows = fixture().filter(row => row.pk !== 'message' && row.rk !== 'message_test');
     rows.find(row => row.pk === 'match').state = 'active';
     const spectator = await output('match', 'user_visitor', 'match_test', rows);
-    assert.match(spectator, /This match is in progress/);
+    assert.match(spectator, /challenger(?:(?!class="group")[\s\S])*defender(?:(?!class="group")[\s\S])*This match is in progress/);
     assert.doesNotMatch(spectator, /class="row scores\b|aria-label="Messages"/);
     for (const player of ['user_bob', 'user_admin']) {
         const match = await output('match', player, 'match_test', rows);

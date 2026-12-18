@@ -24,7 +24,7 @@ test('doubles match summaries use pair outcomes rather than duplicated participa
     ];
     await loadGraph(guids, items);
     assert.equal(summary.matchSummary('match_test'),'A and B wins 6-2 7-5');
-    items[5].result='forfeiter';await loadGraph(guids, items);assert.equal(summary.matchSummary('match_test'),'A and B wins by forfeit 6-2 7-5');
+    items[5].result='forfeiter';await loadGraph(guids, items);assert.equal(summary.matchSummary('match_test'),'A and B wins by default');
 });
 
 test('singles summaries and completed history filtering remain unchanged',async()=>{
@@ -108,4 +108,21 @@ test('match dots follow the signed-in player across user and pair pages', async 
     }
     assert.equal(summary.isMatchPlayer([{rk:'user_a',role:'participant'}],'user_a'),true);
     assert.equal(summary.isMatchPlayer([{rk:'user_b',role:'competitor'}],'user_c'),false);
+});
+
+test('history describes withdrawn and incomplete matches and names the winner by default', async () => {
+    const matches = [
+        {pk:'match', rk:'match_withdrawn', state:'withdrawn'},
+        {pk:'match', rk:'match_incomplete', state:'incomplete'},
+        {pk:'match', rk:'match_forfeit', state:'complete'}
+    ];
+    await loadGraph(guids, [
+        ...matches,
+        {pk:'user', rk:'user_a', name:'Alex Smith'},
+        {pk:'match_forfeit', rk:'user_a', role:'defender', result:'winner'},
+        {pk:'match_forfeit', rk:'user_b', role:'challenger', result:'forfeiter'}
+    ]);
+    assert.deepEqual(summary.pastMatches(matches).map(row => summary.matchSummary(row.rk)), [
+        'challenge withdrawn', 'incomplete', 'Alex Smith wins by default'
+    ]);
 });
