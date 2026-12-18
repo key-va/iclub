@@ -91,7 +91,7 @@ Module._load = function (id, ...args) {
     return original.call(this, id, ...args);
 };
 const { currentLeagueSeason } = require('../dist/src/services/advanceLeagueSchedule');
-const { leagueAction, recoverLeagueRounds } = require('../dist/src/functions/league');
+const { leagueAction, advanceDueLeagueRounds } = require('../dist/src/functions/league');
 Module._load = original;
 const context = { warn() {} };
 const run = (action, caller, leagueId, data = {}) =>
@@ -157,7 +157,7 @@ test('league season handles releases, results, expiry and fresh pairs on rollove
     assert.ok(matches.every(match => match.state === 'active' && match.season_id === undefined && match.round === undefined));
     const released = () => pushes.filter(push => push.content.includes('ready to play'));
     assert.equal(released().length, 5);
-    await recoverLeagueRounds(context);
+    await advanceDueLeagueRounds(context);
     assert.equal(activity.length, 0);
     assert.equal(released().length, 5);
 
@@ -204,19 +204,13 @@ test('league season handles releases, results, expiry and fresh pairs on rollove
     assert.equal((await get('match', future.rowKey)).state, 'active');
 
     now = Date.parse('2027-01-08T19:59:59Z');
-    await recoverLeagueRounds(context);
+    await advanceDueLeagueRounds(context);
     assert.equal((await get('round', third)).state, 'pending');
     now = Date.parse('2027-01-08T20:00:00Z');
-    await recoverLeagueRounds(context);
-    assert.equal((await get("round", second)).state, "active");
-    assert.equal((await get("round", third)).state, "pending");
-    assert.equal(released().length, 10);
-    // An interrupted admin action already persisted the closing state.
-    await client.updateEntity({ partitionKey: "round", rowKey: second, state: "closing" });
-    await recoverLeagueRounds(context);
+    await advanceDueLeagueRounds(context);
     assert.deepEqual(activity.at(-1), {
-        action: "league/recover", target: seasonId, subject: league,
-        success: true, message: "Interrupted league transition completed"
+        action: 'league/advance', target: seasonId, subject: league,
+        success: true, message: 'League schedule advanced'
     });
     assert.equal((await get('round', third)).opened_at, now);
     assert.equal(released().length, 15);
@@ -224,13 +218,11 @@ test('league season handles releases, results, expiry and fresh pairs on rollove
     assert.equal((await get('match', future.rowKey)).state, 'incomplete');
 
     now = Date.parse('2027-01-29T20:00:00Z');
-    await recoverLeagueRounds(context);
-    assert.equal((await get('round', third)).state, 'active');
-    assert.equal((await run('advance', creator, league, { round_id: third })).status, 200);
+    await advanceDueLeagueRounds(context);
     assert.equal((await get('season', seasonId)).scoring_closed, true);
     assert.equal((await get('round', third)).state, 'complete');
     const logged = activity.length;
-    await recoverLeagueRounds(context);
+    await advanceDueLeagueRounds(context);
     assert.equal(activity.length, logged);
     assert.equal(released().length, 15);
     assert.equal((await run('end', creator, league)).status, 200);

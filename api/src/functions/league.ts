@@ -211,7 +211,7 @@ export async function recoverLeague(id: string, matches: string[], context: Invo
     });
 }
 
-export async function recoverLeagueRounds(context: InvocationContext) {
+export async function advanceDueLeagueRounds(context: InvocationContext) {
     for await (const season of client.listEntities({
         queryOptions: { filter: odata`PartitionKey eq 'season' and state eq 'active'` }
     })) {
@@ -236,16 +236,16 @@ export async function recoverLeagueRounds(context: InvocationContext) {
                 if (changed || await publicationPending(current))
                     await publishLeagueRounds(current, context, renew, clubId);
                 if (changed) await logScheduled(context, {
-                    action: "league/recover", target: current.rowKey, subject: league.rowKey,
-                    success: true, message: "Interrupted league transition completed"
+                    action: "league/advance", target: current.rowKey, subject: league.rowKey,
+                    success: true, message: "League schedule advanced"
                 });
             });
         } catch (error) {
             await logScheduled(context, {
-                action: "league/recover", target: season.rowKey, subject: league.rowKey,
-                success: false, message: "League recovery failed"
+                action: "league/advance", target: season.rowKey, subject: league.rowKey,
+                success: false, message: "League schedule update failed"
             });
-            context.warn(`Could not recover league ${league.rowKey}`, errorDetails(error));
+            context.warn(`Could not progress league ${league.rowKey}`, errorDetails(error));
         }
     }
 }

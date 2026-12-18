@@ -15,13 +15,10 @@ var bindings = {
   bot_id: { value: 'bot_0000-00-00_00-00-00_bootstrap00b' }
 }
 
-var workflows = {
-  batch: loadJsonContent('../bot/batch.json')
-  event: loadJsonContent('../bot/event.json')
-}
+var definition = loadJsonContent('../bot/event.json')
 
-resource bots 'Microsoft.Logic/workflows@2019-05-01' = [for workflow in items(workflows): {
-  name: '${resourceGroup().name}xla-${workflow.key}'
+resource bot 'Microsoft.Logic/workflows@2019-05-01' = {
+  name: '${prefix}xla'
   location: location
   identity: {
     type: 'UserAssigned'
@@ -31,23 +28,22 @@ resource bots 'Microsoft.Logic/workflows@2019-05-01' = [for workflow in items(wo
   }
   properties: {
     state: 'Enabled'
-    definition: workflow.value
+    definition: definition
     parameters: bindings
   }
-}]
+}
 
 // Resolve the signed callback inside ARM. Never return it as a deployment output.
 resource vault 'Microsoft.KeyVault/vaults@2024-11-01' existing = {
   name: '${resourceGroup().name}xkv'
 }
 
-var triggerName = first(items(workflows.event.triggers)).key
+var triggerName = items(definition.triggers)[0].key
 
 resource eventUrl 'Microsoft.KeyVault/vaults/secrets@2024-11-01' = {
   parent: vault
   name: 'bot-event-url'
   properties: {
-    value: listCallbackUrl(resourceId('Microsoft.Logic/workflows/triggers', '${resourceGroup().name}xla-event', triggerName), '2016-06-01').value
+    value: listCallbackUrl(resourceId('Microsoft.Logic/workflows/triggers', bot.name, triggerName), '2016-06-01').value
   }
-  dependsOn: [bots]
 }

@@ -176,7 +176,7 @@ export async function doCompleteMatch(input: CompleteMatchInput, context: Invoca
         challenger.points = Math.max(0, Number(challenger.points ?? 0) - challengeCost);
     }
 
-    // Cooling players may defend a challenge but cannot initiate one.
+    // The loser cools off until the hourly job (functions/batchHourly.ts) frees them; the winner is free to play
     winner.state = "active";
     loser.state = Number(ladder.cool_period ?? 3) > 0 ? "cooling" : "active";
 

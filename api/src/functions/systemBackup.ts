@@ -26,6 +26,10 @@ export async function systemBackup(request: HttpRequest, context: InvocationCont
     try { doBotVerification({ callerId: body?.caller_id, signature: body?.signature }); }
     catch { return { status: 401, jsonBody: { success: false, subject: "INVALID_SIGNATURE", message: "The request could not be verified" } }; }
 
+    return backupGraph(context);
+}
+
+export async function backupGraph(context: InvocationContext) {
     const release = await enterGraph("backup", context);
     if (!release) return busy();
     try {

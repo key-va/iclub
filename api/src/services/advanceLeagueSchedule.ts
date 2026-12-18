@@ -35,9 +35,7 @@ export async function progressLeagueRound(season: Row, renew: () => Promise<void
     if (!rounds.length) return false;
     const current = rounds.find(round => round.state === "active" || round.state === "closing");
     if (expectedRound && current?.rowKey !== expectedRound) return false;
-    // Only an explicit admin action can start closing an active round. With no
-    // expected round, resume a closure or finish opening a round after interruption.
-    if (season.scoring_closed === true || (current?.state === "active" && !expectedRound))
+    if (season.scoring_closed === true || (current?.state === "active" && !expectedRound && !roundDue(current)))
         return false;
 
     if (current) {

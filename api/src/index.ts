@@ -5,8 +5,11 @@ import { applyPermissionSubject } from './services/permissions';
 import { app, type HttpRequest } from '@azure/functions';
 import { addSubjectRows } from './services/subjectRows';
 import { requestScope } from './services/requestScope';
-import { logResponse } from './services/logResponse';
+import { logResponse, logScheduled } from './services/logResponse';
 
+const sydneyHour = new Intl.DateTimeFormat("en-AU", {
+    hour: "2-digit", hourCycle: "h23", timeZone: "Australia/Sydney"
+});
 let migrated = false;
 app.setup({
     enableHttpStream: true,
@@ -25,6 +28,17 @@ app.hook.preInvocation(hook => {
                     migrated = await migrateGraphRecovery(() => enterGraph("backup", context));
                 } catch (error) {
                     context.warn("Recovery migration will retry", errorDetails(error));
+                }
+            }
+            if (sydneyHour.format(new Date()) === "02") {
+                // Backup needs exclusive access before runHourly registers its writer.
+                try {
+                    const { backupGraph } = await import("./functions/systemBackup");
+                    const { success, subject, message } = (await backupGraph(context)).jsonBody;
+                    await logScheduled(context, { action: "system/backup", success, subject, message });
+                } catch (error) {
+                    context.error("Hourly backup failed", errorDetails(error));
+                    await logScheduled(context, { action: "system/backup", success: false, message: "Hourly backup failed" });
                 }
             }
             const { runHourly } = await import("./services/runIntegrity");
