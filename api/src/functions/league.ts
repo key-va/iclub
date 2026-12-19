@@ -1,26 +1,28 @@
-import { clearRecovery, migrateRecovery, readRecovery, saveRecovery } from "../services/recovery";
-import { acquireGuard } from "../services/operationGuard";
-import { purgeBooking } from "../services/courtBookingStore";
-import { isSystemAdmin } from "../services/requestScope";
-import { logScheduled } from "../services/logResponse";
-import { recordTarget } from "../services/requestScope";
-import { errorDetails } from "../services/diagnostics";
-import { isAdmin, isParticipant, isArchived, archivedResponse } from "../services/permissions";
+import { createLeague, activateLeague, updateLeague, updateBracket, joinLeague, recordLeagueResult } from "../services/publish";
+import { advanceLeagueRound } from "../services/schedule";
+import { clearRecovery, migrateRecovery, readRecovery, saveRecovery } from "../helpers/recovery";
+import { acquireGuard } from "../helpers/operationGuard";
+import { purgeBooking } from "../helpers/courtBookingStore";
+import { isSystemAdmin } from "../helpers/requestScope";
+import { logScheduled } from "../helpers/logResponse";
+import { recordTarget } from "../helpers/requestScope";
+import { errorDetails } from "../helpers/diagnostics";
+import { isAdmin, isParticipant, isArchived, archivedResponse } from "../helpers/permissions";
 import { odata } from "@azure/data-tables";
 import { app, type HttpRequest, type InvocationContext } from "@azure/functions";
-import { client, entityEdits, get, relations, reply, signedEntityRequest } from "../services/clubEntityRequests";
-import { doAssetToPublic } from "../services/doAssetToPublic";
-import { requestClub } from "../services/requestClub";
-import { findOwningClub } from "../services/findOwningClub";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { doSendPush } from "../services/doSendPush";
-import { doNewGuid } from "../services/doNewGuid";
-import { doUpsertEntity } from "../services/doUpsertEntity";
-import { doUpsertRelation } from "../services/doUpsertRelation";
-import { assignedBrackets, drawAssignedBrackets, entrantBracket, leagueIdFor, leagueRounds, type LeaguePlayer } from "../services/leagueSchedule";
-import { currentLeagueSeason, progressLeagueRound, roundDue, seasonRounds } from "../services/advanceLeagueSchedule";
-import { applyLeagueReplacement, planLeagueReplacement, type LeagueReplacement } from "../services/leagueReplacement";
-import { isMatchFormat, isSingleSetResult, matchFormatRules, setsWon } from "../services/matchFormats";
+import { client, entityEdits, get, relations, reply, signedEntityRequest } from "../helpers/clubEntityRequests";
+import { doAssetToPublic } from "../helpers/doAssetToPublic";
+import { requestClub } from "../helpers/requestClub";
+import { findOwningClub } from "../helpers/findOwningClub";
+import { doGuidsToPrivate } from "../helpers/doGuidsToPrivate";
+import { doSendPush } from "../helpers/doSendPush";
+import { doNewGuid } from "../helpers/doNewGuid";
+import { doUpsertEntity } from "../helpers/doUpsertEntity";
+import { doUpsertRelation } from "../helpers/doUpsertRelation";
+import { assignedBrackets, drawAssignedBrackets, entrantBracket, leagueIdFor, leagueRounds, type LeaguePlayer } from "../helpers/leagueSchedule";
+import { currentLeagueSeason, roundDue, seasonRounds } from "../helpers/advanceLeagueSchedule";
+import { applyLeagueReplacement, planLeagueReplacement, type LeagueReplacement } from "../helpers/leagueReplacement";
+import { isMatchFormat, isSingleSetResult, matchFormatRules, setsWon } from "../helpers/matchFormats";
 
 type Row = NonNullable<Awaited<ReturnType<typeof get>>>;
 
@@ -232,7 +234,7 @@ export async function advanceDueLeagueRounds(context: InvocationContext) {
                 }
                 const current = await currentLeagueSeason(league.rowKey);
                 if (current?.rowKey !== season.rowKey || current.state !== "active") return;
-                const changed = await progressLeagueRound(current, renew, recoverResult);
+                const changed = await advanceLeagueRound(context, league.rowKey, current, renew, recoverResult);
                 if (changed || await publicationPending(current))
                     await publishLeagueRounds(current, context, renew, clubId);
                 if (changed) await logScheduled(context, {
@@ -283,7 +285,7 @@ async function startSeason(id: string, league: Row, season: Row | undefined, ren
     await client.updateEntity({ partitionKey: "season", rowKey: seasonId, state: "active", start_at: Date.now() }, "Merge");
     const started = await get("season", seasonId);
     if (!started) throw new Error("League season was not saved");
-    await progressLeagueRound(started, renew, recoverResult);
+    await advanceLeagueRound(context, id, started, renew, recoverResult);
     await publishLeagueRounds(started, context, renew, clubId);
     return reply(200, "Season started", id);
 }
@@ -303,7 +305,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
         await doUpsertRelation(club.clubId, id);
         await doUpsertRelation(id, caller_id, { is_admin: true });
         await doUpsertEntity("league", id, { name, state: "pending", match_format: data.match_format });
-        await doGuidsToPrivate(club.clubId);
+        await createLeague(context, id, club.clubId);
         const admins = (await relations(club.clubId)).filter(row => row.is_admin === true).map(row => row.rowKey);
         await notify(admins, name, "A league is awaiting club approval", id);
         return reply(200, "League creation request submitted", id);
@@ -316,7 +318,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
         if (!isSystemAdmin() && !isAdmin(await get(club.clubId, caller_id)))
             return reply(403, "Only a club admin can approve this league");
         await client.updateEntity({ partitionKey: "league", rowKey: id, state: "active" }, "Merge");
-        await doGuidsToPrivate(club.clubId);
+        await activateLeague(context, id, club.clubId);
         return reply(200, "League approved", id);
     }
     if (league.state !== "active" && action !== "update") return reply(409, "This league is awaiting club approval");
@@ -345,7 +347,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
                 ...(name !== undefined ? { name } : {}),
                 ...(image ? { image_updated_at: Math.max(Date.now(), Number(league.image_updated_at ?? 0) + 1) } : {})
             }, "Merge");
-            await doGuidsToPrivate(club.clubId);
+            await updateLeague(context, id, club.clubId);
             return reply(200, "League updated", id);
         }
         const season = await currentLeagueSeason(id);
@@ -393,7 +395,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
                     is_admin: existing.is_admin === true, state: "accepted", is_participant: true,
                     division: to
                 });
-                await doGuidsToPrivate(club.clubId);
+                await updateBracket(context, id, club.clubId);
                 return reply(200, "League bracket updated", id);
             }
             const state = action === "join" || action === "revert" ? "pending" : action === "accept" ? "accepted" : "left";
@@ -421,7 +423,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
                     division
                 });
                 if (action === "join" && existing?.state !== "pending") {
-                    await doGuidsToPrivate(club.clubId);
+                    await joinLeague(context, id, club.clubId);
                     const admins = (await relations(id))
                         .filter(row => row.is_admin === true && row.rowKey.startsWith("user_"))
                         .map(row => row.rowKey);
@@ -440,7 +442,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
             if (season?.state !== "active" || typeof data.round_id !== "string")
                 return reply(409, "Choose the active round");
             recordTarget(data.round_id);
-            if (!await progressLeagueRound(season, renew, recoverResult, data.round_id))
+            if (!await advanceLeagueRound(context, id, season, renew, recoverResult, data.round_id))
                 return reply(409, "The active round has changed. Refresh and try again");
             await publishLeagueRounds(season, context, renew, club.clubId);
             return reply(200, "League round closed", id);
@@ -460,7 +462,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
                 (row.role === "competitor" || row.role === "participant"));
             if (!admin && !isPlayer) return reply(403, "Only a participant can submit a result");
             if (await recoverResult(match)) {
-                await doGuidsToPrivate(club.clubId);
+                await recordLeagueResult(context, match.rowKey, club.clubId);
                 return reply(200, "Pending league result recorded", match.rowKey);
             }
             const oldResult = match.state === "complete";
@@ -482,7 +484,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
             } else {
                 await saveMatchResult(match, setsWon(a, b) > setsWon(b, a) ? 0 : 1, true, scores);
             }
-            await doGuidsToPrivate(club.clubId);
+            await recordLeagueResult(context, match.rowKey, club.clubId);
             if (!oldResult) {
                 try {
                     await doSendPush({
@@ -549,7 +551,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
             await client.updateEntity({ partitionKey: "season", rowKey: season.rowKey, state: "complete" }, "Merge");
         } else return reply(404, "This league action is unavailable");
 
-        await doGuidsToPrivate(club.clubId);
+        await updateLeague(context, id, club.clubId);
         const outcome: Record<string, string> = {
             join: membership?.is_participant === true ? "Already entered in this league" : "League join request already pending",
             leave: "Left the league",

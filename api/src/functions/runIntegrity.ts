@@ -1,19 +1,20 @@
-import { purgeExpiredOtps } from "./otpChallenge";
+import { bookingReference } from "../helpers/bookingData";
+import { purgeExpiredOtps } from "../helpers/otpChallenge";
 import type { InvocationContext } from "@azure/functions";
 import { TableClient, odata } from "@azure/data-tables";
 import { DefaultAzureCredential } from "@azure/identity";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
-import { enterGraph } from "./graphMaintenance";
-import { repairGraph } from "./graphIntegrity";
-import { clearRecovery, readRecovery } from "./recovery";
-import { errorDetails } from "./diagnostics";
-import { logScheduled } from "./logResponse";
-import { hourlyWork, markChanged, enqueueNotice, flushHourly } from "./hourlyWork";
-import { doGuidsToPrivate } from "./doGuidsToPrivate";
-import { doSendPush } from "./doSendPush";
-import { recoverCompetition } from "../functions/compDraw";
-import { recoverLeague } from "../functions/league";
-import { recoverTeamImport } from "../functions/teamCreate";
+import { enterGraph } from "../helpers/graphMaintenance";
+import { repairGraph } from "../helpers/graphIntegrity";
+import { clearRecovery, readRecovery } from "../helpers/recovery";
+import { errorDetails } from "../helpers/diagnostics";
+import { logScheduled } from "../helpers/logResponse";
+import { hourlyWork, markChanged, enqueueNotice, flushHourly } from "../helpers/hourlyWork";
+import { doGuidsToPrivate } from "../helpers/doGuidsToPrivate";
+import { doSendPush } from "../helpers/doSendPush";
+import { recoverCompetition } from "./compDraw";
+import { recoverLeague } from "./league";
+import { recoverTeamImport } from "./teamCreate";
 
 const endpoint = `https://${resourceName(resourceSuffix.storageAccount)}.table.core.windows.net`;
 const credential = new DefaultAzureCredential();
@@ -42,15 +43,20 @@ async function guards() {
 // still need replay even when the initial entity write already succeeded.
 async function clearFinished(rows: Record<string, any>[], guarded: Set<string>) {
     const entities = new Map(rows.filter(r => !r.partitionKey.includes("_")).map(r => [r.rowKey, r]));
+    const linkedBookings = new Set(rows.filter(r => r.partitionKey.startsWith("match_") && r.rowKey.startsWith("booking_"))
+        .map(r => r.partitionKey + "|" + r.rowKey));
     for (const kind of ["comp_draw","match_withdrawal","creation_rejection","court_booking"]) {
         for await (const row of partition(kind)) {
             if (!row.etag || guarded.has(row.rowKey)) continue;
             const entity = entities.get(row.rowKey);
+            const reference = bookingReference(row);
             const done = kind === "comp_draw" ||
                 (kind === "match_withdrawal" && entity && entity.state !== "withdrawing") ||
                 (kind === "creation_rejection" && entity && entity.state !== "rejected") ||
                 (kind === "court_booking" && entity?.state === "complete" && row.status === "confirmed" &&
-                    row.reference && row.reference === entity.court_booking_reference);
+                    reference && (row.booking_id
+                        ? linkedBookings.has(row.rowKey + "|" + row.booking_id) && bookingReference(entities.get(row.booking_id)) === reference
+                        : reference === entity.court_booking_reference));
             if (done) await ops.deleteEntity(kind, row.rowKey, { etag: row.etag });
         }
     }

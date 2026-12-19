@@ -31,6 +31,43 @@
       "inputs": {
         "method": "POST",
         "schema": {
+          "properties": {
+            "action": {
+              "type": "string"
+            },
+            "caller_id": {
+              "type": "string"
+            },
+            "data": {
+              "items": {
+                "properties": {
+                  "pk": {
+                    "type": "string"
+                  },
+                  "rk": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "invocation_id": {
+              "type": "string"
+            },
+            "subject": {
+              "type": "string"
+            },
+            "success": {
+              "type": "boolean"
+            },
+            "target": {
+              "type": "string"
+            },
+            "timestamp": {
+              "type": "string"
+            }
+          },
           "type": "object"
         }
       },

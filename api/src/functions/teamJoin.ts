@@ -1,8 +1,8 @@
+import { joinTeam } from "../services/publish";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { withTeam, get, push, relations, reply } from "../services/teamActions";
-import { doUpsertRelation } from "../services/doUpsertRelation";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { isTeamAdmin } from "../services/teamRelations";
+import { withTeam, get, push, relations, reply } from "../helpers/teamActions";
+import { doUpsertRelation } from "../helpers/doUpsertRelation";
+import { isTeamAdmin } from "../helpers/teamRelations";
 
 export async function teamJoin(request: HttpRequest, context: InvocationContext) {
     return withTeam(request, context, async ({ teamId, team, caller_id, mine, graph }) => {
@@ -19,7 +19,7 @@ export async function teamJoin(request: HttpRequest, context: InvocationContext)
                 "Team membership is already active or pending",
             );
         await doUpsertRelation(teamId, caller_id, { state: "pending" });
-        await doGuidsToPrivate();
+        await joinTeam(context, teamId);
         await push(
             (await relations(teamId))
                 .filter(isTeamAdmin)

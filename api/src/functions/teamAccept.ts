@@ -1,10 +1,11 @@
-import { isSystemAdmin } from "../services/requestScope";
+import { acceptTeamMember } from "../services/publish";
+import { isSystemAdmin } from "../helpers/requestScope";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { withTeam, get, push, reply } from "../services/teamActions";
-import { doUpsertRelation } from "../services/doUpsertRelation";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { doEnsureRoundUsers } from "../services/doSyncTeam";
-import { isTeamAdmin } from "../services/teamRelations";
+import { withTeam, get, push, reply } from "../helpers/teamActions";
+import { doUpsertRelation } from "../helpers/doUpsertRelation";
+import { doGuidsToPrivate } from "../helpers/doGuidsToPrivate";
+import { doEnsureRoundUsers } from "../helpers/doSyncTeam";
+import { isTeamAdmin } from "../helpers/teamRelations";
 
 export async function teamAccept(request: HttpRequest, context: InvocationContext) {
     return withTeam(request, context, async ({ teamId, team, mine, data, graph }) => {
@@ -34,7 +35,7 @@ export async function teamAccept(request: HttpRequest, context: InvocationContex
             );
         await doUpsertRelation(teamId, user, { is_member: true });
         await doEnsureRoundUsers(teamId);
-        await doGuidsToPrivate();
+        await acceptTeamMember(context, teamId);
         await push(
             [user],
             String(team.name),

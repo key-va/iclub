@@ -44,8 +44,8 @@ Module._load=function(id){
 const {systemManifest}=require('../dist/src/functions/systemManifest');
 const {userDevices}=require('../dist/src/functions/userDevices');
 const {userPush}=require('../dist/src/functions/userPush');
-const {doSendPush}=require('../dist/src/services/doSendPush');
-const {buildSignedMessage}=require('../dist/src/services/doSignatureVerification');
+const {doSendPush}=require('../dist/src/helpers/doSendPush');
+const {buildSignedMessage}=require('../dist/src/helpers/doSignatureVerification');
 const context={warn(){},log(){}};
 const endpoint='https://fcm.googleapis.com/fcm/send/test';
 const browserKey=crypto.createECDH('prime256v1');browserKey.generateKeys();
@@ -73,17 +73,17 @@ test('device count and confirmed revocation are scoped to the signed user and pr
   return userDevices({url,json:async()=>({...body,caller_id:'user_a',device_id:'device_a',signature})},context);
  };
  const counted=await send(false);
- assert.deepEqual(counted.jsonBody.data,{count:3});
+ assert.deepEqual(counted.jsonBody.result,{count:3,removed:0});
  assert.equal(counted.jsonBody.message,'3 registered devices');
  assert.equal((await send(false,true)).status,401);
  assert.equal(rows.size,6);
  assert.equal(notices.length,0);
  const removed=await send(true);
- assert.deepEqual(removed.jsonBody.data,{count:1});
+ assert.deepEqual(removed.jsonBody.result,{count:1,removed:2});
  assert.equal(removed.jsonBody.message,'2 other devices removed');
  assert.deepEqual([...rows.keys()],['user_a|device_a','user|user_a','user_a|metadata','user_b|device_b']);
  const repeated=await send(true);
- assert.equal(repeated.jsonBody.data.count,1);
+ assert.equal(repeated.jsonBody.result.count,1);
  assert.equal(repeated.jsonBody.message,'No other devices to remove');
  assert.equal(notices.length,1);
  assert.equal(notices[0].recipients.to[0].address,'member@example.test');
@@ -96,7 +96,7 @@ test('device count and confirmed revocation are scoped to the signed user and pr
  let logged=false;
  context.error=()=>{logged=true;};
  try {
-  assert.equal((await send(true)).jsonBody.data.count,1);
+  assert.equal((await send(true)).jsonBody.result.count,1);
   assert.equal(logged,true);
   assert.equal(rows.has('user_a|device_e'),false);
  } finally {

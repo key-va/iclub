@@ -4,10 +4,10 @@
 	import { competitionFinal, competitionSlots, nextCompetitionMatch } from '../competitions/competitionBracket.ts';
 	import { entrantIncludesUser } from '../competitions/competitionPlayers.ts';
 	import { matchFormatSetting } from '../ladders/ladderSettings.ts';
-	import { matchSideName } from './matchRules.ts';
+	import { confirmedBooking, matchSideName } from './matchRules.ts';
 	import MatchActions from './MatchActions.svelte';
 	import MatchCourts from './MatchCourts.svelte';
-	import { isCourtCheckCommand, parseCourtCheckCommand } from './courtCheckCommand.ts';
+	import { parseCourtCheckCommand } from './courtCheckCommand.ts';
 	import { publicClub } from '#lib/stores/club.ts';
 	import MessageThread from '#lib/components/messages/MessageThread.svelte';
 	import ActionConfirmation from '#lib/components/ActionConfirmation.svelte';
@@ -87,26 +87,22 @@
 		courtSearch = undefined;
 		if (!hasCourtVenue || !canManageMatch || !['pending', 'active'].includes(String(match.state)))
 			throw new Error('Court checks are unavailable for this match.');
-		if (match.court_booking_reference) throw new Error('This match already has a court booking.');
+		if (confirmedBooking(match)) throw new Error('This match already has a court booking.');
 		const search = parseCourtCheckCommand(message);
-		if (!search) throw new Error('Try Bot-please-check Friday after 6 or Bot-please-check Saturday 6pm.');
+		if (!search) throw new Error('Try #bot courts on friday after 6 or #bot courts on thursday at 7.');
 		const response = await checkMatchCourt(matchId, search.date);
-		if (!Array.isArray(response.data?.slots)) throw new Error('Court availability could not be verified.');
+		if (!Array.isArray(response.result?.slots)) throw new Error('Court availability could not be verified.');
 		courtSearch = {
 			date: search.date,
 			availability: {
-				...response.data,
-				slots: response.data.slots.filter(slot =>
+				...response.result,
+				slots: response.result.slots.filter(slot =>
 					!/^kids\s+court\b/i.test(slot.court_name.trim()) &&
 					(search.after ? slot.start >= search.start : slot.start === search.start)
 				)
 			}
 		};
 		return response;
-	}
-
-	function interceptMessage(message: string) {
-		if (isCourtCheckCommand(message)) return checkCourts(message);
 	}
 
 	const showScores = $derived(
@@ -367,7 +363,7 @@
 </SummaryHelp>
 
 {#if !elim || challenger && defender}
-	<MessageThread parentId={matchId} showTime hideHeading intercept={interceptMessage}>
+	<MessageThread parentId={matchId} showTime hideHeading commands={{ courts: checkCourts }}>
 		<MatchCourts {match} canManage={canManageMatch} search={courtSearch}
 			onBookingChanged={() => { courtSearch = undefined; }} />
 	</MessageThread>

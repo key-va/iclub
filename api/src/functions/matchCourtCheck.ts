@@ -1,7 +1,7 @@
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { reply } from "../services/teamActions";
-import { isSlotAvailable, playTennisCourts, withMatchCourt } from "../services/matchCourts";
-import { playTennisBookingEmail } from "../services/playTennisBooking";
+import { reply } from "../helpers/teamActions";
+import { isSlotAvailable, playTennisCourts, withMatchCourt } from "../helpers/matchCourts";
+import { playTennisBookingEmail } from "../helpers/playTennisBooking";
 
 export function matchCourtCheck(request: HttpRequest, context: InvocationContext) {
     return withMatchCourt(request, context, async ({ clubId, venue, date, starts }) => {

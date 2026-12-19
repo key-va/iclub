@@ -39,7 +39,7 @@ export function graphRow(entity: Record<string, unknown>): GraphRow {
     };
 }
 
-const ownedTypes = new Set(["ladder", "comp", "team", "group", "league"]);
+const ownedTypes = new Set(["ladder", "comp", "team", "group", "league", "booking"]);
 const dependencies: Record<string, ReadonlySet<string>> = {
     league: new Set(["user", "season", "match"]),
     season: new Set(["user", "pair", "round"]),
@@ -50,6 +50,7 @@ const dependencies: Record<string, ReadonlySet<string>> = {
     round: new Set(["user", "pair", "match", "message"]),
     match: new Set(["user", "pair", "message"]),
     pair: new Set(["user"]),
+    booking: new Set(["user"]),
     message: new Set(["user"])
 };
 

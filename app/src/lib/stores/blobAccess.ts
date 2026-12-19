@@ -27,7 +27,7 @@ local.subscribe(() => {
 
 async function requestAccess(): Promise<Access> {
 	const identity = get(local);
-	const { data } = await callApi<Access>('system/blob-access');
+	const { result: data } = await callApi<Access>('system/blob-access');
 	if (get(local) !== identity) throw new Error('Session changed');
 	if (!data?.sas || !Number.isFinite(data.expires) || data.expires <= Date.now()) throw new Error('Invalid storage access');
 	access.set(data);

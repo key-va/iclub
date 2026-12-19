@@ -1,9 +1,9 @@
-import { signatureFailure } from "../services/signatureError";
+import { signatureFailure } from "../helpers/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
-import { doSignatureVerification } from "../services/doSignatureVerification";
-import { doWebPushConfig, isPushEndpoint } from "../services/doWebPushConfig";
+import { doSignatureVerification } from "../helpers/doSignatureVerification";
+import { doWebPushConfig, isPushEndpoint } from "../helpers/doWebPushConfig";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
 const client = new TableClient(`https://${resourceName(resourceSuffix.storageAccount)}.table.core.windows.net`, "auths", new DefaultAzureCredential());

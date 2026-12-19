@@ -1,11 +1,11 @@
-import { isSystemAdmin } from "../services/requestScope";
-import { isAdmin, isArchived } from "../services/permissions";
-import { signatureFailure } from "../services/signatureError";
+import { deleteLadder } from "../services/publish";
+import { isSystemAdmin } from "../helpers/requestScope";
+import { isAdmin, isArchived } from "../helpers/permissions";
+import { signatureFailure } from "../helpers/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
-import { doSignatureVerification } from "../services/doSignatureVerification";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
+import { doSignatureVerification } from "../helpers/doSignatureVerification";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
@@ -89,7 +89,7 @@ export async function ladderDelete(request: HttpRequest, context: InvocationCont
         }
     }
 
-    await doGuidsToPrivate();
+    await deleteLadder(context, ladderId);
 
     context.log(`Archived ladder ${ladderId}`);
 

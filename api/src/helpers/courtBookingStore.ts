@@ -1,3 +1,4 @@
+import { bookingReference } from "./bookingData";
 import { TableClient } from "@azure/data-tables";
 import { DefaultAzureCredential } from "@azure/identity";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
@@ -28,7 +29,7 @@ export async function migrateBooking(id: string) {
         if (errorDetails(error).status !== 409) throw error;
         const current = await read(bookings, id);
         if (!current || !((row.claim && row.claim === current.claim) ||
-            (row.reference && row.reference === current.reference))) throw error;
+            (bookingReference(row) && bookingReference(row) === bookingReference(current)))) throw error;
     }
     try {
         await legacy.deleteEntity(partition, id, { etag });
@@ -37,13 +38,13 @@ export async function migrateBooking(id: string) {
     }
 }
 
-// Only discard a confirmed claim once the match itself holds the provider reference.
+// Inline references are legacy only. Hourly integrity checks linked bookings before clearing their claims.
 export async function purgeBooking(id: string, reference: unknown) {
     if (!reference || typeof reference !== "string") return;
     try {
         await migrateBooking(id);
         const row = await read(bookings, id);
-        if (row?.status === "confirmed" && row.reference === reference && row.etag)
+        if (row?.status === "confirmed" && bookingReference(row) === reference && row.etag)
             await bookings.deleteEntity(partition, id, { etag: row.etag });
     } catch (error) {
         console.warn("Court booking cleanup deferred", id, errorDetails(error));

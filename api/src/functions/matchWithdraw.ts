@@ -1,15 +1,16 @@
-import { clearRecovery, migrateRecovery, readRecovery } from "../services/recovery";
-import { isSystemAdmin } from "../services/requestScope";
-import { isArchived, archivedResponse } from "../services/permissions";
-import { signatureFailure } from "../services/signatureError";
-import { notificationName } from "../services/notificationName";
+import { withdrawMatch } from "../services/publish";
+import { clearRecovery, migrateRecovery, readRecovery } from "../helpers/recovery";
+import { isSystemAdmin } from "../helpers/requestScope";
+import { isArchived, archivedResponse } from "../helpers/permissions";
+import { signatureFailure } from "../helpers/signatureError";
+import { notificationName } from "../helpers/notificationName";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { client, get, relations, reply } from "../services/clubEntityRequests";
-import { doCompetitorUsers } from "../services/doCompetitorUsers";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { updateIfCurrent } from "../services/joinRejection";
-import { doSendPush } from "../services/doSendPush";
-import { doSignatureVerification } from "../services/doSignatureVerification";
+import { client, get, relations, reply } from "../helpers/clubEntityRequests";
+import { doCompetitorUsers } from "../helpers/doCompetitorUsers";
+import { doGuidsToPrivate } from "../helpers/doGuidsToPrivate";
+import { updateIfCurrent } from "../helpers/joinRejection";
+import { doSendPush } from "../helpers/doSendPush";
+import { doSignatureVerification } from "../helpers/doSignatureVerification";
 
 export async function matchWithdraw(request: HttpRequest, context: InvocationContext) {
     const id = request.params.match_id;
@@ -77,7 +78,7 @@ export async function matchWithdraw(request: HttpRequest, context: InvocationCon
         }
         if (await updateIfCurrent(current, { state: "withdrawn" })) {
             if (saved) await clearRecovery("match_withdrawal", id, saved.etag);
-            await doGuidsToPrivate();
+            await withdrawMatch(context, id);
             await doSendPush({
                 userIds: await doCompetitorUsers(client, defender),
                 heading: String(match.name),

@@ -1,13 +1,14 @@
-import { readRecovery } from "../services/recovery";
-import { relations } from "../services/clubEntityRequests";
+import { updateEntry, scoreCompetition } from "../services/competition";
+import { readRecovery } from "../helpers/recovery";
+import { relations } from "../helpers/clubEntityRequests";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { type CompRequest, withCompetitionMember, score, get, repairResult, withOpenComp, clearSeed, entrantRows, entryUsers, props, reply, saveMembership } from "../services/compActions";
+import { type CompRequest, withCompetitionMember, get, repairResult, withOpenComp, clearSeed, entrantRows, entryUsers, props, reply } from "../helpers/compActions";
 
 export async function compLeave(request: HttpRequest, context: InvocationContext) {
-    return withOpenComp(request, context, false, withdrawEntry);
+    return withOpenComp(request, context, false, input => withdrawEntry(input, context));
 }
 
-async function withdrawEntry({ id, elim, caller, mine, members }: CompRequest) {
+async function withdrawEntry({ id, elim, caller, mine, members }: CompRequest, context: InvocationContext) {
     if (mine?.state === "rejecting") return reply(409, "The join request is being removed");
     if (!mine) return reply(409, "This player is not an accepted entrant");
     if (elim.format === "doubles" && mine.is_participant === true) {
@@ -21,12 +22,12 @@ async function withdrawEntry({ id, elim, caller, mine, members }: CompRequest) {
                     ...props(member), state: member.rowKey === caller ? "left" : "pending", is_participant: false,
                 });
             }
-            await saveMembership(id, changes);
+            await updateEntry(context, id, changes);
             return reply(200, "Pair withdrawn", id);
         }
         return reply(409, "Doubles pair not found");
     }
-    await saveMembership(id, clearSeed(members, mine, { state: "left", is_participant: false }));
+    await updateEntry(context, id, clearSeed(members, mine, { state: "left", is_participant: false }));
     return reply(200, "Entry withdrawn", id);
 }
 
@@ -35,7 +36,7 @@ export async function leaveCompetition(id: string, caller: string, context: Invo
         const { elim, mine, renewGuard } = input;
         if (!mine) return reply(200, "Entry already withdrawn");
         if (elim.state === "open" && (mine.is_participant || mine.state === "pending"))
-            return withdrawEntry(input);
+            return withdrawEntry(input, context);
         const pending = await readRecovery("comp_result", id);
         if (pending) await repairResult(id, JSON.parse(pending.pending_result), context);
         if (elim.state === "active" && mine.is_participant) {
@@ -44,7 +45,7 @@ export async function leaveCompetition(id: string, caller: string, context: Invo
                 await renewGuard();
                 if ((await get("match", link.rowKey))?.state !== "active") continue;
                 const sides = await relations(link.rowKey);
-                const result = await score(elim, link.rowKey, caller, false, "forfeit", {
+                const result = await scoreCompetition(elim, link.rowKey, caller, false, "forfeit", {
                     first_id: sides.find(side => side.slot === 1)?.rowKey,
                     second_id: sides.find(side => side.slot === 2)?.rowKey
                 }, context);

@@ -1,8 +1,8 @@
-import { recordTarget } from "../services/requestScope";
+import { recordTarget } from "../helpers/requestScope";
 import { app, HttpRequest, InvocationContext, HttpResponseInit } from "@azure/functions";
 import { odata } from "@azure/data-tables";
-import { doBotVerification } from "../services/doSignatureVerification";
-import { graphRow, tableClient, type GraphRow } from "../services/doGuidsToPrivate";
+import { doBotVerification } from "../helpers/doSignatureVerification";
+import { graphRow, tableClient, type GraphRow } from "../helpers/doGuidsToPrivate";
 
 const failure = (status: number, message: string) => ({ status, jsonBody: { success: false, message } });
 

@@ -1,7 +1,7 @@
-import { branding } from "../services/branding";
+import { branding } from "../helpers/branding";
 import { app, HttpRequest, HttpResponseInit } from "@azure/functions";
-import { doClubForOrigin } from "../services/doClubForOrigin";
-import { doWebPushConfig } from "../services/doWebPushConfig";
+import { doClubForOrigin } from "../helpers/doClubForOrigin";
+import { doWebPushConfig } from "../helpers/doWebPushConfig";
 
 export async function systemAbout(request: HttpRequest): Promise<HttpResponseInit> {
     const origin = request.headers.get("origin");
@@ -17,7 +17,7 @@ export async function systemAbout(request: HttpRequest): Promise<HttpResponseIni
         jsonBody: {
             success: true,
             message: `${branding.name} is available`,
-            data: {
+            result: {
                 version: "261212",
                 WEB_PUSH_PUBLIC_KEY: doWebPushConfig()?.publicKey ?? null,
                 ...(origin ? { club } : {})

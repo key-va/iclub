@@ -7,8 +7,12 @@ import { signRequest, invalidateSession, revokedMessage } from '#lib/stores/auth
 export interface ApiResponse<T = unknown> {
 	success: boolean;
 	message: string;
-	subject?: string;
-	data?: T;
+	subject: string;
+	invocation_id: string;
+	action: string;
+	target: string | null;
+	data: { pk: string; rk: string; [key: string]: unknown }[];
+	result?: T;
 }
 
 export class ApiError extends Error {

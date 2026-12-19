@@ -6,7 +6,7 @@ type Row = Record<string, any> & { partitionKey: string; rowKey: string; etag?: 
 const type = (id: string) => id.split("_", 1)[0];
 const key = (a: string, b: string) => a + "|" + b;
 const owners = new Set(["ladder", "team", "group", "comp"]);
-const endpoints = new Set(["club", "user", "bot", "league", "season", "round", "pair", "match", "message", ...owners]);
+const endpoints = new Set(["club", "user", "bot", "league", "season", "round", "pair", "match", "booking", "message", ...owners]);
 
 function attributes({ partitionKey, rowKey, etag, timestamp, "odata.etag": metadata, ...fields }: Row) {
     return fields;
@@ -15,6 +15,7 @@ function attributes({ partitionKey, rowKey, etag, timestamp, "odata.etag": metad
 // Only these forward rows have a known writer. Never infer privileges or club ownership from a mirror.
 function authoritative(row: Row) {
     const a = type(row.partitionKey), b = type(row.rowKey);
+    if (a === "booking") return b === "match" || b === "user" && row.role === "booked_by";
     if (a === "match") return ["user", "pair"].includes(b) && !!row.role;
     if (a === "pair") return b === "user" && row.role === "member";
     if (a === "round") return b === "user" || b === "match";

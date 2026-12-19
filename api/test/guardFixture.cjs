@@ -60,13 +60,13 @@ try {
         if (name === "@azure/identity") return { DefaultAzureCredential: class {} };
         return load.call(this, name, ...args);
     };
-    module.exports = { rows, recovery, ...require("../dist/src/services/operationGuard") };
+    module.exports = { rows, recovery, ...require("../dist/src/helpers/operationGuard") };
     Module._load = function (name, ...args) {
         if (name === "@azure/data-tables") return { TableClient: RecoveryTable, odata: (_, pk) => pk };
         if (name === "@azure/identity") return { DefaultAzureCredential: class {} };
         return load.call(this, name, ...args);
     };
-    require("../dist/src/services/recovery");
+    require("../dist/src/helpers/recovery");
     require("node:test").beforeEach(() => recovery.clear());
 } finally {
     Module._load = load;

@@ -1,5 +1,6 @@
+import { updateEntry } from "../services/competition";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { withOpenComp, entrantRows, props, reply, saveMembership } from "../services/compActions";
+import { withOpenComp, entrantRows, props, reply } from "../helpers/compActions";
 
 export async function compSeed(request: HttpRequest, context: InvocationContext) {
     return withOpenComp(request, context, true, async ({ id, elim, data, members }) => {
@@ -24,14 +25,14 @@ export async function compSeed(request: HttpRequest, context: InvocationContext)
             const adjacentRank = Number(adjacent.seed);
             if (!(rank === from && adjacentRank === to) && !(rank === to && adjacentRank === from))
                 return reply(409, "The seeds have changed. Refresh and try again");
-            await saveMembership(id, new Map([
+            await updateEntry(context, id, new Map([
                 [member.rowKey, { ...props(member), seed: to }],
                 [adjacent.rowKey, { ...props(adjacent), seed: from }]
             ]));
             return reply(200, "Seeds swapped", id);
         }
         if (!rank && seeds.length >= 8) return reply(409, "All eight seeds are assigned");
-        await saveMembership(id, new Map([[member.rowKey, { ...props(member), seed: rank || seeds.length + 1 }]]));
+        await updateEntry(context, id, new Map([[member.rowKey, { ...props(member), seed: rank || seeds.length + 1 }]]));
         return reply(200, "Seed assigned", id);
     });
 }

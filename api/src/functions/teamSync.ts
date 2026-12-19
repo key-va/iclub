@@ -1,9 +1,9 @@
-import { isSystemAdmin } from "../services/requestScope";
-import { errorDetails } from "../services/diagnostics";
+import { syncTeam } from "../services/teams";
+import { isSystemAdmin } from "../helpers/requestScope";
+import { errorDetails } from "../helpers/diagnostics";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { withTeam, reply } from "../services/teamActions";
-import { doSyncTeam } from "../services/doSyncTeam";
-import { isTeamMember } from "../services/teamRelations";
+import { withTeam, reply } from "../helpers/teamActions";
+import { isTeamMember } from "../helpers/teamRelations";
 
 export async function teamSync(request: HttpRequest, context: InvocationContext) {
     return withTeam(request, context, async ({ teamId, team, mine }) => {
@@ -11,7 +11,7 @@ export async function teamSync(request: HttpRequest, context: InvocationContext)
         if (!isSystemAdmin() && !isTeamMember(mine)) return reply(403, "Only approved team members can refresh data");
         if (team.manual_round_count !== undefined) return reply(409, "This team has no external schedule to refresh");
         try {
-            const summary = await doSyncTeam(teamId);
+            const summary = await syncTeam(context, teamId);
             return reply(
                 200,
                 `Team schedule refreshed. ${summary.created} ${summary.created === 1 ? "record" : "records"} created, ${summary.updated} updated`,

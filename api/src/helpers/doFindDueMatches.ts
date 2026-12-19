@@ -28,6 +28,14 @@ const periodSetting = {
     active: { key: "play_period", defaultDays: 9 }
 } as const;
 
+// Only legacy inline bookings changed the match timestamp. Keep their original
+// state start until the match transitions. Linked bookings never change this row.
+export function matchStateStart(match: Record<string, unknown>) {
+    const timestamp = match.court_booking_match_state === match.state
+        ? match.court_booking_state_since ?? match.timestamp : match.timestamp;
+    return Date.parse(String(timestamp));
+}
+
 // Matches whose deadline falls after `afterMs` and by `withinMs` from now (defaults: anything already overdue).
 // A pending match must be accepted within the ladder's cool_period, an active match played within its play_period.
 // A match row is rewritten on acceptance, so its storage timestamp is when it entered its current state.
@@ -61,8 +69,7 @@ export async function doFindDueMatches(
         if (!ladderId || !challengerId || !defenderId) continue;
 
         const ladder = await guidsClient.getEntity("ladder", ladderId).catch(() => undefined);
-        const since = Date.parse(String(match.court_booking_match_state === state
-            ? match.court_booking_state_since ?? match.timestamp : match.timestamp));
+        const since = matchStateStart(match);
 
         if (!ladder || ladder.state === "archived" || Number.isNaN(since)) continue;
 

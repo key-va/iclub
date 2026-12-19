@@ -149,11 +149,11 @@ test('login and account creation remain unsigned while preserving the authentica
             if (options.method !== 'POST') return Response.json([]);
             assert.equal(new URL(url).pathname, endpoint);
             assert.deepEqual(JSON.parse(options.body), { data });
-            return Response.json({ success: true, message: 'authenticated', subject: 'user_one', data: { user_id: 'user_one', device_id: 'device_new' } });
+            return Response.json({ success: true, message: 'authenticated', subject: 'user_one', data: [], result: { user_id: 'user_one', device_id: 'device_new' } });
         };
         const result = await remote[method](data);
         assert.equal(result.subject, 'user_one');
-        assert.equal(result.data.device_id, 'device_new');
+        assert.equal(result.result.device_id, 'device_new');
     }
 });
 
@@ -167,11 +167,11 @@ test('OTP challenge and verification use unsigned requests before authentication
         const [path, data, reply] = replies.shift();
         assert.equal(new URL(url).pathname, path);
         assert.deepEqual(JSON.parse(options.body), { data });
-        return Response.json({ success: true, data: reply });
+        return Response.json({ success: true, data: [], result: reply });
     };
-    const { data } = await remote.requestOtp(email);
+    const { result: data } = await remote.requestOtp(email);
     assert.equal(data.exists, false);
-    assert.equal((await remote.verifyOtp(email, data.challenge, '111111')).data.proof, 'verified');
+    assert.equal((await remote.verifyOtp(email, data.challenge, '111111')).result.proof, 'verified');
     assert.equal(replies.length, 0);
 });
 
@@ -197,7 +197,7 @@ test('private snapshots and entity images share one SAS and retry with a new tok
             const body = JSON.parse(options.body);
             assert.ok(body.signature && body.timestamp);
             assert.equal(body.caller_id, 'user_admin');
-            return Response.json({ success: true, data: { sas: `sig=test-${++grants}`, expires: Date.now() + 600_000 } });
+            return Response.json({ success: true, data: [], result: { sas: `sig=test-${++grants}`, expires: Date.now() + 600_000 } });
         }
         reads++;
         if (reads === 2) {

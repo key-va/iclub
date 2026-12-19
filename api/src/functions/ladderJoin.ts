@@ -1,12 +1,12 @@
-import { isArchived, archivedResponse } from "../services/permissions";
-import { signatureFailure } from "../services/signatureError";
+import { joinLadder } from "../services/publish";
+import { isArchived, archivedResponse } from "../helpers/permissions";
+import { signatureFailure } from "../helpers/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
-import { doSignatureVerification } from "../services/doSignatureVerification";
-import { doUpsertRelation } from "../services/doUpsertRelation";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { doSendPush } from "../services/doSendPush";
+import { doSignatureVerification } from "../helpers/doSignatureVerification";
+import { doUpsertRelation } from "../helpers/doUpsertRelation";
+import { doSendPush } from "../helpers/doSendPush";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
@@ -92,7 +92,7 @@ export async function ladderJoin(request: HttpRequest, context: InvocationContex
     await doUpsertRelation(ladderId, caller_id, { ...attributes, is_participant: false, state: "pending" });
 
     // 5. Publish and ask the ladder admins to accept
-    await doGuidsToPrivate();
+    await joinLadder(context, ladderId);
 
     if (ladderAdmins.length > 0) {
         let playerName = "A player";

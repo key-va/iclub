@@ -63,11 +63,11 @@
 				...(section ? { section } : {})
 			});
 			if (current !== sequence) return;
-			if (response.data?.kind === 'competitions')
-				competitions = response.data.options;
-			else if (response.data?.kind === 'sections')
-				sections = response.data.options;
-			else if (response.data?.kind === 'teams') teams = response.data.options;
+			if (response.result?.kind === 'competitions')
+				competitions = response.result.options;
+			else if (response.result?.kind === 'sections')
+				sections = response.result.options;
+			else if (response.result?.kind === 'teams') teams = response.result.options;
 		} catch (e) {
 			if (current === sequence)
 				error = e instanceof Error ? e.message : 'Options could not be loaded';

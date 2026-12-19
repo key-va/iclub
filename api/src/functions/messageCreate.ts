@@ -1,17 +1,17 @@
-import { isSystemAdmin } from "../services/requestScope";
-import { recordTarget } from "../services/requestScope";
-import { errorDetails } from "../services/diagnostics";
-import { isArchived, archivedResponse } from "../services/permissions";
-import { signatureFailure } from "../services/signatureError";
-import { doCompetitorUsers } from "../services/doCompetitorUsers";
+import { isSystemAdmin } from "../helpers/requestScope";
+import { recordTarget } from "../helpers/requestScope";
+import { errorDetails } from "../helpers/diagnostics";
+import { isArchived, archivedResponse } from "../helpers/permissions";
+import { signatureFailure } from "../helpers/signatureError";
+import { doCompetitorUsers } from "../helpers/doCompetitorUsers";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
-import { doSignatureVerification } from "../services/doSignatureVerification";
-import { doPostMessage } from "../services/doPostMessage";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { doSendPush } from "../services/doSendPush";
-import { isTeamMember } from "../services/teamRelations";
+import { doSignatureVerification } from "../helpers/doSignatureVerification";
+import { postMessage } from "../services/postMessage";
+import { doGuidsToPrivate } from "../helpers/doGuidsToPrivate";
+import { doSendPush } from "../helpers/doSendPush";
+import { isTeamMember } from "../helpers/teamRelations";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
@@ -130,7 +130,7 @@ export async function messageCreate(request: HttpRequest, context: InvocationCon
     if (isGroup && !isSystemAdmin() && (!caller_id.startsWith("user_") || !sender)) {
         return { status: 403, jsonBody: { success: false, message: "A user account is required" } };
     }
-    const messageId = await doPostMessage(guidsClient, { matchId, text, senderId: caller_id });
+    const messageId = await postMessage(guidsClient, { matchId, text, senderId: caller_id }, context);
     recordTarget(messageId);
 
     await doGuidsToPrivate();
@@ -140,7 +140,7 @@ export async function messageCreate(request: HttpRequest, context: InvocationCon
             userIds: players,
             ...(isGroup ? {} : { exceptUserId: caller_id }),
             heading: `${match.name}`,
-            content: `${sender?.name ?? "A player"}: ${text}`,
+            content: isSystemAdmin() ? text : `${sender?.name ?? "A player"}: ${text}`,
             path: `${parentType}/${matchId}`,
             entityId: messageId,
             collapseId: matchId
@@ -158,7 +158,7 @@ export async function messageCreate(request: HttpRequest, context: InvocationCon
             success: true,
             message: "Message sent",
             subject: matchId,
-            data: { message_id: messageId }
+            result: { message_id: messageId }
         }
     };
 }

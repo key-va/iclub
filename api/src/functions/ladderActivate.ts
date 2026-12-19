@@ -1,13 +1,13 @@
-import { isSystemAdmin } from "../services/requestScope";
-import { isAdmin, isArchived, archivedResponse } from "../services/permissions";
-import { signatureFailure } from "../services/signatureError";
+import { activateLadder } from "../services/publish";
+import { isSystemAdmin } from "../helpers/requestScope";
+import { isAdmin, isArchived, archivedResponse } from "../helpers/permissions";
+import { signatureFailure } from "../helpers/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
-import { doSignatureVerification } from "../services/doSignatureVerification";
-import { updateIfCurrent } from "../services/joinRejection";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { doSendPush } from "../services/doSendPush";
+import { doSignatureVerification } from "../helpers/doSignatureVerification";
+import { updateIfCurrent } from "../helpers/joinRejection";
+import { doSendPush } from "../helpers/doSendPush";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
@@ -97,7 +97,7 @@ export async function ladderActivate(request: HttpRequest, context: InvocationCo
     if (!(await updateIfCurrent(entity, { state: "active" })))
         return { status: 409, jsonBody: { success: false, message: "This creation request has already changed" } };
 
-    await doGuidsToPrivate();
+    await activateLadder(context, ladderId);
 
     if (ladderAdmins.length > 0) {
         await doSendPush({

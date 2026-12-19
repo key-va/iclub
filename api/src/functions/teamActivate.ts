@@ -1,13 +1,14 @@
-import { isSystemAdmin } from "../services/requestScope";
-import { errorDetails } from "../services/diagnostics";
-import { isAdmin } from "../services/permissions";
+import { syncTeam } from "../services/teams";
+import { isSystemAdmin } from "../helpers/requestScope";
+import { errorDetails } from "../helpers/diagnostics";
+import { isAdmin } from "../helpers/permissions";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { withTeam, get, push, reply } from "../services/teamActions";
-import { doUpsertEntity } from "../services/doUpsertEntity";
-import { doSyncTeam, teamMapping } from "../services/doSyncTeam";
-import { providerFor } from "../services/trols";
-import { teamAttributes } from "../services/competitionData";
-import { migrateTeamRelations } from "../services/teamRelations";
+import { withTeam, get, push, reply } from "../helpers/teamActions";
+import { doUpsertEntity } from "../helpers/doUpsertEntity";
+import { teamMapping } from "../helpers/doSyncTeam";
+import { providerFor } from "../helpers/trols";
+import { teamAttributes } from "../helpers/competitionData";
+import { migrateTeamRelations } from "../helpers/teamRelations";
 
 export async function teamActivate(request: HttpRequest, context: InvocationContext) {
     return withTeam(request, context, async ({ teamId, graph, team, caller_id }) => {
@@ -44,7 +45,7 @@ export async function teamActivate(request: HttpRequest, context: InvocationCont
             ...teamAttributes(team),
             state: "active",
         });
-        const summary = await doSyncTeam(teamId, snapshot);
+        const summary = await syncTeam(context, teamId, snapshot);
         await push(
             graph.administrators,
             String(team.name),

@@ -1,16 +1,16 @@
-import { isSystemAdmin } from "../services/requestScope";
-import { isArchived, archivedResponse } from "../services/permissions";
-import { signatureFailure } from "../services/signatureError";
-import { sendAccountNotice } from "../services/sendOtpEmail";
-import { consumeOtp, emailChangeSubject } from "../services/otpChallenge";
+import { updateUser } from "../services/publish";
+import { isSystemAdmin } from "../helpers/requestScope";
+import { isArchived, archivedResponse } from "../helpers/permissions";
+import { signatureFailure } from "../helpers/signatureError";
+import { sendAccountNotice } from "../helpers/sendOtpEmail";
+import { consumeOtp, emailChangeSubject } from "../helpers/otpChallenge";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
-import { doSignatureVerification } from "../services/doSignatureVerification";
-import { doUpsertEntity } from "../services/doUpsertEntity";
-import { doUpsertAuth } from "../services/doUpsertAuth";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { doAssetToPublic } from "../services/doAssetToPublic";
+import { doSignatureVerification } from "../helpers/doSignatureVerification";
+import { doUpsertEntity } from "../helpers/doUpsertEntity";
+import { doUpsertAuth } from "../helpers/doUpsertAuth";
+import { doAssetToPublic } from "../helpers/doAssetToPublic";
 
 const maxImageBytes = 1024 * 1024;
 
@@ -164,7 +164,7 @@ export async function userUpdate(request: HttpRequest, context: InvocationContex
     }
 
     // 5. Publish
-    await doGuidsToPrivate();
+    await updateUser(context, userId);
 
     context.log(`Updated user ${userId}`);
 

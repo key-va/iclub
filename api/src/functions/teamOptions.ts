@@ -1,7 +1,7 @@
-import { errorDetails } from "../services/diagnostics";
+import { errorDetails } from "../helpers/diagnostics";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { reply, teamRequest } from "../services/teamActions";
-import { providerFor } from "../services/trols";
+import { reply, teamRequest } from "../helpers/teamActions";
+import { providerFor } from "../helpers/trols";
 
 export async function teamOptions(request: HttpRequest, context: InvocationContext) {
     const input = await teamRequest(request, context, false);

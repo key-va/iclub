@@ -1,8 +1,8 @@
-import { isSystemAdmin } from "../services/requestScope";
-import { isAdmin } from "../services/permissions";
+import { isSystemAdmin } from "../helpers/requestScope";
+import { isAdmin } from "../helpers/permissions";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { rejectJoin } from "../services/joinRejection";
-import { reply, withGroup } from "../services/clubEntityRequests";
+import { rejectJoin } from "../services/rejectJoin";
+import { reply, withGroup } from "../helpers/clubEntityRequests";
 
 export async function groupReject(request: HttpRequest, context: InvocationContext) {
     return withGroup(request, context, async ({ id, group, mine, links, data }) => {

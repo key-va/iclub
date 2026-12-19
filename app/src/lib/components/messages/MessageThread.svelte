@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { sendOrRunCommand, type BotCommands } from './botCommands.ts';
 	import type { Snippet } from 'svelte';
 	import { local } from '#lib/stores/local.ts';
 	import {
@@ -13,9 +14,9 @@
 	import RouteLink from '../routeLink.svelte';
 	import HiddenOptions from '../hiddenOptions.svelte';
 	import ActionQuick from '../ActionQuick.svelte';
-	let { parentId, showTime = false, hideHeading = false, children, intercept }: {
+	let { parentId, showTime = false, hideHeading = false, children, commands = {} }: {
 		parentId: string; showTime?: boolean; hideHeading?: boolean; children?: Snippet;
-		intercept?: (message: string) => Promise<ApiResponse> | undefined;
+		commands?: BotCommands<ApiResponse>;
 	} = $props();
 	const relatedRows = $derived(relationsOf(parentId));
 	const messages = $derived(
@@ -63,7 +64,7 @@
 		<ActionQuick
 			name="send"
 			arrow
-			action={() => intercept?.(text.trim()) ?? createMessage(parentId, text.trim())}
+			action={() => sendOrRunCommand<ApiResponse>(text, commands, message => createMessage(parentId, message))}
 			disabled={!valid}
 			onsuccess={() => {
 				text = '';

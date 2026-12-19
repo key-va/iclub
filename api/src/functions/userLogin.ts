@@ -1,15 +1,14 @@
-import { requireActiveAccount } from "../services/doSignatureVerification";
-import { signatureFailure } from "../services/signatureError";
+import { registerDevice } from "../services/accounts";
+import { requireActiveAccount } from "../helpers/doSignatureVerification";
+import { signatureFailure } from "../helpers/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { createPublicKey } from "crypto";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
-import { doClubForOrigin } from "../services/doClubForOrigin";
-import { doEnsureClubMember } from "../services/doEnsureClubMember";
-import { doNewGuid } from "../services/doNewGuid";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { consumeOtp } from "../services/otpChallenge";
-import { doUpsertAuth } from "../services/doUpsertAuth";
+import { doClubForOrigin } from "../helpers/doClubForOrigin";
+import { doEnsureClubMember } from "../helpers/doEnsureClubMember";
+import { doGuidsToPrivate } from "../helpers/doGuidsToPrivate";
+import { consumeOtp } from "../helpers/otpChallenge";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
@@ -77,10 +76,9 @@ export async function userLogin(request: HttpRequest, context: InvocationContext
     } catch (error) {
         return signatureFailure(error);
     }
-    const deviceId = doNewGuid("device");
 
     if (club && await doEnsureClubMember(club.clubId, userId)) await doGuidsToPrivate();
-    await doUpsertAuth(userId, deviceId, { key });
+    const deviceId = await registerDevice(userId, key, context);
 
 
     return {
@@ -89,7 +87,7 @@ export async function userLogin(request: HttpRequest, context: InvocationContext
             success: true,
             message: user?.name ? `${user.name} signed in` : "Signed in",
             subject: userId,
-            data: { user_id: userId, device_id: deviceId }
+            result: { user_id: userId, device_id: deviceId }
         }
     };
 }

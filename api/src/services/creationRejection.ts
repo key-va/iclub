@@ -1,12 +1,13 @@
-import { beginRecovery, clearRecovery, migrateRecovery, readRecovery } from "./recovery";
-import { isSystemAdmin } from "./requestScope";
-import { isAdmin, isArchived, archivedResponse } from "./permissions";
+import { emitEvent } from "../helpers/emitEvent";
+import { beginRecovery, clearRecovery, migrateRecovery, readRecovery } from "../helpers/recovery";
+import { isSystemAdmin } from "../helpers/requestScope";
+import { isAdmin, isArchived, archivedResponse } from "../helpers/permissions";
 import type { HttpRequest, InvocationContext } from "@azure/functions";
 import { odata } from "@azure/data-tables";
-import { client, get, relations, reply, signedEntityRequest } from "./clubEntityRequests";
-import { deleteIfPresent, sendRejection, updateIfCurrent } from "./joinRejection";
-import { doGuidsToPrivate } from "./doGuidsToPrivate";
-import { withTeam } from "./teamActions";
+import { client, get, relations, reply, signedEntityRequest } from "../helpers/clubEntityRequests";
+import { deleteIfPresent, sendRejection, updateIfCurrent } from "../helpers/joinRejection";
+import { doGuidsToPrivate } from "../helpers/doGuidsToPrivate";
+import { withTeam } from "../helpers/teamActions";
 
 type EntityType = "ladder" | "group" | "comp" | "team";
 type Row = NonNullable<Awaited<ReturnType<typeof get>>>;
@@ -52,6 +53,7 @@ async function reject(
         return reply(409, "This creation request has already changed");
     if (saved) await clearRecovery("creation_rejection", id, saved.etag);
     await doGuidsToPrivate();
+    await emitEvent(context, { action: rejectCreation.name, subject: id });
     await sendRejection(
         id, String(entity.name), recipients,
         `Your pending request to create ${entity.name} was rejected. Please review the club rules or reach out to your club admin.`,

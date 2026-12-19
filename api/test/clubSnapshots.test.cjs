@@ -42,8 +42,8 @@ Module._load = function (id, ...args) {
     };
     return original.call(this, id, ...args);
 };
-const { doGuidsToPrivate } = require('../dist/src/services/doGuidsToPrivate');
-require('../dist/src/services/doClubForOrigin');
+const { doGuidsToPrivate } = require('../dist/src/helpers/doGuidsToPrivate');
+require('../dist/src/helpers/doClubForOrigin');
 require('../dist/src/index');
 const { entityGet, entityList } = require('../dist/src/functions/entity');
 Module._load = original;
@@ -56,6 +56,10 @@ test('each club exports its own graph and includes shared players without traver
         'round_team', 'round_comp', 'match_a', 'match_b', 'match_comp', 'pair_a', 'message_a',
         'user_shared', 'user_partner', 'user_sender', 'user_b', 'user_member', 'group_unowned',
         'league_a', 'season_a', 'round_league', 'match_league', 'user_league_entrant');
+    add('booking_a');
+    link('booking_a', 'club_a');
+    link('booking_a', 'match_a');
+    link('booking_a', 'user_shared', {role:'booked_by'});
     link('club_a', 'league_a');
     link('league_a', 'season_a', { number: 1 });
     link('season_a', 'user_league_entrant', { role: 'entrant' });
@@ -94,7 +98,9 @@ test('each club exports its own graph and includes shared players without traver
     assert.ok(a.some(row => row.pk === 'bot_shared' && row.rk === 'message_a'));
     assert.ok(!b.some(row => row.rk === 'message_a'));
     const ids = snapshot => snapshot.filter(({ pk }) => !pk.includes('_')).map(({ rk }) => rk).sort();
-    assert.deepEqual(ids(a), ['bot_shared', 'club_a', 'comp_a', 'group_a', 'ladder_a', 'league_a', 'match_a', 'match_comp',
+    assert.ok(!b.some(row => row.rk === 'booking_a' || row.pk === 'booking_a'));
+    assert.ok(a.some(row => row.pk === 'match_a' && row.rk === 'booking_a'));
+    assert.deepEqual(ids(a), ['booking_a', 'bot_shared', 'club_a', 'comp_a', 'group_a', 'ladder_a', 'league_a', 'match_a', 'match_comp',
         'match_league', 'message_a', 'pair_a', 'round_comp', 'round_league', 'round_team', 'season_a', 'team_a',
         'user_league_entrant', 'user_member', 'user_partner', 'user_sender', 'user_shared']);
     assert.deepEqual(a.find(row => row.rk === 'round_league' && row.pk === 'round'),
@@ -158,13 +164,13 @@ test('HTTP mutations return only the subject and its visible outgoing rows, isol
     ]);
     assert.deepEqual(b.jsonBody.data.map(row => row.rk), ['user_member', 'club_b']);
     assert.deepEqual((await invoke('https://a.example', success(), false)).jsonBody, a.jsonBody);
-    const team = await invoke('https://a.example', { ...success(), subject: 'team_a', data: { team_id: 'team_a' } });
+    const team = await invoke('https://a.example', { ...success(), subject: 'team_a', result: { team_id: 'team_a' } });
     assert.deepEqual(team.jsonBody.data.map(row => row.rk), ['team_a', 'club_a']);
-    assert.equal((await invoke('https://a.example', { ...success(), subject: 'team_b' })).jsonBody.data, undefined);
-    assert.equal((await invoke('https://a.example', { ...success(), subject: 'LOGIN' })).jsonBody.data, undefined);
-    assert.equal((await invoke('https://a.example', { success: false, subject: 'DEVICE_REVOKED' })).jsonBody.data, undefined);
+    assert.deepEqual((await invoke('https://a.example', { ...success(), subject: 'team_b' })).jsonBody.data, []);
+    assert.deepEqual((await invoke('https://a.example', { ...success(), subject: 'LOGIN' })).jsonBody.data, []);
+    assert.deepEqual((await invoke('https://a.example', { success: false, subject: 'DEVICE_REVOKED' })).jsonBody.data, []);
     const identity = { user_id: 'user_member', device_id: 'device_test' };
-    assert.deepEqual((await invoke('https://a.example', { ...success(), data: identity }, true, 'userLogin')).jsonBody.data, identity);
+    assert.deepEqual((await invoke('https://a.example', { ...success(), result: identity }, true, 'userLogin')).jsonBody.result, identity);
 });
 
 test('device signatures cannot read raw graph data', async () => {

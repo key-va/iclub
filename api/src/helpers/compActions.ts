@@ -541,7 +541,7 @@ export async function score(
     await saveRecovery("comp_result", id, { pending_result: JSON.stringify(pending) });
     await repairResult(id, pending, context);
     const message = forfeit ? "Match forfeited" : action === "correct" ? "Match score corrected" : "Match score submitted";
-    return reply(200, message, matchId);
+    return { recorded: reply(200, message, matchId) };
 }
 
 export type CompRequest = {

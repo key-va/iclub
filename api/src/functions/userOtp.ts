@@ -1,12 +1,12 @@
-import { errorDetails } from "../services/diagnostics";
-import { signatureFailure } from "../services/signatureError";
+import { errorDetails } from "../helpers/diagnostics";
+import { signatureFailure } from "../helpers/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
-import { OtpLimit, cancelOtp, emailChangeSubject, issueOtp, verifyOtp } from "../services/otpChallenge";
+import { OtpLimit, cancelOtp, emailChangeSubject, issueOtp, verifyOtp } from "../helpers/otpChallenge";
 
-import { doSignatureVerification } from "../services/doSignatureVerification";
-import { sendOtpEmail } from "../services/sendOtpEmail";
+import { doSignatureVerification } from "../helpers/doSignatureVerification";
+import { sendOtpEmail } from "../helpers/sendOtpEmail";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
 const storageAccount = resourceName(resourceSuffix.storageAccount);
@@ -108,7 +108,7 @@ export async function userOtp(request: HttpRequest, context: InvocationContext):
     return {
         status: 200,
         headers: { "Cache-Control": "no-store" },
-        jsonBody: { success: true, message: "Verification email sent", data: { exists: Boolean(user), challenge } }
+        jsonBody: { success: true, message: "Verification email sent", result: { exists: Boolean(user), challenge } }
     };
 }
 
@@ -140,7 +140,7 @@ export async function userOtpVerify(request: HttpRequest): Promise<HttpResponseI
     return {
         status: 200,
         headers: { "Cache-Control": "no-store" },
-        jsonBody: { success: true, message: "Code verified", data: { proof } }
+        jsonBody: { success: true, message: "Code verified", result: { proof } }
     };
 }
 

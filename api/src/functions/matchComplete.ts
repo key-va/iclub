@@ -1,14 +1,14 @@
-import { isSystemAdmin } from "../services/requestScope";
-import { isAdmin } from "../services/permissions";
-import { signatureFailure } from "../services/signatureError";
-import { notificationName } from "../services/notificationName";
-import { doCompetitorUsers } from "../services/doCompetitorUsers";
+import { isSystemAdmin } from "../helpers/requestScope";
+import { isAdmin } from "../helpers/permissions";
+import { signatureFailure } from "../helpers/signatureError";
+import { notificationName } from "../helpers/notificationName";
+import { doCompetitorUsers } from "../helpers/doCompetitorUsers";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
-import { doSignatureVerification } from "../services/doSignatureVerification";
-import { doCompleteMatch } from "../services/doCompleteMatch";
-import { doSendPush } from "../services/doSendPush";
+import { doSignatureVerification } from "../helpers/doSignatureVerification";
+import { completeMatch } from "../services/completeMatch";
+import { doSendPush } from "../helpers/doSendPush";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
@@ -123,7 +123,7 @@ export async function matchComplete(request: HttpRequest, context: InvocationCon
     }
 
     // 3. Apply the result
-    const result = await doCompleteMatch(
+    const result = await completeMatch(
         { matchId, challengerScore, defenderScore },
         context
     );
@@ -144,7 +144,7 @@ export async function matchComplete(request: HttpRequest, context: InvocationCon
 
     return {
         status: 200,
-        jsonBody: { success: true, message: result.message, subject: matchId, data: { match_id: matchId } }
+        jsonBody: { success: true, message: result.message, subject: matchId, result: { match_id: matchId } }
     };
 }
 

@@ -1,12 +1,13 @@
-import { isSystemAdmin } from "../services/requestScope";
-import { errorDetails } from "../services/diagnostics";
-import { signatureFailure } from "../services/signatureError";
+import { doGuidsToPrivate } from "../helpers/doGuidsToPrivate";
+import { setRoundRole } from "../services/publish";
+import { isSystemAdmin } from "../helpers/requestScope";
+import { errorDetails } from "../helpers/diagnostics";
+import { signatureFailure } from "../helpers/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
-import { get, locked, push, relations, reply } from "../services/teamActions";
-import { doSignatureVerification } from "../services/doSignatureVerification";
-import { doUpsertRelation } from "../services/doUpsertRelation";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { isTeamAdmin, isTeamMember } from "../services/teamRelations";
+import { get, locked, push, relations, reply } from "../helpers/teamActions";
+import { doSignatureVerification } from "../helpers/doSignatureVerification";
+import { doUpsertRelation } from "../helpers/doUpsertRelation";
+import { isTeamAdmin, isTeamMember } from "../helpers/teamRelations";
 
 export async function roundRole(
     request: HttpRequest,
@@ -119,7 +120,7 @@ export async function roundRole(
                     ? await get("user", user)
                     : undefined;
             await doUpsertRelation(id, user, { role });
-            await doGuidsToPrivate();
+            await setRoundRole(context, id);
             const roundName =
                 currentRound.ext_stage ??
                 `Round ${currentRound.ext_number ?? currentRound.number}`;

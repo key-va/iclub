@@ -1,15 +1,15 @@
-import { recordTarget } from "../services/requestScope";
+import { createClub } from "../services/publish";
+import { recordTarget } from "../helpers/requestScope";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
 import sharp from "sharp";
-import { doBotVerification } from "../services/doSignatureVerification";
-import { doNewGuid } from "../services/doNewGuid";
-import { doUpsertEntity } from "../services/doUpsertEntity";
-import { doUpsertRelation } from "../services/doUpsertRelation";
-import { doAssetToPublic } from "../services/doAssetToPublic";
-import { doAssetFromPublic } from "../services/doAssetFromPublic";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
+import { doBotVerification } from "../helpers/doSignatureVerification";
+import { doNewGuid } from "../helpers/doNewGuid";
+import { doUpsertEntity } from "../helpers/doUpsertEntity";
+import { doUpsertRelation } from "../helpers/doUpsertRelation";
+import { doAssetToPublic } from "../helpers/doAssetToPublic";
+import { doAssetFromPublic } from "../helpers/doAssetFromPublic";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
 const client = new TableClient(`https://${resourceName(resourceSuffix.storageAccount)}.table.core.windows.net`, "guids", new DefaultAzureCredential());
@@ -51,7 +51,7 @@ export async function clubCreate(request: HttpRequest, context: InvocationContex
         throw error;
     }
     for await (const row of client.listEntities({ queryOptions: { filter: odata`PartitionKey eq ${"club"} and url eq ${hostname}` } })) {
-        return { status: 409, jsonBody: { success: false, message: "Another club already uses this domain", subject: "CLUB_HOSTNAME_TAKEN", data: { club_id: row.rowKey } } };
+        return { status: 409, jsonBody: { success: false, message: "Another club already uses this domain", subject: "CLUB_HOSTNAME_TAKEN", result: { club_id: row.rowKey } } };
     }
 
     let pngs: Buffer[];
@@ -82,14 +82,14 @@ export async function clubCreate(request: HttpRequest, context: InvocationContex
             })
         ]);
         context.error("Club creation failed before publication", clubId);
-        return { status: 500, jsonBody: { success: false, message: "Club creation failed", subject: "CLUB_CREATION_FAILED", data: { club_id: clubId } } };
+        return { status: 500, jsonBody: { success: false, message: "Club creation failed", subject: "CLUB_CREATION_FAILED", result: { club_id: clubId } } };
     }
-    try { await doGuidsToPrivate(); }
+    try { await createClub(context, clubId); }
     catch {
         context.error("Club created but club snapshot export failed", clubId);
-        return { status: 503, jsonBody: { success: false, message: "Club created, but publication failed. Republish the club data before trying again", subject: "CLUB_EXPORT_FAILED", data: { club_id: clubId, created: true } } };
+        return { status: 503, jsonBody: { success: false, message: "Club created, but publication failed. Republish the club data before trying again", subject: "CLUB_EXPORT_FAILED", result: { club_id: clubId, created: true } } };
     }
-    return { status: 201, jsonBody: { success: true, message: `Club ${name.trim()} created`, subject: clubId, data: { club_id: clubId, admin_user_id, assets: assets.map(asset => asset.name) } } };
+    return { status: 201, jsonBody: { success: true, message: `Club ${name.trim()} created`, subject: clubId, result: { club_id: clubId, admin_user_id, assets: assets.map(asset => asset.name) } } };
 }
 
 app.http("clubCreate", { methods: ["POST"], route: "club/create", authLevel: "anonymous", handler: clubCreate });

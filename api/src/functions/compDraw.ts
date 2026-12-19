@@ -1,8 +1,9 @@
-import { acquireGuard } from "../services/operationGuard";
-import { migrateRecovery, readRecovery } from "../services/recovery";
+import { drawCompetition } from "../services/competition";
+import { acquireGuard } from "../helpers/operationGuard";
+import { migrateRecovery, readRecovery } from "../helpers/recovery";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { doUpsertRelation } from "../services/doUpsertRelation";
-import { withComp, entrantRows, client, get, entryLinks as competitionEntries, migrateComp, mirrorEntry, props, publishDraw, repairResult, reply, startDraw } from "../services/compActions";
+import { doUpsertRelation } from "../helpers/doUpsertRelation";
+import { withComp, entrantRows, client, get, entryLinks as competitionEntries, migrateComp, mirrorEntry, props, publishDraw, repairResult, reply } from "../helpers/compActions";
 
 export async function compDraw(request: HttpRequest, context: InvocationContext) {
     return withComp(request, context, async ({ id, elim, admin, members, renewGuard }) => {
@@ -35,7 +36,7 @@ async function finishDraw(id: string, elim: CompRow, entrants: CompRow[], member
         else
             await mirrorEntry(member);
     }
-    await startDraw(elim, entrants, renewGuard);
+    await drawCompetition(context, elim, entrants, renewGuard);
     await publishDraw(id, context, renewGuard);
 }
 

@@ -1,8 +1,8 @@
-import { isSystemAdmin } from "../services/requestScope";
-import { isAdmin, isArchived, archivedResponse } from "../services/permissions";
+import { isSystemAdmin } from "../helpers/requestScope";
+import { isAdmin, isArchived, archivedResponse } from "../helpers/permissions";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { rejectJoin } from "../services/joinRejection";
-import { get, reply, signedEntityRequest } from "../services/clubEntityRequests";
+import { rejectJoin } from "../services/rejectJoin";
+import { get, reply, signedEntityRequest } from "../helpers/clubEntityRequests";
 
 export async function ladderReject(request: HttpRequest, context: InvocationContext) {
     const signed = await signedEntityRequest(request, context, "ladder");

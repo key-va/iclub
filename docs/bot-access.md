@@ -62,3 +62,11 @@ Ladder, group, competition and league creation require a registered `Origin` for
 - `system/about` and `system/manifest` remain public; they do not return the bot key.
 - OTP, login and signup remain public entry flows.
 - Missing/empty/unresolved vault references disable bot access. `SYSTEM_BOT_SECRET` is no longer accepted. Credentials are compared without logging their values.
+
+## API responses and service events
+
+Request signing and request `data` are unchanged. Deploy the app and API together. Standard JSON responses include `invocation_id`, route `action`, `subject`, nullable `target`, `success`, `message` and `data`. A successful web manifest remains a browser manifest.
+
+Response `data` is an array of graph rows or `[]`. The app refreshes its club snapshot separately. Read endpoint-specific values from `result`, including login and registration IDs, OTP challenges and proofs, device counts, branding, blob grants, club provisioning, backup and restore summaries, ladder ranks, match and message IDs, court options and booking details, team discovery and sync results.
+
+The activity log omits both payloads. A service sends a separate event to this environment's Logic App after a committed change. For example, account creation and device registration produce `createUser` and `registerDevice` with the same API invocation ID. Events contain only `timestamp`, `invocation_id`, `caller_id`, the service name in `action`, `subject`, `target`, `success` and `data` (currently an empty array). The Logic App accepts events without performing an integration. Delivery is best effort after locks are released. Delivery errors do not undo operations.

@@ -18,14 +18,14 @@ export const client = new TableClient(
 export const reply = (
     status: number,
     message: string,
-    data?: object,
+    result?: object,
     subject?: string,
 ): HttpResponseInit & { status: number } => ({
     status,
     jsonBody: {
         success: status < 400,
         message,
-        ...(data ? { data } : {}),
+        ...(result ? { result } : {}),
         ...(subject ? { subject } : {}),
     },
 });

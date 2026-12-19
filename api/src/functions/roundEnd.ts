@@ -1,9 +1,9 @@
-import { createManualRound, doEnsureRoundUsers } from "../services/doSyncTeam";
-import { isSystemAdmin } from "../services/requestScope";
+import { createManualRound, doEnsureRoundUsers } from "../helpers/doSyncTeam";
+import { endRound } from "../services/publish";
+import { isSystemAdmin } from "../helpers/requestScope";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { client, get, locked, relations, reply, runTeamOperation, teamRequest } from "../services/teamActions";
-import { isTeamAdmin } from "../services/teamRelations";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
+import { client, get, locked, relations, reply, runTeamOperation, teamRequest } from "../helpers/teamActions";
+import { isTeamAdmin } from "../helpers/teamRelations";
 
 export async function roundEnd(request: HttpRequest, context: InvocationContext) {
     const input = await teamRequest(request, context);
@@ -40,7 +40,7 @@ export async function roundEnd(request: HttpRequest, context: InvocationContext)
                 }
                 await client.updateEntity({ partitionKey: "round", rowKey: id, state: "complete" }, "Merge");
             }
-            await doGuidsToPrivate(clubId);
+            await endRound(context, id, clubId);
             return reply(200, "Round ended", undefined, id);
         });
     });

@@ -69,9 +69,9 @@ Module._load=function(id){
  if(id.endsWith('/doAssetFromPublic'))return {doAssetFromPublic:async()=>{}};
  return original.apply(this,arguments);
 };
-const {doSignatureVerification,doBotVerification,buildSignedMessage}=require('../dist/src/services/doSignatureVerification');
+const {doSignatureVerification,doBotVerification,buildSignedMessage}=require('../dist/src/helpers/doSignatureVerification');
 const {systemBackup,backupName}=require('../dist/src/functions/systemBackup');
-const {enterGraph}=require('../dist/src/services/graphMaintenance');
+const {enterGraph}=require('../dist/src/helpers/graphMaintenance');
 const {systemRestore}=require('../dist/src/functions/systemRestore');
 const {systemAbout}=require('../dist/src/functions/systemAbout');
 const {systemManifest}=require('../dist/src/functions/systemManifest');
@@ -82,8 +82,8 @@ beforeEach(()=>{Object.values(stores).forEach(s=>s.clear());deletes=exportsCount
 after(()=>Module._load=original);
 const { entityGet, entityList } = require('../dist/src/functions/entity');
 const { ladderParticipantActive } = require('../dist/src/functions/ladderParticipantActive');
-const { requestClub } = require('../dist/src/services/requestClub');
-const { requestScope } = require('../dist/src/services/requestScope');
+const { requestClub } = require('../dist/src/helpers/requestClub');
+const { requestScope } = require('../dist/src/helpers/requestScope');
 const botRequest = (data, caller_id = botId, signature = botKey) => ({
     params: { ladder_id: 'ladder_a' }, headers: new Headers(),
     json: async () => ({ caller_id, signature, data })
@@ -285,19 +285,19 @@ test('restore retries after failed deletion and keeps partition batches bounded'
 });
 test('about and manifest remain public and never expose the bot key',async()=>{
  seed('guids','club','club_next',{name:'Next Club',url:'next.intra.club',foreground:'#00BFFF',background:'#B67233',suburb:'Example',team_request_until:123});
- const about=await systemAbout({headers:new Headers()});assert.equal(about.status,200);assert.equal(about.jsonBody.data.version,'261212');assert.deepEqual(Object.keys(about.jsonBody.data).sort(),['WEB_PUSH_PUBLIC_KEY','version']);assert.equal('ONESIGNAL_APP_ID' in about.jsonBody.data,false);assert.equal(JSON.stringify(about).includes(botKey),false);
+ const about=await systemAbout({headers:new Headers()});assert.equal(about.status,200);assert.equal(about.jsonBody.result.version,'261212');assert.deepEqual(Object.keys(about.jsonBody.result).sort(),['WEB_PUSH_PUBLIC_KEY','version']);assert.equal('ONESIGNAL_APP_ID' in about.jsonBody.result,false);assert.equal(JSON.stringify(about).includes(botKey),false);
  const branded=await systemAbout({headers:new Headers({origin:'https://next.intra.club'})});
- assert.equal(branded.jsonBody.data.club.clubId,'club_next');
- assert.equal(branded.jsonBody.data.club.background,'#B67233');
- assert.equal(branded.jsonBody.data.club.entity.suburb,'Example');
- assert.equal(branded.jsonBody.data.club.entity.team_request_until,undefined);
- assert.equal('counts' in branded.jsonBody.data,false);
+ assert.equal(branded.jsonBody.result.club.clubId,'club_next');
+ assert.equal(branded.jsonBody.result.club.background,'#B67233');
+ assert.equal(branded.jsonBody.result.club.entity.suburb,'Example');
+ assert.equal(branded.jsonBody.result.club.entity.team_request_until,undefined);
+ assert.equal('counts' in branded.jsonBody.result,false);
  const manifest=await systemManifest({query:new URLSearchParams({origin:'https://next.intra.club'})});assert.equal(manifest.status,200);assert.equal(JSON.stringify(manifest).includes(botKey),false);
 });
 test('only the verified bootstrap bot can administer a ladder without a device or relation',async()=>{
  seed('guids','ladder','ladder_test',{name:'Test'});
  const request={params:{ladder_id:'ladder_test'},url:'https://api.example/api/ladder/ladder_test/delete',json:async()=>({caller_id:botId,signature:botKey})};
- const { requestScope, isSystemAdmin }=require('../dist/src/services/requestScope');
+ const { requestScope, isSystemAdmin }=require('../dist/src/helpers/requestScope');
  for(const body of [{caller_id:'bot_other',signature:botKey},{caller_id:botId,signature:'wrong'}]){
    await requestScope.run({},async()=>{
      assert.notEqual((await ladderDelete({...request,json:async()=>body},context)).status,200);
@@ -321,7 +321,7 @@ test('Sydney rotation uses a raw full-table array and restore consumes only the 
   ...relation('club_a','ladder_a'),{pk:'user',rk:'user_b'},...relation('club_b','user_b')]);
  const result=await backup();
  assert.equal(result.status,200);
- const {name,count}=result.jsonBody.data;
+ const {name,count}=result.jsonBody.result;
  const rows=restoreFiles.get(name);
  assert.equal(count,8);
  assert.equal(rows.length,count);

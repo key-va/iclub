@@ -11,14 +11,14 @@ import {
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
-import { doSignatureVerification } from "../services/doSignatureVerification";
-import { doNewGuid } from "../services/doNewGuid";
-import { doUpsertEntity } from "../services/doUpsertEntity";
-import { doUpsertRelation } from "../services/doUpsertRelation";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { requestClub } from "../services/requestClub";
-import { doAssetToPublic } from "../services/doAssetToPublic";
-import { doSendPush } from "../services/doSendPush";
+import { doSignatureVerification } from "./doSignatureVerification";
+import { doNewGuid } from "./doNewGuid";
+import { doUpsertEntity } from "./doUpsertEntity";
+import { doUpsertRelation } from "./doUpsertRelation";
+import { doGuidsToPrivate } from "./doGuidsToPrivate";
+import { requestClub } from "./requestClub";
+import { doAssetToPublic } from "./doAssetToPublic";
+import { doSendPush } from "./doSendPush";
 
 export const client = new TableClient(
     `https://${resourceName(resourceSuffix.storageAccount)}.table.core.windows.net`,
@@ -156,7 +156,7 @@ export function entityEdits(data: Record<string, unknown>, creating: boolean, is
     return { name, image };
 }
 
-export async function createEntityRequest(request: HttpRequest, context: InvocationContext, type: EntityType) {
+export async function createEntityRequest(request: HttpRequest, context: InvocationContext, type: EntityType, published: (id: string) => Promise<void>) {
     const signed = await signedEntityRequest(request, context, type);
     if ("status" in signed) return signed;
     const { data, caller, caller_id, notify } = signed;
@@ -195,6 +195,7 @@ export async function createEntityRequest(request: HttpRequest, context: Invocat
         ...(type === "comp" ? { comp_system: data.comp_system ?? data.competition_type, format: data.format ?? "singles", match_format: data.match_format ?? defaultMatchFormat } : {}),
     });
     await doGuidsToPrivate();
+    await published(id);
     const admins = (await relations(club.clubId))
         .filter(
             (row) =>
@@ -242,7 +243,7 @@ export async function withGroup(request: HttpRequest, context: InvocationContext
     return run(input);
 }
 
-export async function activateEntityRequest(request: HttpRequest, context: InvocationContext, type: EntityType) {
+export async function activateEntityRequest(request: HttpRequest, context: InvocationContext, type: EntityType, published: (id: string) => Promise<void>) {
     const input = await loadEntityRequest(request, context, type);
     if ("status" in input) return input;
     const { id, group, links, caller_id, notify } = input;
@@ -260,6 +261,7 @@ export async function activateEntityRequest(request: HttpRequest, context: Invoc
         { etag: group.etag },
     );
     await doGuidsToPrivate();
+    await published(id);
     await notify(
         links
             .filter(

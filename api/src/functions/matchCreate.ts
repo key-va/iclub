@@ -1,18 +1,18 @@
-import { isSystemAdmin } from "../services/requestScope";
-import { errorDetails } from "../services/diagnostics";
-import { isAdmin, isParticipant, isArchived, archivedResponse } from "../services/permissions";
-import { signatureFailure } from "../services/signatureError";
-import { doCompetitorUsers } from "../services/doCompetitorUsers";
+import { createMatch } from "../services/publish";
+import { isSystemAdmin } from "../helpers/requestScope";
+import { errorDetails } from "../helpers/diagnostics";
+import { isAdmin, isParticipant, isArchived, archivedResponse } from "../helpers/permissions";
+import { signatureFailure } from "../helpers/signatureError";
+import { doCompetitorUsers } from "../helpers/doCompetitorUsers";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, TransactionAction, odata } from "@azure/data-tables";
-import { doSignatureVerification } from "../services/doSignatureVerification";
-import { doNewGuid } from "../services/doNewGuid";
-import { doUpsertEntity } from "../services/doUpsertEntity";
-import { findOwningClub } from "../services/findOwningClub";
-import { doUpsertRelation } from "../services/doUpsertRelation";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { doSendPush } from "../services/doSendPush";
+import { doSignatureVerification } from "../helpers/doSignatureVerification";
+import { doNewGuid } from "../helpers/doNewGuid";
+import { doUpsertEntity } from "../helpers/doUpsertEntity";
+import { findOwningClub } from "../helpers/findOwningClub";
+import { doUpsertRelation } from "../helpers/doUpsertRelation";
+import { doSendPush } from "../helpers/doSendPush";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
@@ -239,7 +239,7 @@ export async function matchCreate(request: HttpRequest, context: InvocationConte
         }
     }
 
-    await doGuidsToPrivate();
+    await createMatch(context, matchId);
 
     await doSendPush({
         userIds: defenderUsers,
@@ -258,7 +258,7 @@ export async function matchCreate(request: HttpRequest, context: InvocationConte
             success: true,
             message: `Match ${name} created`,
             subject: matchId,
-            data: { match_id: matchId }
+            result: { match_id: matchId }
         }
     };
 }

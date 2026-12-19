@@ -1,12 +1,12 @@
-import { app, HttpRequest } from "@azure/functions";
-import { client, get, reply } from "../services/clubEntityRequests";
-import { doBotVerification } from "../services/doSignatureVerification";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { findOwningClub } from "../services/findOwningClub";
-import { acquireGuard } from "../services/operationGuard";
-import { recordTarget } from "../services/requestScope";
+import { activateParticipant } from "../services/publish";
+import { app, HttpRequest, InvocationContext } from "@azure/functions";
+import { client, get, reply } from "../helpers/clubEntityRequests";
+import { doBotVerification } from "../helpers/doSignatureVerification";
+import { findOwningClub } from "../helpers/findOwningClub";
+import { acquireGuard } from "../helpers/operationGuard";
+import { recordTarget } from "../helpers/requestScope";
 
-export async function ladderParticipantActive(request: HttpRequest) {
+export async function ladderParticipantActive(request: HttpRequest, context: InvocationContext) {
     const body = await request.json().catch(() => null) as {
         caller_id?: string; signature?: string;
         data?: { participant_id?: string };
@@ -41,7 +41,7 @@ export async function ladderParticipantActive(request: HttpRequest) {
         // Protect the state check against a concurrent change to away.
         await client.updateEntity({ partitionKey: id, rowKey: participant, state: "active" }, "Merge", { etag: forward.etag });
         await client.updateEntity({ partitionKey: participant, rowKey: id, state: "active" }, "Merge", { etag: reverse.etag });
-        await doGuidsToPrivate(club);
+        await activateParticipant(context, id, club);
         return reply(200, "Participant is active", id);
     } catch (error: any) {
         if (error?.statusCode === 412) return reply(409, "Participant changed");

@@ -1,13 +1,13 @@
-import { isSystemAdmin } from "../services/requestScope";
-import { bootstrapUser, departAccount } from "../services/accountDeparture";
-import { signatureFailure } from "../services/signatureError";
+import { deleteUser } from "../services/publish";
+import { isSystemAdmin } from "../helpers/requestScope";
+import { bootstrapUser, departAccount } from "./accountDeparture";
+import { signatureFailure } from "../helpers/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
-import { doSignatureVerification } from "../services/doSignatureVerification";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { doUpsertEntity } from "../services/doUpsertEntity";
-import { doAssetToPublic } from "../services/doAssetToPublic";
+import { doSignatureVerification } from "../helpers/doSignatureVerification";
+import { doUpsertEntity } from "../helpers/doUpsertEntity";
+import { doAssetToPublic } from "../helpers/doAssetToPublic";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
@@ -86,7 +86,7 @@ export async function userDelete(request: HttpRequest, context: InvocationContex
     await authsClient.deleteEntity("user", userId);
 
     // 5. Publish
-    await doGuidsToPrivate();
+    await deleteUser(context, userId);
 
     context.log(`Removed user ${userId}`);
 

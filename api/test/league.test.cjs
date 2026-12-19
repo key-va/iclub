@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const Module = require('node:module');
 process.env.RESOURCE_GROUP_PREFIX = 'test';
 const { recovery } = require("./guardFixture.cjs");
-const { drawDivisions, leagueRounds, leagueBoundaryReached } = require('../dist/src/services/leagueSchedule');
+const { drawDivisions, leagueRounds, leagueBoundaryReached } = require('../dist/src/helpers/leagueSchedule');
 
 const roster = count => Array.from({ length: count }, (_, index) => ({ id: `user_${index}`, division: 1 }));
 
@@ -90,7 +90,7 @@ Module._load = function (id, ...args) {
     if (id.endsWith('/doUpsertRelation')) return { doUpsertRelation: link };
     return original.call(this, id, ...args);
 };
-const { currentLeagueSeason } = require('../dist/src/services/advanceLeagueSchedule');
+const { currentLeagueSeason } = require('../dist/src/helpers/advanceLeagueSchedule');
 const { leagueAction, advanceDueLeagueRounds } = require('../dist/src/functions/league');
 Module._load = original;
 const context = { warn() {} };

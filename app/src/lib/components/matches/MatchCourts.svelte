@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { confirmedBooking } from './matchRules.ts';
 	import ActionConfirmation from '../ActionConfirmation.svelte';
 	import { bookMatchCourt, cancelMatchCourt, type CourtAvailability } from '#lib/stores/remote.ts';
 	import type { GuidRow } from '#lib/stores/guids.ts';
@@ -8,6 +9,7 @@
 		search?: { date: string; availability: CourtAvailability };
 		onBookingChanged: () => void;
 	} = $props();
+	const booking = $derived(confirmedBooking(match));
 	const weekday = new Intl.DateTimeFormat('en-AU', { weekday: 'long', timeZone: 'UTC' });
 
 	function timeLabel(minutes: number) {
@@ -16,16 +18,16 @@
 	}
 </script>
 
-{#if match.court_booking_summary}
-	{@const reference = match.court_booking_reference}
+{#if booking}
+	{@const reference = booking.reference}
 	<div class="row right">
 		<p class="truncate">
 			<strong>Court Booked</strong><br />
-			<span class="description row-description">{match.court_booking_summary}</span>
+			<span class="description row-description">{booking.summary}</span>
 		</p>
 		{#if canManage && typeof reference === 'string' && reference}
 			<ActionConfirmation inline hideArrow name="×" label="Cancel court booking" navigate={false}
-				message={`Cancel the booking for ${match.court_booking_summary}?`}
+				message={`Cancel the booking for ${booking.summary}?`}
 				action={() => cancelMatchCourt(match.rk, reference)}
 				onsuccess={onBookingChanged} />
 		{/if}

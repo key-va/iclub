@@ -1,16 +1,16 @@
-import { signatureFailure } from "../services/signatureError";
+import { createLadder } from "../services/publish";
+import { signatureFailure } from "../helpers/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
-import { doSignatureVerification } from "../services/doSignatureVerification";
-import { doNewGuid } from "../services/doNewGuid";
-import { doUpsertEntity } from "../services/doUpsertEntity";
-import { doUpsertRelation } from "../services/doUpsertRelation";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { doAssetToPublic } from "../services/doAssetToPublic";
-import { requestClub } from "../services/requestClub";
-import { defaultMatchFormat, matchFormats } from "../services/matchFormats";
-import { doSendPush } from "../services/doSendPush";
+import { doSignatureVerification } from "../helpers/doSignatureVerification";
+import { doNewGuid } from "../helpers/doNewGuid";
+import { doUpsertEntity } from "../helpers/doUpsertEntity";
+import { doUpsertRelation } from "../helpers/doUpsertRelation";
+import { doAssetToPublic } from "../helpers/doAssetToPublic";
+import { requestClub } from "../helpers/requestClub";
+import { defaultMatchFormat, matchFormats } from "../helpers/matchFormats";
+import { doSendPush } from "../helpers/doSendPush";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
@@ -139,7 +139,7 @@ export async function ladderCreate(request: HttpRequest, context: InvocationCont
     await doUpsertRelation(ladderId, caller_id, { is_admin: true });
 
     // 4. Publish
-    await doGuidsToPrivate();
+    await createLadder(context, ladderId);
 
     // Ask the club admins to approve the new ladder
     const clubAdmins: string[] = [];
@@ -179,7 +179,7 @@ export async function ladderCreate(request: HttpRequest, context: InvocationCont
             success: true,
             message: `Ladder ${name} created`,
             subject: ladderId,
-            data: { ladder_id: ladderId }
+            result: { ladder_id: ladderId }
         }
     };
 }

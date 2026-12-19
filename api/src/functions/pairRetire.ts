@@ -1,16 +1,16 @@
-import { isSystemAdmin } from "../services/requestScope";
-import { isAdmin, isParticipant, isArchived, archivedResponse } from "../services/permissions";
-import { signatureFailure } from "../services/signatureError";
-import { notificationName } from "../services/notificationName";
+import { retirePair } from "../services/publish";
+import { isSystemAdmin } from "../helpers/requestScope";
+import { isAdmin, isParticipant, isArchived, archivedResponse } from "../helpers/permissions";
+import { signatureFailure } from "../helpers/signatureError";
+import { notificationName } from "../helpers/notificationName";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
-import { doSignatureVerification } from "../services/doSignatureVerification";
-import { doUpsertRelation } from "../services/doUpsertRelation";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { doCompleteMatch } from "../services/doCompleteMatch";
-import { doCompetitorUsers } from "../services/doCompetitorUsers";
-import { doSendPush } from "../services/doSendPush";
+import { doSignatureVerification } from "../helpers/doSignatureVerification";
+import { doUpsertRelation } from "../helpers/doUpsertRelation";
+import { completeMatch } from "../services/completeMatch";
+import { doCompetitorUsers } from "../helpers/doCompetitorUsers";
+import { doSendPush } from "../helpers/doSendPush";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
 const client = new TableClient(`https://${resourceName(resourceSuffix.storageAccount)}.table.core.windows.net`, "guids", new DefaultAzureCredential());
@@ -56,7 +56,7 @@ export async function pairRetire(request: HttpRequest, context: InvocationContex
         const matchId = link.rowKey!;
         const match = await row("match", matchId);
         if (match?.state !== "pending" && match?.state !== "active") continue;
-        const result = await doCompleteMatch({ matchId, forfeiterId: pairId }, context);
+        const result = await completeMatch({ matchId, forfeiterId: pairId }, context);
         if (!result.ok) return { status: result.status, jsonBody: { success: false, message: result.message } };
         await doSendPush({ userIds: result.userIds!, exceptUserId: caller_id, heading: result.matchName!,
             content: `${callerName} retired. Match forfeited.`, path: `match/${matchId}`, collapseId: matchId }, context);
@@ -76,7 +76,7 @@ export async function pairRetire(request: HttpRequest, context: InvocationContex
         const { rank, points, ...membership } = attributes(await row(ladderId, userId) ?? {});
         await doUpsertRelation(ladderId, userId, { ...membership, is_participant: false, state: "pending" });
     }
-    await doGuidsToPrivate();
+    await retirePair(context, pairId);
     await doSendPush({ userIds: users, exceptUserId: caller_id, heading: String(ladder?.name ?? "Ladder"),
         content: `${callerName} retired. You are waiting to be paired again.`, path: `ladder/${ladderId}`, collapseId: pairId }, context);
     return { status: 200, jsonBody: { success: true, message: "Pair retired. Both players returned to pending status", subject: ladderId } };

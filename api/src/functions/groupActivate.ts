@@ -1,8 +1,8 @@
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { activateEntityRequest } from "../services/clubEntityRequests";
+import { activateEntity } from "../services/entities";
 
 export async function groupActivate(request: HttpRequest, context: InvocationContext) {
-    return activateEntityRequest(request, context, "group");
+    return activateEntity(request, context, "group");
 }
 
 app.http("groupActivate", {

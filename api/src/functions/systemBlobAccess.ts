@@ -1,8 +1,8 @@
-import { signatureFailure } from "../services/signatureError";
+import { signatureFailure } from "../helpers/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { BlobServiceClient, ContainerSASPermissions, generateBlobSASQueryParameters, SASProtocol } from "@azure/storage-blob";
-import { doSignatureVerification } from "../services/doSignatureVerification";
+import { doSignatureVerification } from "../helpers/doSignatureVerification";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
 const account = resourceName(resourceSuffix.storageAccount);
@@ -39,7 +39,7 @@ export async function systemBlobAccess(request: HttpRequest, context: Invocation
             protocol: SASProtocol.Https,
             expiresOn
         }, key, account).toString();
-        return { status: 200, headers, jsonBody: { success: true, data: { sas, expires: expiresOn.getTime() } } };
+        return { status: 200, headers, jsonBody: { success: true, message: "Data access granted", result: { sas, expires: expiresOn.getTime() } } };
     } catch {
         context.error("Blob access issuance failed");
         return { status: 503, headers, jsonBody: { success: false, message: "Club data is temporarily unavailable" } };
