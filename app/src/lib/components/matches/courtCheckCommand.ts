@@ -1,15 +1,10 @@
-const prefix = /^bot-please-check(?:\s|$)/i;
 const weekdays = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const melbourneDate = new Intl.DateTimeFormat('sv-SE', {
 	timeZone: 'Australia/Melbourne', year: 'numeric', month: '2-digit', day: '2-digit'
 });
 
-export function isCourtCheckCommand(text: string) {
-	return prefix.test(text);
-}
-
 export function parseCourtCheckCommand(text: string, now = new Date()) {
-	const command = text.replace(prefix, '').trim().toLowerCase();
+	const command = text.trim().toLowerCase().replace(/^on\s+/, '');
 	const parsed = /^(today|tomorrow|(?:next\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|\d{4}-\d{2}-\d{2})\s+(?:(after|at)\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/.exec(command);
 	if (!parsed) return undefined;
 
