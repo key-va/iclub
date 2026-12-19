@@ -216,26 +216,45 @@ test('admin may retire a pair without matches; retirement preserves completed ma
     assert.deepEqual(get(id,'pair_top'),old);assert.equal(get(L,'pair_bottom').rank,1);mirrored();
 });
 
-test('scheduled processing handles doubles deadlines, bot pushes and cooling release',async()=>{
-    doubles();const id=await challenge();get('match',id).timestamp=new Date(Date.now()-3*86400000);
-    assert.equal((await doFindDueMatches('pending'))[0].defenderId,'pair_top');
-    await batch({},context);assert.equal(get('match',id).state,'complete');
-    assert.equal(activity[0].action,'match/forfeit');
-    assert.equal(activity[0].partitionKey,'bot_0000-00-00_00-00-00_bootstrap00b');
-    assert.equal(activity[0].invocation_id,'timer-1');
-    assert.equal(activity[0].target,id);
-    assert.equal(activity[0].success,true);
-    assert.equal(get(id,'pair_top').result,'forfeiter');assert.deepEqual(new Set(pushes.at(-1).userIds),new Set([A,B,C,D]));
-    get(L,'pair_top').timestamp=new Date(Date.now()-3*86400000);await batch({},context);assert.equal(get(L,'pair_top').state,'active');mirrored();
-    assert.ok(activity.some(row=>row.action==='ladder/release' && row.target==='pair_top' && row.subject===L));
-});
-
-test('active doubles matches expire after play period; 24-hour warnings target four players',async()=>{
-    doubles();const id=await challenge();await call(matchAccept,B,undefined,{match_id:id});
-    get('match',id).timestamp=new Date(Date.now()-(9*24-23.5)*3600000);await batch({},context);
-    assert.equal(get('match',id).state,'active');assert.ok(activity.some(row=>row.action==='match/warn' && row.target===id));assert.match(pushes.at(-1).content,/warning/);assert.equal(pushes.at(-1).userIds.length,4);
-    get('match',id).timestamp=new Date(Date.now()-10*86400000);await batch({},context);assert.equal(get('match',id).state,'complete');
-});
+for (const [state, days, verb] of [['pending',2,'accept'], ['active',9,'complete']]) {
+    test(state+' ladder match warns at 24 hours and silently awards the challenger a win at expiry', async()=>{
+        doubles();
+        const id=await challenge();
+        if (state==='active') await call(matchAccept,B,undefined,{match_id:id});
+        const messages=()=>[...rows.values()].filter(row=>row.partitionKey==='message').map(row=>row.name);
+        const runAt=async hoursLeft=>{
+            get('match',id).timestamp=new Date(Date.now()-(days*24-hoursLeft)*3600000);
+            await batch({},context);
+        };
+        pushes.length=0;
+        await runAt(24.5);
+        assert.deepEqual(messages(),[]);
+        await runAt(24);
+        const warning='Time violation warning, 24 hours remain to '+verb+' this match';
+        assert.deepEqual(messages(),[warning]);
+        assert.equal(get('match',id).state,state);
+        assert.deepEqual(new Set(pushes.at(-1).userIds),new Set([A,B,C,D]));
+        assert.ok(activity.some(row=>row.action==='match/warn' && row.target===id));
+        await runAt(23);
+        await runAt(12);
+        await runAt(0);
+        assert.equal(get('match',id).state,'complete');
+        assert.equal(get(id,'pair_top').result,'forfeiter');
+        assert.equal(get(id,'pair_bottom').result,'winner');
+        assert.deepEqual(messages(),[warning]);
+        assert.equal(pushes.length,1);
+        const log=activity.find(row=>row.action==='match/forfeit');
+        assert.equal(log.partitionKey,'bot_0000-00-00_00-00-00_bootstrap00b');
+        assert.equal(log.invocation_id,'timer-1');
+        assert.equal(log.target,id);
+        assert.equal(log.success,true);
+        get(L,'pair_top').timestamp=new Date(Date.now()-3*86400000);
+        await batch({},context);
+        assert.equal(get(L,'pair_top').state,'active');
+        mirrored();
+        assert.ok(activity.some(row=>row.action==='ladder/release' && row.target==='pair_top' && row.subject===L));
+    });
+}
 
 test('format mismatch, overlapping pairs, busy opponents, reach and signature checks reject invalid challenges',async()=>{
     doubles();

@@ -23,10 +23,13 @@ const guidsClient = new TableClient(
 
 const HOUR_MS = 3600000;
 const DAY_MS = 24 * HOUR_MS;
-const WARNING_HOURS = { pending: 12, active: 24 };
+const warnings = {
+    pending: "Time violation warning, 24 hours remain to accept this match",
+    active: "Time violation warning, 24 hours remain to complete this match"
+};
 
 // Forfeits, on behalf of the defender, matches that missed their deadline: pending matches never accepted
-// within cool_period, active matches never played within play_period. Both players are notified.
+// within cool_period, active matches never played within play_period. The challenger wins without an expiry message.
 // Returns true when the public graph changed.
 async function forfeitOverdueMatches(context: InvocationContext, state: MatchDeadlineState): Promise<boolean> {
 
@@ -43,7 +46,6 @@ async function forfeitOverdueMatches(context: InvocationContext, state: MatchDea
                 : result.message
         });
         if (result.ok) {
-            await callAsBot("message/create", { match_id: matchId, text: `Time violation, ${state} match forfeited` });
             forfeited++;
         } else {
             context.warn(`Could not forfeit ${matchId}: ${result.message}`);
@@ -59,12 +61,12 @@ async function forfeitOverdueMatches(context: InvocationContext, state: MatchDea
 async function warnDueMatches(context: InvocationContext, state: MatchDeadlineState): Promise<boolean> {
 
     const due = await doFindDueMatches(state, {
-        afterMs: (WARNING_HOURS[state] - 1) * HOUR_MS,
-        withinMs: WARNING_HOURS[state] * HOUR_MS
+        afterMs: DAY_MS - HOUR_MS,
+        withinMs: DAY_MS
     });
 
     for (const { matchId } of due) {
-        await callAsBot("message/create", { match_id: matchId, text: `Time violation warning, ${state} match will be forfeited` });
+        await callAsBot("message/create", { match_id: matchId, text: warnings[state] });
         await logScheduled(context, {
             action: "match/warn", target: matchId, subject: matchId, success: true,
             message: state === "pending" ? "Acceptance deadline warning posted" : "Play deadline warning posted"

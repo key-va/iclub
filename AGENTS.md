@@ -135,7 +135,7 @@ Functions orchestrate services in `api/src/services/` and helpers in `api/src/he
 - [doSendPush.ts](./api/src/helpers/doSendPush.ts): direct Web Push dispatch from private device subscriptions
 - [completeMatch.ts](./api/src/services/completeMatch.ts): finishes a match (result rows, ladder ranks/points/cooling, republish); does not notify, callers send their own push using the returned match name and player ids; shared by `match/{id}/complete`, `match/{id}/forfeit` and `batchHourly`
 - [postMessage.ts](./api/src/services/postMessage.ts): records a `message` entity on a match, related to its sender (a user, or the bootstrap bot `botId` for automated messages); does not publish or notify; used by `message/create`, which `batchHourly` calls as the bot
-- [doFindDueMatches.ts](./api/src/helpers/doFindDueMatches.ts): pending/active matches whose cool/play-period deadline falls in a time window; used by `batchHourly` (forfeit overdue, warn 12 hours before acceptance and 24 hours before play deadlines)
+- [doFindDueMatches.ts](./api/src/helpers/doFindDueMatches.ts): pending/active matches whose cool/play-period deadline falls in a time window; used by `batchHourly` (warn 24 hours before acceptance and play deadlines, then award the challenger a silent win on expiry)
 
 ### Endpoint development rules
 

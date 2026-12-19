@@ -2,7 +2,7 @@
 
 The existing batchHourly timer runs at the top of the hour. The invocation hook in api/src/index.ts calls runHourly around the normal deadline and league processing. At 02:00 Sydney time, before acquiring the hourly write lock, it calls `system/backup` as the bot to back up the graph to backup/guids.DD using the Sydney day of month. A failed or busy backup is logged and does not block deadline processing.
 
-Deadline warnings and forfeit messages go through `message/create` using the bot identity. Each self-call receives a fresh invocation ID and its own API activity row. Scheduled work retains its timer invocation ID.
+The bot uses `message/create` to post a warning in the first hourly run with 24 hours or less and more than 23 hours remaining to accept or complete a ladder match. At expiry the defender forfeits and the challenger wins without another chat message or push. Each self-call receives a fresh invocation ID and its own API activity row. Scheduled work retains its timer invocation ID.
 
 ## Repairs
 
