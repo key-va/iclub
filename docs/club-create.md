@@ -37,7 +37,7 @@ The endpoint generates a club GUID and saves all club attributes, excluding `ima
 | `<club_id>_192.png` | 192x192 PNG for manifest |
 | `<club_id>_512.png` | 512x512 PNG for manifest |
 
-Success returns 201 with `subject` and `data.club_id`, `data.admin_user_id` and the four asset filenames. It does not create DNS records, SWA bindings or CORS entries, or send notifications.
+Success returns 201 with `subject` and `result.club_id`, `result.admin_user_id` and the four asset filenames in `result.assets`. It does not create DNS records, SWA bindings or CORS entries, or send notifications.
 
 Uploads precede graph publication. Upload/graph-write failures attempt to remove only new resources. Azure Table/Blob writes are not a cross-service transaction; cleanup can also fail. If public graph export alone fails, the complete club is retained and the endpoint returns 503 with `data.created: true` and the generated ID. Republish the graph rather than submitting another creation request. Concurrent requests for the same unused hostname are not serialized.
 

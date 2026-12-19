@@ -1,10 +1,10 @@
-import { isAdmin } from "./permissions";
+import { isAdmin } from "../helpers/permissions";
 import type { HttpResponseInit, InvocationContext } from "@azure/functions";
-import { get, relations, reply } from "./clubEntityRequests";
-import { doUpsertRelation } from "./doUpsertRelation";
-import { leaveForAccountDeletion } from "../functions/membership";
-import { leaveCompetition } from "../functions/compLeave";
-import { forfeitLeagueMatches } from "../functions/league";
+import { get, relations, reply } from "../helpers/clubEntityRequests";
+import { doUpsertRelation } from "../helpers/doUpsertRelation";
+import { leaveForAccountDeletion } from "./membership";
+import { leaveCompetition } from "./compLeave";
+import { forfeitLeagueMatches } from "./league";
 
 // Seeded in shared/sample-data.json. Never identify the fallback by email or name.
 export const bootstrapUser = "user_0000-00-00_00-00-00_bootstrap0uz";

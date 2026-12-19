@@ -144,7 +144,7 @@ require("../dist/src/functions/groupEndTeam");
 require("../dist/src/functions/roundRole");
 require("../dist/src/functions/roundEnd");
 const { messageCreate } = require("../dist/src/functions/messageCreate");
-const { doSyncTeam } = require("../dist/src/services/doSyncTeam");
+const { doSyncTeam } = require("../dist/src/helpers/doSyncTeam");
 const context = { log() {}, warn() {}, error() {} };
 const C = "club_c",
     T = "team_t",
@@ -531,7 +531,7 @@ test("finals calendar dates support round availability and preserve responses wh
     source.calendar[0].date = "2026-11-25";
     const refreshed = await call("sync", A);
     assert.equal(refreshed.status, 200);
-    assert.equal(refreshed.jsonBody.data.created, 0);
+    assert.equal(refreshed.jsonBody.result.created, 0);
     assert.equal(get("round", semi).ext_date, "2026-11-25");
     assert.equal(get(U, semi).role, "available");
     source.finals = [{
@@ -577,8 +577,8 @@ test("manual sync preserves round IDs, postponement identity, memberships, roles
     });
     const sync = await call("sync", A);
     assert.equal(sync.status, 200);
-    assert.equal(sync.jsonBody.data.created, 1);
-    assert.equal(sync.jsonBody.data.updated, 1);
+    assert.equal(sync.jsonBody.result.created, 1);
+    assert.equal(sync.jsonBody.result.updated, 1);
     assert.equal(get("round", id).ext_date, "2026-11-24");
     assert.equal(get(id, U).role, "selected");
     assert.ok(get(id, "message_m"));
@@ -633,7 +633,7 @@ test("signed non-members may post round messages; sync preserves them and signat
         context,
     );
     assert.equal(response.status, 201);
-    const id = response.jsonBody.data.message_id;
+    const id = response.jsonBody.result.message_id;
     assert.ok(get(id, C));
     assert.ok(get(C, id));
     assert.ok(get(r.rowKey, id));
@@ -907,7 +907,7 @@ test("legacy field migration preserves IDs, scores, source mapping, availability
     seed();
     relation(T, U, { is_member: true });
     const legacyId = "round_legacy";
-    const { externalRoundKey } = require("../dist/src/services/doSyncTeam");
+    const { externalRoundKey } = require("../dist/src/helpers/doSyncTeam");
     entity("round", legacyId, {
         name: "Royals vs Lobs",
         external_key: externalRoundKey(mapping, 1),

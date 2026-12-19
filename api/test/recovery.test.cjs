@@ -3,7 +3,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { recovery } = require("./guardFixture.cjs");
 const { migrateGraphRecovery, migrateRecovery, saveRecovery, readRecovery, clearRecovery, beginRecovery,
-    withoutRecovery, includeRecovery, restoreRecovery } = require("../dist/src/services/recovery");
+    withoutRecovery, includeRecovery, restoreRecovery } = require("../dist/src/helpers/recovery");
 
 test("legacy properties move to ops except for obsolete draw versions", async () => {
     const examples = [

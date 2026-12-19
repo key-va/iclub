@@ -124,7 +124,7 @@ jobs:
               [[ "$status" == 401 ]] || break
             done
             if [[ "$status" == 401 && "$about_status" == 200 && "$otp_status" == 400 && "$sas_status" == 401 ]] &&
-              jq -e '.success == true and (.data | has("version") and has("WEB_PUSH_PUBLIC_KEY") and has("club") and (has("counts") | not))' "$about_response" >/dev/null &&
+              jq -e '.success == true and (.result | has("version") and has("WEB_PUSH_PUBLIC_KEY") and has("club") and (has("counts") | not))' "$about_response" >/dev/null &&
               jq -e '.success == false and .subject == "INVALID_SIGNATURE" and (.message | type == "string" and length > 0)'  "$sas_response" >/dev/null &&
               jq -e '.success == false and (.message | type == "string" and length > 0)' "$otp_response" >/dev/null; then
               echo "Live system/about, user/otp, system/blob-access and bot-only delivery, backup and restore routes verified"

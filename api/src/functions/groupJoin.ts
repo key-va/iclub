@@ -1,7 +1,7 @@
+import { joinGroup } from "../services/publish";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { reply, withGroup } from "../services/clubEntityRequests";
-import { doUpsertRelation } from "../services/doUpsertRelation";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
+import { reply, withGroup } from "../helpers/clubEntityRequests";
+import { doUpsertRelation } from "../helpers/doUpsertRelation";
 
 export async function groupJoin(request: HttpRequest, context: InvocationContext) {
     return withGroup(request, context, async ({ id, group, mine, links, caller, caller_id, notify }) => {
@@ -15,7 +15,7 @@ export async function groupJoin(request: HttpRequest, context: InvocationContext
             state: "pending",
             is_participant: false,
         });
-        await doGuidsToPrivate();
+        await joinGroup(context, id);
         await notify(
             links
                 .filter(

@@ -1,8 +1,8 @@
-import { isSystemAdmin } from "../services/requestScope";
+import { isSystemAdmin } from "../helpers/requestScope";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { rejectJoin } from "../services/joinRejection";
-import { get, reply, withTeam } from "../services/teamActions";
-import { isTeamAdmin } from "../services/teamRelations";
+import { rejectJoin } from "../services/rejectJoin";
+import { get, reply, withTeam } from "../helpers/teamActions";
+import { isTeamAdmin } from "../helpers/teamRelations";
 
 export async function teamReject(request: HttpRequest, context: InvocationContext) {
     return withTeam(request, context, async ({ teamId, team, mine, data }) => {

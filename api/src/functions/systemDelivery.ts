@@ -2,11 +2,11 @@ import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient } from "@azure/data-tables";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
-import { doBotVerification } from "../services/doSignatureVerification";
-import { signatureFailure } from "../services/signatureError";
-import { doSendPush } from "../services/doSendPush";
-import { sendEmail } from "../services/sendOtpEmail";
-import { recordTarget } from "../services/requestScope";
+import { doBotVerification } from "../helpers/doSignatureVerification";
+import { signatureFailure } from "../helpers/signatureError";
+import { doSendPush } from "../helpers/doSendPush";
+import { sendEmail } from "../helpers/sendOtpEmail";
+import { recordTarget } from "../helpers/requestScope";
 
 const account = resourceName(resourceSuffix.storageAccount);
 const auths = new TableClient(`https://${account}.table.core.windows.net`, "auths", new DefaultAzureCredential());

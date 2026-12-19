@@ -1,6 +1,6 @@
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { rejectJoin } from "../services/joinRejection";
-import { withOpenComp } from "../services/compActions";
+import { rejectJoin } from "../services/rejectJoin";
+import { withOpenComp } from "../helpers/compActions";
 
 export async function compReject(request: HttpRequest, context: InvocationContext) {
     return withOpenComp(request, context, true, async ({ id, elim, data, members }) => {

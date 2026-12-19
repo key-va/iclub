@@ -27,7 +27,7 @@
 		busy = true;
 		error = '';
 		try {
-			const { data } = await requestOtp(requested);
+			const { result: data } = await requestOtp(requested);
 			if (!data?.challenge) throw new Error('Could not start code verification');
 			creating = !data.exists;
 			challenge = data.challenge;
@@ -46,7 +46,7 @@
 		const revision = ++verification;
 		if (!/^\d{6}$/.test(code)) return;
 		try {
-			const { data } = await verifyOtp(contact, challenge, code);
+			const { result: data } = await verifyOtp(contact, challenge, code);
 			if (revision === verification) proof = data?.proof ?? '';
 		} catch (e) {
 			if (revision === verification) error = e instanceof Error ? e.message : 'Could not verify code';
@@ -62,11 +62,11 @@
 			requestPushPermission();
 			const keys = await generateKeyPair();
 			const data = { email: contact, proof, key: keys.publicKey };
-			const result = creating
+			const response = creating
 				? await createUser({ ...data, name: `${fname.trim()} ${lname.trim()}` })
 				: await loginUser(data);
-			if (!result.data?.user_id || !result.data.device_id) throw new Error('The API did not return a device session');
-			const { user_id, device_id } = result.data;
+			if (!response.result?.user_id || !response.result.device_id) throw new Error('The API did not return a device session');
+			const { user_id, device_id } = response.result;
 			await setSession({ caller_id: user_id, device_id, connect_key: keys.privateKey });
 			await goto(hrefOf(user_id), { replaceState: true });
 		} catch (e) {

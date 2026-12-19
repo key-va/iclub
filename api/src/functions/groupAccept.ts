@@ -1,11 +1,12 @@
-import { isSystemAdmin } from "../services/requestScope";
-import { isAdmin } from "../services/permissions";
+import { acceptGroupMember } from "../services/publish";
+import { isSystemAdmin } from "../helpers/requestScope";
+import { isAdmin } from "../helpers/permissions";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { client, get, reply, withGroup } from "../services/clubEntityRequests";
-import { locked, runTeamOperation } from "../services/teamActions";
-import { addCurrentTeamMember, groupTeams } from "../services/groupTeams";
-import { pendingApplicant, updateIfCurrent } from "../services/joinRejection";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
+import { client, get, reply, withGroup } from "../helpers/clubEntityRequests";
+import { locked, runTeamOperation } from "../helpers/teamActions";
+import { addCurrentTeamMember, groupTeams } from "../helpers/groupTeams";
+import { pendingApplicant, updateIfCurrent } from "../helpers/joinRejection";
+import { doGuidsToPrivate } from "../helpers/doGuidsToPrivate";
 
 export async function groupAccept(request: HttpRequest, context: InvocationContext) {
     return withGroup(request, context, ({ id, group, caller_id, data, notify }) => runTeamOperation(context, () => locked(id, async () => {
@@ -41,7 +42,7 @@ export async function groupAccept(request: HttpRequest, context: InvocationConte
             return reply(409, "This join request has already changed");
         await client.upsertEntity({ partitionKey: userId, rowKey: id, ...membership }, "Replace");
         await addCurrentTeamMember(id, userId, applicant.is_admin === true);
-        await doGuidsToPrivate();
+        await acceptGroupMember(context, id);
         await notify(
             [userId],
             String(group.name),

@@ -1,9 +1,9 @@
-import { signatureFailure } from "../services/signatureError";
-import { sendAccountNotice } from "../services/sendOtpEmail";
+import { revokeDevices } from "../services/accounts";
+import { signatureFailure } from "../helpers/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
-import { doSignatureVerification } from "../services/doSignatureVerification";
+import { doSignatureVerification } from "../helpers/doSignatureVerification";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
 const auths = new TableClient(
@@ -39,23 +39,14 @@ export async function userDevices(request: HttpRequest, context: InvocationConte
 
     let removed = 0;
     if (data.revokeOthers && devices.some(id => id !== device_id)) {
-        const account = await auths.getEntity<{ email?: string }>("user", caller_id);
-        try {
-            for (const id of devices) {
-                if (id === device_id) continue;
-                await auths.deleteEntity(caller_id, id);
-                removed++;
-            }
-        } finally {
-            if (removed && account.email) await sendAccountNotice(account.email, removed, context);
-        }
+        removed = await revokeDevices(auths, caller_id, device_id, devices, context);
     }
     const count = devices.length - removed;
     const message = !data.revokeOthers
         ? `${count} registered ${count === 1 ? "device" : "devices"}`
         : removed === 0 ? "No other devices to remove"
         : removed === 1 ? "1 other device removed" : `${removed} other devices removed`;
-    return { status: 200, jsonBody: { success: true, message, data: { count } } };
+    return { status: 200, jsonBody: { success: true, message, result: { count, removed } } };
 }
 
 app.http("userDevices", {

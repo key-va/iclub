@@ -39,7 +39,7 @@ The app uses a canonical `name` on every entity, as elsewhere in the graph. Roun
 
 ## API
 
-The existing signed envelope (`caller_id`, `device_id`, `signature`, `data`) and standard success/message/subject/data responses apply. Discovery is unsigned.
+The existing signed envelope (`caller_id`, `device_id`, `signature`, `data`) and standard API responses apply. Read discovery options and import or sync counts from `result`. Response `data` contains graph rows. Discovery is unsigned.
 
 | Route | `data` | Authority |
 | --- | --- | --- |

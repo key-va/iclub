@@ -1,44 +1,8 @@
-import { errorDetails } from "./diagnostics";
 import type { InvocationContext } from "@azure/functions";
-import { doGuidsToPrivate } from "./doGuidsToPrivate";
-import { doSendPush } from "./doSendPush";
-import { client, get, reply } from "./clubEntityRequests";
-
-type Row = Record<string, unknown> & {
-    partitionKey?: string;
-    rowKey?: string;
-    etag?: string;
-};
-
-export function pendingApplicant(row: Row | undefined): row is Row {
-    return row?.state === "pending" && row.is_participant !== true &&
-        row.is_member !== true;
-}
-
-export async function updateIfCurrent(row: Row, values: Record<string, unknown>, mode: "Merge" | "Replace" = "Merge") {
-    if (!row.partitionKey || !row.rowKey || !row.etag) return false;
-    try {
-        await client.updateEntity(
-            { partitionKey: row.partitionKey, rowKey: row.rowKey, ...values },
-            mode,
-            { etag: row.etag },
-        );
-        return true;
-    } catch (error: any) {
-        if (error?.statusCode === 412 || error?.statusCode === 404) return false;
-        throw error;
-    }
-}
-
-export async function deleteIfPresent(pk: string, rk: string, etag?: string) {
-    try {
-        await client.deleteEntity(pk, rk, { etag });
-        return true;
-    } catch (error: any) {
-        if (error?.statusCode === 404 || (etag && error?.statusCode === 412)) return false;
-        throw error;
-    }
-}
+import { emitEvent } from "../helpers/emitEvent";
+import { doGuidsToPrivate } from "../helpers/doGuidsToPrivate";
+import { client, get, reply } from "../helpers/clubEntityRequests";
+import { type Row, pendingApplicant, updateIfCurrent, deleteIfPresent, sendRejection } from "../helpers/joinRejection";
 
 export async function rejectJoin(
     id: string,
@@ -82,6 +46,7 @@ export async function rejectJoin(
             return reply(409, "This join request has already changed");
     }
     await doGuidsToPrivate();
+    await emitEvent(context, { action: rejectJoin.name, subject: userId, target: id });
 
     await sendRejection(
         id, String(entity.name), [userId],
@@ -89,18 +54,4 @@ export async function rejectJoin(
         context,
     );
     return reply(200, "Join request rejected", id);
-}
-
-export async function sendRejection(
-    id: string, name: string, userIds: string[], content: string,
-    context: InvocationContext, caller?: string, clubId?: string,
-) {
-    try {
-        await doSendPush({
-            userIds, exceptUserId: caller, heading: name, content,
-            collapseId: id, entityId: id, clubId,
-        }, context);
-    } catch (error) {
-        context.warn("Rejection push delivery failed", errorDetails(error));
-    }
 }

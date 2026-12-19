@@ -1,17 +1,15 @@
-import { removeLegacyGuards } from "../services/operationGuard";
-import { logScheduled } from "../services/logResponse";
-import { errorDetails } from "../services/diagnostics";
+import { releasePlayer } from "../services/schedule";
+import { callAsBot } from "../helpers/callAsBot";
+import { removeLegacyGuards } from "../helpers/operationGuard";
+import { logScheduled } from "../helpers/logResponse";
+import { errorDetails } from "../helpers/diagnostics";
 import { advanceDueLeagueRounds } from "./league";
-import { doCompetitorUsers } from "../services/doCompetitorUsers";
 import { app, InvocationContext, Timer } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
-import { doUpsertRelation } from "../services/doUpsertRelation";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { doCompleteMatch } from "../services/doCompleteMatch";
-import { doFindDueMatches, MatchDeadlineState } from "../services/doFindDueMatches";
-import { doSendPush } from "../services/doSendPush";
-import { doPostMessage, botId } from "../services/doPostMessage";
+import { doGuidsToPrivate } from "../helpers/doGuidsToPrivate";
+import { completeMatch } from "../services/completeMatch";
+import { doFindDueMatches, MatchDeadlineState } from "../helpers/doFindDueMatches";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
@@ -27,34 +25,6 @@ const HOUR_MS = 3600000;
 const DAY_MS = 24 * HOUR_MS;
 const WARNING_HOURS = { pending: 12, active: 24 };
 
-// Records the action as a bot message in the match history and notifies both players with it
-async function postBotMessage(context: InvocationContext, matchId: string, name: string, text: string): Promise<void> {
-
-    const messageId = await doPostMessage(guidsClient, { matchId, text, senderId: botId });
-
-    await doSendPush({
-        userIds: await playersOf(matchId),
-        heading: name,
-        content: text,
-        path: `match/${matchId}`,
-        entityId: messageId,
-        collapseId: `${matchId}_bot`
-    }, context);
-}
-
-async function playersOf(matchId: string): Promise<string[]> {
-
-    const players: string[] = [];
-
-    for await (const relation of guidsClient.listEntities({
-        queryOptions: { filter: odata`PartitionKey eq ${matchId}` }
-    })) {
-        if (relation.role === "challenger" || relation.role === "defender") players.push(...await doCompetitorUsers(guidsClient, relation.rowKey as string));
-    }
-
-    return players;
-}
-
 // Forfeits, on behalf of the defender, matches that missed their deadline: pending matches never accepted
 // within cool_period, active matches never played within play_period. Both players are notified.
 // Returns true when the public graph changed.
@@ -62,8 +32,8 @@ async function forfeitOverdueMatches(context: InvocationContext, state: MatchDea
 
     let forfeited = 0;
 
-    for (const { matchId, name, defenderId } of await doFindDueMatches(state)) {
-        const result = await doCompleteMatch({ matchId, forfeiterId: defenderId }, context);
+    for (const { matchId, defenderId } of await doFindDueMatches(state)) {
+        const result = await completeMatch({ matchId, forfeiterId: defenderId }, context);
 
         await logScheduled(context, {
             action: "match/forfeit", target: matchId, success: result.ok,
@@ -73,7 +43,7 @@ async function forfeitOverdueMatches(context: InvocationContext, state: MatchDea
                 : result.message
         });
         if (result.ok) {
-            await postBotMessage(context, matchId, name, `Time violation, ${state} match forfeited`);
+            await callAsBot("message/create", { match_id: matchId, text: `Time violation, ${state} match forfeited` });
             forfeited++;
         } else {
             context.warn(`Could not forfeit ${matchId}: ${result.message}`);
@@ -93,8 +63,8 @@ async function warnDueMatches(context: InvocationContext, state: MatchDeadlineSt
         withinMs: WARNING_HOURS[state] * HOUR_MS
     });
 
-    for (const { matchId, name } of due) {
-        await postBotMessage(context, matchId, name, `Time violation warning, ${state} match will be forfeited`);
+    for (const { matchId } of due) {
+        await callAsBot("message/create", { match_id: matchId, text: `Time violation warning, ${state} match will be forfeited` });
         await logScheduled(context, {
             action: "match/warn", target: matchId, subject: matchId, success: true,
             message: state === "pending" ? "Acceptance deadline warning posted" : "Play deadline warning posted"
@@ -129,7 +99,7 @@ async function releaseCoolingPlayers(context: InvocationContext): Promise<boolea
 
             const { partitionKey, rowKey, timestamp, etag, ...attributes } = relation;
 
-            await doUpsertRelation(ladderId, rowKey as string, { ...attributes, state: "active" });
+            await releasePlayer(ladderId, rowKey as string, attributes, context);
             await logScheduled(context, {
                 action: "ladder/release", target: rowKey as string, subject: ladderId,
                 success: true, message: "Cooling period ended"

@@ -390,7 +390,7 @@ test("any signed-in user can message; notifications include every participant, i
             context,
         );
         assert.equal(r.status, 201);
-        const id = r.jsonBody.data.message_id;
+        const id = r.jsonBody.result.message_id;
         assert.equal(get("message", id).name, "Hello team 👋");
         mirrors(id, "group_g");
         mirrors(id, "club_home");
@@ -461,17 +461,17 @@ test("persisted group messages survive notification failure, and malformed group
     );
     assert.equal(r.status, 201);
     assert.equal(
-        get("message", r.jsonBody.data.message_id).name,
+        get("message", r.jsonBody.result.message_id).name,
         "Saved despite delivery failure",
     );
-    mirrors(r.jsonBody.data.message_id, "group_g");
+    mirrors(r.jsonBody.result.message_id, "group_g");
     const count = exportsCount;
     for (const data of [null, [], "bad"])
         assert.equal((await call("create", "user_creator", data)).status, 400);
     assert.equal(exportsCount, count);
 });
 
-const { elimBracketId, elimDraw } = require("../dist/src/services/elimDraw");
+const { elimBracketId, elimDraw } = require("../dist/src/helpers/elimDraw");
 const elimCall = (id, action, caller, data) => invoke("comp", action, caller, data, id);
 const elimAdmin = "user_creator";
 const clubAdmin = "user_clubadmin";
@@ -911,7 +911,7 @@ test("comp match formats validate set scores and advance the side with more sets
 });
 
 test("25 Round Robin entrants play 300 unique matches across 25 rounds and each has one bye", () => {
-    const { roundRobinDraw } = require("../dist/src/services/roundRobinDraw");
+    const { roundRobinDraw } = require("../dist/src/helpers/roundRobinDraw");
     const entrants = Array.from({ length: 25 }, (_, i) => `user_${i}`);
     const rounds = roundRobinDraw(entrants);
     assert.equal(rounds.length, 25);

@@ -36,7 +36,7 @@ export function loadAbout(): Promise<About> {
 	lookup ??= (async () => {
 		const response = await fetchResponse(`${API_URL}/system/about`, { cache: 'no-store' });
 		if (!response.ok) throw new Error(`Could not load app configuration (${response.status})`);
-		const { data } = await response.json() as { data: About };
+		const { result: data } = await response.json() as { result: About };
 		if (!data || !('club' in data))
 			throw new Error('App configuration did not include club information');
 		const club = data.club;

@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { repairGraph } = require("../dist/src/services/graphIntegrity");
+const { repairGraph } = require("../dist/src/helpers/graphIntegrity");
 
 function fixture() {
     const rows = new Map(), notices = [], warnings = [], guarded = new Set();

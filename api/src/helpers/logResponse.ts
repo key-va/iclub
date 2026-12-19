@@ -1,11 +1,9 @@
-import { doEmitEvent } from "./doEmitEvent";
-import { botId } from "./doPostMessage";
 import { TableClient } from "@azure/data-tables";
 import type { HttpRequest, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 import { doNewGuid } from "./doNewGuid";
-import { requestScope } from "./requestScope";
+import { botId, requestScope } from "./requestScope";
 
 const account = resourceName(resourceSuffix.storageAccount);
 const logs = new TableClient(`https://${account}.table.core.windows.net`, "logs", new DefaultAzureCredential(), {
@@ -16,21 +14,16 @@ interface ResponseFields {
     success: boolean;
     message: string;
     subject?: string;
+    result?: { removed?: number };
 }
 
-interface Activity extends ResponseFields {
+interface Activity extends Omit<ResponseFields, "result"> {
     action: string;
     target?: string;
 }
 
-async function writeActivity(context: InvocationContext, caller: string | undefined, activity: Activity, origin?: string) {
+async function writeActivity(context: InvocationContext, caller: string | undefined, activity: Activity) {
     const rowKey = doNewGuid("log");
-    const emit = caller && activity.success && !/^(system\/|user\/(login|otp|push)(\/|$))/.test(activity.action)
-        ? doEmitEvent({
-            event_id: rowKey, caller_id: caller, invocation_id: context.invocationId,
-            action: activity.action, target: activity.target, subject: activity.subject,
-            success: true, message: activity.message, origin
-        }, context) : undefined;
     try {
         await logs.createEntity({
             partitionKey: caller || `anonymous_${rowKey.slice(4, 14)}`,
@@ -41,7 +34,6 @@ async function writeActivity(context: InvocationContext, caller: string | undefi
     } catch {
         context.warn("Could not write API activity log", context.functionName);
     }
-    await emit;
 }
 
 export function logScheduled(context: InvocationContext, activity: Activity) {
@@ -56,7 +48,6 @@ export async function logResponse(request: HttpRequest, context: InvocationConte
         const { functionName } = context;
         const body = (result as { jsonBody?: ResponseFields })?.jsonBody;
         if (typeof body?.success !== "boolean" || typeof body.message !== "string") return;
-        if (body.success && silentReads.has(functionName)) return;
 
         const scope = requestScope.getStore();
         const login = body.success && (functionName === "userLogin" || functionName === "userCreate");
@@ -68,14 +59,15 @@ export async function logResponse(request: HttpRequest, context: InvocationConte
             (["userDevices", "userPush"].includes(functionName) ? caller : undefined) ??
             (body.success && body.subject && entityId.test(body.subject) ? body.subject : undefined);
 
-        const origin = request.headers?.get("origin");
+        Object.assign(body, { invocation_id: context.invocationId, action, target: target ?? null });
+        if (body.success && (silentReads.has(functionName) || (functionName === "userDevices" && !body.result?.removed))) return;
         await writeActivity(context, caller, {
             action,
             ...(target ? { target } : {}),
             ...(typeof body.subject === "string" ? { subject: body.subject } : {}),
             success: body.success,
             message: body.message
-        }, origin && /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origin) ? origin : undefined);
+        });
     } catch {
         context.warn("Could not prepare API activity log", context.functionName);
     }

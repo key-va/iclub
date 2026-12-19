@@ -91,12 +91,12 @@
 		const search = parseCourtCheckCommand(message);
 		if (!search) throw new Error('Try Bot-please-check Friday after 6 or Bot-please-check Saturday 6pm.');
 		const response = await checkMatchCourt(matchId, search.date);
-		if (!Array.isArray(response.data?.slots)) throw new Error('Court availability could not be verified.');
+		if (!Array.isArray(response.result?.slots)) throw new Error('Court availability could not be verified.');
 		courtSearch = {
 			date: search.date,
 			availability: {
-				...response.data,
-				slots: response.data.slots.filter(slot =>
+				...response.result,
+				slots: response.result.slots.filter(slot =>
 					!/^kids\s+court\b/i.test(slot.court_name.trim()) &&
 					(search.after ? slot.start >= search.start : slot.start === search.start)
 				)

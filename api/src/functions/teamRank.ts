@@ -1,8 +1,8 @@
-import { isSystemAdmin } from "../services/requestScope";
+import { rankTeamMember } from "../services/publish";
+import { isSystemAdmin } from "../helpers/requestScope";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { client, withTeam, get, reply } from "../services/teamActions";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { isTeamAdmin, isTeamMember, rankedTeamMembers, saveTeamRank, saveTeamRankOrder } from "../services/teamRelations";
+import { client, withTeam, get, reply } from "../helpers/teamActions";
+import { isTeamAdmin, isTeamMember, rankedTeamMembers, saveTeamRank, saveTeamRankOrder } from "../helpers/teamRelations";
 
 export async function teamRank(request: HttpRequest, context: InvocationContext) {
     return withTeam(request, context, async ({ teamId, team, mine, data, graph }) => {
@@ -45,7 +45,7 @@ export async function teamRank(request: HttpRequest, context: InvocationContext)
             }
             await saveTeamRank(teamId, member, to);
             await saveTeamRank(teamId, adjacent, from);
-            await doGuidsToPrivate();
+            await rankTeamMember(context, teamId);
             return reply(200, "Ranks swapped", undefined, teamId);
         }
         if (!data.ranked) {
@@ -55,7 +55,7 @@ export async function teamRank(request: HttpRequest, context: InvocationContext)
             if (!ranked.some((row) => row.rowKey === userId)) ranked.push(member);
             await saveTeamRankOrder(teamId, ranked);
         }
-        await doGuidsToPrivate();
+        await rankTeamMember(context, teamId);
         return reply(200, data.ranked ? "Rank assigned" : "Rank removed", undefined, teamId);
     });
 }

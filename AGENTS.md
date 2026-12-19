@@ -75,7 +75,7 @@ The storage model is a generic property graph with two row shapes.
 
 ### Permissions
 
-- Use the shared predicates in `api/src/services/permissions.ts` on the relevant relation. Use only boolean permission flags. Round roles do not grant membership. A revoked flag or inactive relation cannot grant access.
+- Use the shared predicates in `api/src/helpers/permissions.ts` on the relevant relation. Use only boolean permission flags. Round roles do not grant membership. A revoked flag or inactive relation cannot grant access.
 - Validate user profiles after device verification and before login issues a device. Keep bot verification separate. Archived records remain readable through the club graph.
 - Set `ARCHIVED` for archive conflicts. The response hook supplies missing `FORBIDDEN` and `NOT_FOUND` subjects before logging. Preserve more specific error subjects.
 
@@ -89,7 +89,7 @@ The storage model is a generic property graph with two row shapes.
 
 ## 3) Backend API (Azure Functions, Node/TypeScript)
 
-Comp, group and team actions register explicit routes in separate action files, following the ladder handlers. Team request handling and locking live in `api/src/services/teamActions.ts`. Shared comp logic lives in `api/src/services/compActions.ts`. Group and comp creation and approval share `api/src/services/clubEntityRequests.ts`.
+Comp, group and team actions register explicit routes in separate action files, following the ladder handlers. Team request handling and locking live in `api/src/helpers/teamActions.ts`. Shared comp logic lives in `api/src/helpers/compActions.ts`. Group and comp creation and approval share `api/src/helpers/clubEntityRequests.ts`.
 
 Current endpoints in `api/src/functions/`:
 
@@ -122,20 +122,20 @@ Current endpoints in `api/src/functions/`:
     - any signed-in user posts `data.match_id` (any existing match, any state) and `data.text` (text/punctuation/emoji, max 500 chars); creates a `message` entity (`name` = text) related to the sender (`role: "sender"`) and the match; notifies the other players (heading = match name, content = `<sender name>: text`)
 ### Reusable services (use these first)
 
-Located in `api/src/services/`:
+Functions orchestrate services in `api/src/services/` and helpers in `api/src/helpers/`. Only services call `emitEvent`. Services and helpers cannot invoke other services. Run `api/test/architecture.test.cjs` when moving code.
 
-- [doNewGuid.ts](./api/src/services/doNewGuid.ts): ID generation
-- [doUpsertEntity.ts](./api/src/services/doUpsertEntity.ts): entity row upsert
-- [doUpsertRelation.ts](./api/src/services/doUpsertRelation.ts): mirrored relation upsert
-- [doUpsertAuth.ts](./api/src/services/doUpsertAuth.ts): auth table upsert
-- [doSignatureVerification.ts](./api/src/services/doSignatureVerification.ts): request signature verification
-- [doGuidsToPublic.ts](./api/src/services/doGuidsToPublic.ts): full table export to `public/guids.json`
-- [doAssetToPublic.ts](./api/src/services/doAssetToPublic.ts): publish assets/images to `public`
-- [doAssetFromPublic.ts](./api/src/services/doAssetFromPublic.ts): remove an asset/image from `public`
-- [doSendPush.ts](./api/src/services/doSendPush.ts): direct Web Push dispatch from private device subscriptions
-- [doCompleteMatch.ts](./api/src/services/doCompleteMatch.ts): finishes a match (result rows, ladder ranks/points/cooling, republish); does not notify, callers send their own push using the returned match name and player ids; shared by `match/{id}/complete`, `match/{id}/forfeit` and `batchHourly`
-- [doPostMessage.ts](./api/src/services/doPostMessage.ts): records a `message` entity on a match, related to its sender (a user, or the bootstrap bot `botId` for automated messages); does not publish or notify; used by `message/create` and `batchHourly`
-- [doFindDueMatches.ts](./api/src/services/doFindDueMatches.ts): pending/active matches whose cool/play-period deadline falls in a time window; used by `batchHourly` (forfeit overdue, warn 12 hours before acceptance and 24 hours before play deadlines)
+- [doNewGuid.ts](./api/src/helpers/doNewGuid.ts): ID generation
+- [doUpsertEntity.ts](./api/src/helpers/doUpsertEntity.ts): entity row upsert
+- [doUpsertRelation.ts](./api/src/helpers/doUpsertRelation.ts): mirrored relation upsert
+- [doUpsertAuth.ts](./api/src/helpers/doUpsertAuth.ts): auth table upsert
+- [doSignatureVerification.ts](./api/src/helpers/doSignatureVerification.ts): request signature verification
+- [doGuidsToPrivate.ts](./api/src/helpers/doGuidsToPrivate.ts) publishes private club snapshots
+- [doAssetToPublic.ts](./api/src/helpers/doAssetToPublic.ts): publish assets/images to `public`
+- [doAssetFromPublic.ts](./api/src/helpers/doAssetFromPublic.ts): remove an asset/image from `public`
+- [doSendPush.ts](./api/src/helpers/doSendPush.ts): direct Web Push dispatch from private device subscriptions
+- [completeMatch.ts](./api/src/services/completeMatch.ts): finishes a match (result rows, ladder ranks/points/cooling, republish); does not notify, callers send their own push using the returned match name and player ids; shared by `match/{id}/complete`, `match/{id}/forfeit` and `batchHourly`
+- [postMessage.ts](./api/src/services/postMessage.ts): records a `message` entity on a match, related to its sender (a user, or the bootstrap bot `botId` for automated messages); does not publish or notify; used by `message/create`, which `batchHourly` calls as the bot
+- [doFindDueMatches.ts](./api/src/helpers/doFindDueMatches.ts): pending/active matches whose cool/play-period deadline falls in a time window; used by `batchHourly` (forfeit overdue, warn 12 hours before acceptance and 24 hours before play deadlines)
 
 ### Endpoint development rules
 
@@ -150,8 +150,10 @@ When adding a new endpoint:
 7. Return standard response shape:
    - `success: boolean`
    - `message: string` — use concise language suitable for the screen and the activity log. State the outcome, distinguish repeated or unchanged actions, and avoid “Okay,”, internal field names, raw exception text and unnecessary personal address.
-   - optional `subject: string` for an entity ID or `LOGIN` on success, or a machine-readable error code on failure
-   - optional `data` for endpoint payloads. For graph actions the HTTP hook returns the subject entity followed by all rows with `pk === subject` in the requesting club's published snapshot. Login, registration and club provisioning keep their dedicated payloads. The app still refreshes the complete graph after mutations.
+   - `subject: string` for an entity ID or `LOGIN` on success, or a machine-readable error code on failure
+   - `invocation_id`, route `action` and nullable `target` mirror API activity fields.
+   - Optional `result` holds endpoint-specific response values. Keep it out of logs and events.
+   - `data` is always a graph row array, defaulting to `[]`. For graph actions the HTTP hook returns the subject entity followed by all rows with `pk === subject` in the requesting club's published snapshot. Login, registration and club provisioning keep their dedicated payloads. The app still refreshes the complete graph after mutations.
 
 Do not introduce new storage abstractions unless a real gap is proven.
 
@@ -387,7 +389,7 @@ Keep shared infrastructure composable while implementing feature rules in their 
 - `round/{round_id}/role` takes the round ID from the URL, optional `data.user_id`, and `data.role`. Round-user relations have only `role`: pending, available, unavailable or selected. Players can revise availability, but selected players can only mark themselves unavailable. Team admins select available players, including themselves, or return selected players to available. Completed rounds cannot be changed.
 - Team, group, membership, competition and league updates share expiring leases in the `operation_guard` partition of `ops`, keyed by entity ID. Use the shared operationGuard service for acquisition, renewal and conditional release. The hourly job removes stale guard fields from graph entities. See [hourly integrity](docs/hourly-integrity.md) for recovery and publication rules. Mutation errors may require a refresh/retry; storage remains sequential across mirrored rows, as elsewhere in the app. Missing round-user mirrors are repaired during sync/backfill.
 - A successful selection notifies the nominated player; `selected -> unavailable` notifies team admins, linking to the affected round. Notifications follow graph publication and are best effort; push failure never undoes a role change and the hourly job queues notifications and retries transient device failures.
-- `message/create` accepts exactly one of `match_id` or `round_id`. Round messaging reuses `doPostMessage`, signed requests and public graph relations, and is open to authenticated non-members. It notifies approved team members other than the sender based on team membership, not round-player links. The service's legacy `matchId` argument names its parent entity ID and also accepts round IDs.
+- `message/create` accepts exactly one of `match_id` or `round_id`. Round messaging reuses `postMessage`, signed requests and public graph relations, and is open to authenticated non-members. It notifies approved team members other than the sender based on team membership, not round-player links. The service's legacy `matchId` argument names its parent entity ID and also accepts round IDs.
 - UI: `/team/create`, `/team/{id}`, `/round/{id}`, Browse links, pending team approvals on the club administrator's user page, and upcoming rounds grouped by team on the user home page. `components/rounds/roundRules.ts` and `roundRoleDot.svelte` share the role colours and graph-derived displays. No home-page API was added.
 - Verification: existing backend/frontend commands still apply. `api/test/team.test.cjs` exercises graph/permission/sync/notification rules; `api/test/trols.test.cjs` uses captured public TROLS HTML with personal contact rows removed. `app/test/rounds.test.mjs` verifies inverse round relationships, grouping, filtering, colours and results. See `docs/teams.md` for usage and operational limits.
 
@@ -416,7 +418,7 @@ Keep shared infrastructure composable while implementing feature rules in their 
 - Page-level actions use `ActionConfirmation`, with `arrow showLabel` for a readable label plus arrow; existing `arrow` callers retain icon-only behaviour. All enabled confirmation triggers use the foreground colour, including arrows; disabled triggers remain grey. Row-level status dots reveal `ActionQuick`. Round availability and match acceptance stay visible; match forfeiture is under More Options; memberships reveal away/return/leave beneath More Options. Ladder help explains only selected settings, including cooling/play periods.
 - User-page ladder sections show confirmed accept and reject (disabled pending pair for doubles), contextual match rows with quick accept/forfeit, or a confirmed issue challenge for an eligible competitive entry; otherwise show the plain empty-match row. Doubles challenges resolve both pair IDs. Team sections show confirmed accept and reject and quick pending/selected-round availability.
 - `membership.ts` implements signed `ladder/{id}/leave`, `ladder/{id}/return`, and shared team and group leave logic. `ladderAway.ts` delegates away. `teamLeave.ts` and `groupLeave.ts` register their respective leave routes. Credentials always identify the acting user; no target user is accepted.
-- Away/leave forfeit the affected competitor's pending/active matches on that ladder via `doCompleteMatch`. Leave checks all affected users for last-admin protection before any forfeitures or membership changes. Either doubles partner withdraws both partners and their pair; immutable pair membership and match history remain. Singles/pair withdrawal removes competitive rank and closes gaps. Relations remain mirrored with state left and inactive membership/admin flags; user pages omit left memberships and join allows a fresh request. Team leave marks unfinished round availability unavailable and preserves completed history.
+- Away/leave forfeit the affected competitor's pending/active matches on that ladder via `completeMatch`. Leave checks all affected users for last-admin protection before any forfeitures or membership changes. Either doubles partner withdraws both partners and their pair; immutable pair membership and match history remain. Singles/pair withdrawal removes competitive rank and closes gaps. Relations remain mirrored with state left and inactive membership/admin flags; user pages omit left memberships and join allows a fresh request. Team leave marks unfinished round availability unavailable and preserves completed history.
 - Last-admin rejection comes from the API and is shown after confirmation; do not disable leave preemptively in the UI. Group/team join, acceptance, round-role and membership confirmations return API navigation subjects. Quick actions use the same outcomes without navigating.
 
 - Membership mutations acquire an ETag-conditional, expiring `operation_guard` in `ops` keyed by entity ID and re-read membership under it. This serializes partner changes and last-admin departures; team changes respect the existing sync lease. Busy/CAS conflicts return 409 for refresh/retry. The guard is released on success and rejection; graph writes remain sequential across mirrored rows.

@@ -58,7 +58,7 @@ Module._load = function (id, ...args) {
     };
     return original.call(this, id, ...args);
 };
-const { issueOtp, verifyOtp, consumeOtp, purgeExpiredOtps } = require('../dist/src/services/otpChallenge');
+const { issueOtp, verifyOtp, consumeOtp, purgeExpiredOtps } = require('../dist/src/helpers/otpChallenge');
 const { userOtp, userOtpVerify } = require('../dist/src/functions/userOtp');
 const { userUpdate } = require('../dist/src/functions/userUpdate');
 Module._load = original;
@@ -101,13 +101,13 @@ test('OTP requests send the issued code using the configured sender and reply-to
     const context = { error() {} };
     const response = await userOtp(request, context);
     assert.equal(response.status, 200);
-    assert.ok(response.jsonBody.data.challenge);
+    assert.ok(response.jsonBody.result.challenge);
     const message = messages.at(-1);
     assert.equal(message.senderAddress, 'bot@intra.club');
     assert.deepEqual(message.replyTo, [{ address: 'bot@intra.club', displayName: 'Intra Club Bot' }]);
     assert.deepEqual(message.recipients.to, [{ address: 'otp@example.test' }]);
-    const { challenge } = response.jsonBody.data;
-    assert.deepEqual(response.jsonBody.data, { exists: false, challenge });
+    const { challenge } = response.jsonBody.result;
+    assert.deepEqual(response.jsonBody.result, { exists: false, challenge });
     const code = /^Your Intra Club verification code is ([1-9]\d{5})$/.exec(message.content.subject)?.[1];
     assert.ok(code);
     assert.equal(message.content.plainText,
@@ -125,7 +125,7 @@ test('failed delivery returns no challenge and allows a subsequent retry', async
     emailResult = 'Failed';
     const failed = await userOtp(request, context);
     assert.equal(failed.status, 503);
-    assert.equal(failed.jsonBody.data, undefined);
+    assert.equal(failed.jsonBody.result, undefined);
     emailResult = 'Succeeded';
     assert.equal((await userOtp(request, context)).status, 200);
 });
@@ -145,7 +145,7 @@ test('email updates require a single-use proof for the new address and signed us
     const message = messages.at(-1);
     assert.deepEqual(message.recipients.to, [{ address: email }]);
     const code = message.content.subject.match(/\d{6}/)[0];
-    const proof = await verifyOtp(email, issued.jsonBody.data.challenge, code);
+    const proof = await verifyOtp(email, issued.jsonBody.result.challenge, code);
     assert.ok(proof);
     assert.equal(await consumeOtp(email, proof, ''), false);
     assert.equal(await consumeOtp(email, proof, 'user_a'), false);
@@ -212,8 +212,8 @@ test('phone and email share one challenge and resend delay', async () => {
     const email = 'shared@example.test';
     assert.equal((await userOtp(request({ email }), {})).status, 429);
     const otp = messages.at(-1).content.subject.match(/\d{6}/)[0];
-    const verified = await userOtpVerify(request({ phone, otp, challenge: sent.jsonBody.data.challenge }));
-    assert.equal(await consumeOtp(email, verified.jsonBody.data.proof, 'user_phone'), true);
+    const verified = await userOtpVerify(request({ phone, otp, challenge: sent.jsonBody.result.challenge }));
+    assert.equal(await consumeOtp(email, verified.jsonBody.result.proof, 'user_phone'), true);
 });
 
 test('old failures expire while recent failures survive proof consumption', async t => {

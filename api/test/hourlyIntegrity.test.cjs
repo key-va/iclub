@@ -54,8 +54,8 @@ Module._load=function(name,...args){
     if(/functions\/(teamCreate|compDraw|league)$/.test(name))return {};
     return load.call(this,name,...args);
 };
-const {runHourly}=require("../dist/src/services/runIntegrity");
-const {markChanged,enqueueNotice}=require("../dist/src/services/hourlyWork");
+const {runHourly}=require("../dist/src/functions/runIntegrity");
+const {markChanged,enqueueNotice}=require("../dist/src/helpers/hourlyWork");
 Module._load=load;
 const context={warn(){}};
 test("hourly repair coalesces publications, persists failed delivery and leaves live ops alone",async()=>{

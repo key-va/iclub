@@ -1,10 +1,10 @@
-import { isSystemAdmin } from "../services/requestScope";
-import { isAdmin } from "../services/permissions";
+import { updateCompetition } from "../services/publish";
+import { isSystemAdmin } from "../helpers/requestScope";
+import { isAdmin } from "../helpers/permissions";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { entityEdits, loadEntity, reply, signedEntityRequest } from "../services/clubEntityRequests";
-import { doAssetToPublic } from "../services/doAssetToPublic";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { updateIfCurrent } from "../services/joinRejection";
+import { entityEdits, loadEntity, reply, signedEntityRequest } from "../helpers/clubEntityRequests";
+import { doAssetToPublic } from "../helpers/doAssetToPublic";
+import { updateIfCurrent } from "../helpers/joinRejection";
 
 export async function compUpdate(request: HttpRequest, context: InvocationContext) {
     const signed = await signedEntityRequest(request, context, "comp");
@@ -21,7 +21,7 @@ export async function compUpdate(request: HttpRequest, context: InvocationContex
     if (name !== undefined && !(await updateIfCurrent(comp, { name })))
         return reply(409, "The competition changed. Refresh and try again");
     if (image) await doAssetToPublic(image, `${id}.jpg`);
-    await doGuidsToPrivate();
+    await updateCompetition(context, id);
     return reply(200, "Competition updated", id);
 }
 

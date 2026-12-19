@@ -1,16 +1,17 @@
-import { bookingReference, bookingProvider } from "../services/bookingData";
-import { confirmedBooking, recordBooking } from "../services/bookingGraph";
-import { doNewGuid } from "../services/doNewGuid";
-import { branding } from "../services/branding";
+import { bookCourt, cancelCourt } from "../services/publish";
+import { bookingReference, bookingProvider } from "../helpers/bookingData";
+import { confirmedBooking, recordBooking } from "../helpers/bookingGraph";
+import { doNewGuid } from "../helpers/doNewGuid";
+import { branding } from "../helpers/branding";
 import { randomUUID } from "node:crypto";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { bookings, partition, migrateBooking } from "../services/courtBookingStore";
-import { client, get, relations, reply } from "../services/teamActions";
-import { isSlotAvailable, playTennisCourts, withCourtMatch, withMatchCourt } from "../services/matchCourts";
-import { cancelPlayTennisBooking, playTennisBookingEmail, preparePlayTennisBooking } from "../services/playTennisBooking";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { doCompetitorUsers } from "../services/doCompetitorUsers";
-import { doSendPush } from "../services/doSendPush";
+import { bookings, partition, migrateBooking } from "../helpers/courtBookingStore";
+import { client, get, relations, reply } from "../helpers/teamActions";
+import { isSlotAvailable, playTennisCourts, withCourtMatch, withMatchCourt } from "../helpers/matchCourts";
+import { cancelPlayTennisBooking, playTennisBookingEmail, preparePlayTennisBooking } from "../helpers/playTennisBooking";
+import { doGuidsToPrivate } from "../helpers/doGuidsToPrivate";
+import { doCompetitorUsers } from "../helpers/doCompetitorUsers";
+import { doSendPush } from "../helpers/doSendPush";
 
 export function matchCourtBook(request: HttpRequest, context: InvocationContext) {
     return withMatchCourt(request, context, async ({ id, match, clubId, callerId, venue, date, starts, data }) => {
@@ -47,7 +48,7 @@ export function matchCourtBook(request: HttpRequest, context: InvocationContext)
             const current = await get("match", id);
             if (!current) return reply(409, "The court was booked, but the match no longer exists", { reference });
             await recordBooking(id, clubId, claim, reference, summary);
-            await doGuidsToPrivate(clubId);
+            await bookCourt(context, id, clubId);
             await notifyBooking(reference, current.name, summary);
             return reply(200, "Court booked", { reference, summary }, id);
         }
@@ -182,7 +183,7 @@ export function matchCourtCancel(request: HttpRequest, context: InvocationContex
         await client.updateEntity({
             partitionKey: "booking", rowKey: bookingId, state: "cancelled"
         }, "Merge");
-        await doGuidsToPrivate(clubId);
+        await cancelCourt(context, id, clubId);
         const cancelled = await bookings.getEntity(partition, id);
         if (cancelled.status === "cancelled" && bookingReference(cancelled) === requested)
             await bookings.deleteEntity(partition, id, { etag: cancelled.etag });

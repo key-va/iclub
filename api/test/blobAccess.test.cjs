@@ -36,7 +36,7 @@ Module._load = function (id, ...args) {
     return original.call(this, id, ...args);
 };
 const { systemBlobAccess } = require('../dist/src/functions/systemBlobAccess');
-const { buildSignedMessage } = require('../dist/src/services/doSignatureVerification');
+const { buildSignedMessage } = require('../dist/src/helpers/doSignatureVerification');
 Module._load = original;
 
 const url = 'https://test.example/api/system/blob-access';
@@ -52,7 +52,7 @@ test('a recently signed user request receives a short read-only HTTPS container 
     const response = await request(body());
     assert.equal(response.status, 200);
     assert.equal(response.headers['Cache-Control'], 'no-store');
-    const { sas, expires } = response.jsonBody.data;
+    const { sas, expires } = response.jsonBody.result;
     const params = new URLSearchParams(sas);
     assert.equal(params.get('sp'), 'r');
     assert.equal(params.get('spr'), 'https');

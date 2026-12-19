@@ -1,6 +1,6 @@
-import { branding } from "../services/branding";
+import { branding } from "../helpers/branding";
 import { app, HttpRequest, HttpResponseInit } from "@azure/functions";
-import { doClubForOrigin } from "../services/doClubForOrigin";
+import { doClubForOrigin } from "../helpers/doClubForOrigin";
 
 export async function systemManifest(request: HttpRequest): Promise<HttpResponseInit> {
     const origin = request.query.get("origin");

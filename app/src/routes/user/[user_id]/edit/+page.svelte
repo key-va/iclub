@@ -48,7 +48,7 @@
 		sending = true;
 		codeError = '';
 		try {
-			const { data } = await requestEmailChangeCode(cleanEmail);
+			const { result: data } = await requestEmailChangeCode(cleanEmail);
 			if (!data?.challenge) throw new Error('Could not send code');
 			resetVerification();
 			challenge = data.challenge;
@@ -65,7 +65,7 @@
 		const current = ++revision;
 		if (!/^\d{6}$/.test(value)) return;
 		try {
-			const { data } = await verifyOtp(cleanEmail, challenge, value);
+			const { result: data } = await verifyOtp(cleanEmail, challenge, value);
 			if (current === revision && !sending) proof = data?.proof ?? '';
 		} catch (error) {
 			if (current === revision)
@@ -143,9 +143,9 @@
 	let countFailed = $state(false);
 
 	async function revokeAccess() {
-		const result = await revokeOtherDevices();
-		deviceCount = result.data?.count;
-		return result;
+		const response = await revokeOtherDevices();
+		deviceCount = response.result?.count;
+		return response;
 	}
 
 	onMount(() => {
@@ -153,7 +153,7 @@
 			return void goto('/login', { replaceState: true });
 
 		registeredDevices()
-			.then(({ data }) => { deviceCount = data?.count; })
+			.then(({ result: data }) => { deviceCount = data?.count; })
 			.catch(() => { countFailed = true; });
 	});
 </script>

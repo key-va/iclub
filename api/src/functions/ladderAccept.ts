@@ -1,17 +1,17 @@
-import { isSystemAdmin } from "../services/requestScope";
-import { isAdmin, isArchived, archivedResponse } from "../services/permissions";
-import { signatureFailure } from "../services/signatureError";
+import { acceptLadderMember } from "../services/publish";
+import { isSystemAdmin } from "../helpers/requestScope";
+import { isAdmin, isArchived, archivedResponse } from "../helpers/permissions";
+import { signatureFailure } from "../helpers/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata, type TransactionAction } from "@azure/data-tables";
-import { doSignatureVerification } from "../services/doSignatureVerification";
-import { doNewGuid } from "../services/doNewGuid";
-import { doUpsertEntity } from "../services/doUpsertEntity";
-import { findOwningClub } from "../services/findOwningClub";
-import { doUpsertRelation } from "../services/doUpsertRelation";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { updateIfCurrent } from "../services/joinRejection";
-import { doSendPush } from "../services/doSendPush";
+import { doSignatureVerification } from "../helpers/doSignatureVerification";
+import { doNewGuid } from "../helpers/doNewGuid";
+import { doUpsertEntity } from "../helpers/doUpsertEntity";
+import { findOwningClub } from "../helpers/findOwningClub";
+import { doUpsertRelation } from "../helpers/doUpsertRelation";
+import { updateIfCurrent } from "../helpers/joinRejection";
+import { doSendPush } from "../helpers/doSendPush";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
@@ -171,14 +171,14 @@ export async function ladderAccept(request: HttpRequest, context: InvocationCont
                 partitionKey: user, rowKey: ladderId, ...accepted[index].attributes,
             }, "Replace");
         }
-        await doGuidsToPrivate();
+        await acceptLadderMember(context, ladderId);
         await doSendPush({
             userIds: ids, heading: String(ladder.name), content: `Doubles pair ${name} has been accepted`,
             path: `ladder/${ladderId}`, collapseId: ladderId
         }, context);
         return { status: 200, jsonBody: {
             success: true, message: `${name} accepted at rank ${rank}`,
-            subject: ladderId, data: { pair_id: pairId, rank }
+            subject: ladderId, result: { pair_id: pairId, rank }
         } };
     }
 
@@ -215,7 +215,7 @@ export async function ladderAccept(request: HttpRequest, context: InvocationCont
         return { status: 409, jsonBody: { success: false, message: "This join request has already changed" } };
     await guidsClient.upsertEntity({ partitionKey: userId, rowKey: ladderId, ...membership }, "Replace");
 
-    await doGuidsToPrivate();
+    await acceptLadderMember(context, ladderId);
 
     await doSendPush({
         userIds: [userId],
@@ -233,7 +233,7 @@ export async function ladderAccept(request: HttpRequest, context: InvocationCont
             success: true,
             message: `Player accepted at rank ${rank}`,
             subject: ladderId,
-            data: { rank }
+            result: { rank }
         }
     };
 }

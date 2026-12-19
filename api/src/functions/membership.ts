@@ -1,8 +1,9 @@
-import { acquireGuard } from "../services/operationGuard";
-import { isSystemAdmin } from "../services/requestScope";
-import { isAdmin, isParticipant, isArchived, archivedResponse } from "../services/permissions";
-import { signatureFailure } from '../services/signatureError';
-import { notificationName } from '../services/notificationName';
+import { changeMembership as changeMembershipState } from "../services/publish";
+import { acquireGuard } from "../helpers/operationGuard";
+import { isSystemAdmin } from "../helpers/requestScope";
+import { isAdmin, isParticipant, isArchived, archivedResponse } from "../helpers/permissions";
+import { signatureFailure } from '../helpers/signatureError';
+import { notificationName } from '../helpers/notificationName';
 import {
 	app,
 	HttpRequest,
@@ -12,14 +13,13 @@ import {
 import { DefaultAzureCredential } from '@azure/identity';
 import { TableClient, odata } from '@azure/data-tables';
 import { resourceName, resourceSuffix } from '../stores/resourceNames';
-import { doSignatureVerification } from '../services/doSignatureVerification';
-import { doUpsertRelation } from '../services/doUpsertRelation';
-import { doGuidsToPrivate } from '../services/doGuidsToPrivate';
-import { doCompleteMatch } from '../services/doCompleteMatch';
-import { doCompetitorUsers } from '../services/doCompetitorUsers';
-import { doSendPush } from '../services/doSendPush';
-import { removeCurrentTeamMember } from '../services/groupTeams';
-import { rankedTeamMembers, saveTeamRankOrder } from '../services/teamRelations';
+import { doSignatureVerification } from '../helpers/doSignatureVerification';
+import { doUpsertRelation } from '../helpers/doUpsertRelation';
+import { completeMatch } from '../services/completeMatch';
+import { doCompetitorUsers } from '../helpers/doCompetitorUsers';
+import { doSendPush } from '../helpers/doSendPush';
+import { removeCurrentTeamMember } from '../helpers/groupTeams';
+import { rankedTeamMembers, saveTeamRankOrder } from '../helpers/teamRelations';
 
 const client = new TableClient(
 	`https://${resourceName(resourceSuffix.storageAccount)}.table.core.windows.net`,
@@ -203,7 +203,7 @@ async function changeMembership(
 			// Only matches on this ladder; personal history may include other ladders.
 			if (!(await links(link.rowKey)).some((row) => row.rowKey === id))
 				continue;
-			const result = await doCompleteMatch(
+			const result = await completeMatch(
 				{ matchId: link.rowKey, forfeiterId: competitor },
 				context
 			);
@@ -299,7 +299,7 @@ async function changeMembership(
 			});
 		}
 	}
-	if (!deleting) await doGuidsToPrivate();
+	if (!deleting) await changeMembershipState(context, id);
 	for (const notification of notifications)
 		await doSendPush(notification, context);
 	return reply(

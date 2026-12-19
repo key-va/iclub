@@ -1,9 +1,9 @@
-import { isSystemAdmin } from "../services/requestScope";
-import { isAdmin } from "../services/permissions";
+import { updateGroup } from "../services/publish";
+import { isSystemAdmin } from "../helpers/requestScope";
+import { isAdmin } from "../helpers/permissions";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { doAssetToPublic } from "../services/doAssetToPublic";
-import { client, entityEdits, loadEntity, reply, signedEntityRequest } from "../services/clubEntityRequests";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
+import { doAssetToPublic } from "../helpers/doAssetToPublic";
+import { client, entityEdits, loadEntity, reply, signedEntityRequest } from "../helpers/clubEntityRequests";
 
 export async function groupUpdate(request: HttpRequest, context: InvocationContext) {
     const signed = await signedEntityRequest(request, context, "group");
@@ -23,7 +23,7 @@ export async function groupUpdate(request: HttpRequest, context: InvocationConte
             "Merge",
             { etag: group.etag },
         );
-    await doGuidsToPrivate();
+    await updateGroup(context, id);
     return reply(200, "Group updated", id);
 }
 

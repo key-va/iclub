@@ -8,8 +8,8 @@ const {
     parseResults,
     parseStandings,
     dateOf,
-} = require("../dist/src/services/trols");
-const { roundRecord } = require("../dist/src/services/competitionData");
+} = require("../dist/src/helpers/trols");
+const { roundRecord } = require("../dist/src/helpers/competitionData");
 const html = (name) =>
     fs.readFileSync(`${__dirname}/fixtures/trols/${name}.html`, "utf8");
 const name = "Hurlingham Park Lobs";

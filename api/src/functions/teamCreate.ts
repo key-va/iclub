@@ -1,19 +1,20 @@
-import { isSystemAdmin } from "../services/requestScope";
-import { recordTarget } from "../services/requestScope";
-import { errorDetails } from "../services/diagnostics";
-import { isAdmin } from "../services/permissions";
+import { syncTeam, createManualRounds } from "../services/teams";
+import { isSystemAdmin } from "../helpers/requestScope";
+import { recordTarget } from "../helpers/requestScope";
+import { errorDetails } from "../helpers/diagnostics";
+import { isAdmin } from "../helpers/permissions";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { client, get, locked, relations, reply, runTeamOperation, teamRequest } from "../services/teamActions";
-import { doNewGuid } from "../services/doNewGuid";
-import { doUpsertEntity } from "../services/doUpsertEntity";
-import { doUpsertRelation } from "../services/doUpsertRelation";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { requestClub } from "../services/requestClub";
-import { providerFor } from "../services/trols";
-import { doCreateManualRounds, doSyncTeam } from "../services/doSyncTeam";
-import { teamExternalFields, externalTeamKey } from "../services/competitionData";
-import { groupTeams } from "../services/groupTeams";
-import { rankedTeamMembers } from "../services/teamRelations";
+import { client, get, locked, relations, reply, runTeamOperation, teamRequest } from "../helpers/teamActions";
+import { doNewGuid } from "../helpers/doNewGuid";
+import { doUpsertEntity } from "../helpers/doUpsertEntity";
+import { doUpsertRelation } from "../helpers/doUpsertRelation";
+import { doGuidsToPrivate } from "../helpers/doGuidsToPrivate";
+import { requestClub } from "../helpers/requestClub";
+import { providerFor } from "../helpers/trols";
+import { doCreateManualRounds, doSyncTeam } from "../helpers/doSyncTeam";
+import { teamExternalFields, externalTeamKey } from "../helpers/competitionData";
+import { groupTeams } from "../helpers/groupTeams";
+import { rankedTeamMembers } from "../helpers/teamRelations";
 
 export async function teamCreate(request: HttpRequest, context: InvocationContext) {
     const input = await teamRequest(request, context);
@@ -103,8 +104,8 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
                     await client.updateEntity({ partitionKey: "team", rowKey: id, state: "importing" }, "Merge");
                 await importMembers(id, members, teams);
                 const summary = typeof roundCount === "number" && manual
-                    ? await doCreateManualRounds(id, brand.clubId, roundCount)
-                    : await doSyncTeam(id, snapshot);
+                    ? await createManualRounds(context, id, brand.clubId, roundCount)
+                    : await syncTeam(context, id, snapshot);
                 return reply(201, manual ? "Team created" : "Team imported", summary, groupId);
             });
         }, "group");

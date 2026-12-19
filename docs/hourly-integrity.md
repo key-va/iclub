@@ -1,6 +1,8 @@
 # Hourly graph integrity
 
-The existing batchHourly timer runs at the top of the hour. The invocation hook in api/src/index.ts calls runHourly around the normal deadline and league processing. At 02:00 Sydney time, before acquiring the hourly write lock, it backs up the graph to backup/guids.DD using the Sydney day of month. A failed or busy backup is logged and does not block deadline processing.
+The existing batchHourly timer runs at the top of the hour. The invocation hook in api/src/index.ts calls runHourly around the normal deadline and league processing. At 02:00 Sydney time, before acquiring the hourly write lock, it calls `system/backup` as the bot to back up the graph to backup/guids.DD using the Sydney day of month. A failed or busy backup is logged and does not block deadline processing.
+
+Deadline warnings and forfeit messages go through `message/create` using the bot identity. Each self-call receives a fresh invocation ID and its own API activity row. Scheduled work retains its timer invocation ID.
 
 ## Repairs
 

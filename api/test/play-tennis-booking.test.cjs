@@ -8,7 +8,7 @@ Module._load = function (name, ...args) {
         return { DefaultAzureCredential: class { async getToken() { return { token: "vault-token" }; } } };
     return originalLoad.call(this, name, ...args);
 };
-const { cancelPlayTennisBooking, preparePlayTennisBooking } = require("../dist/src/services/playTennisBooking");
+const { cancelPlayTennisBooking, preparePlayTennisBooking } = require("../dist/src/helpers/playTennisBooking");
 Module._load = originalLoad;
 
 const venue = "https://play.tennis.com.au";
@@ -221,7 +221,7 @@ test("records the provider reference and republishes it on a repeat without book
     assert.notEqual(bookingRow.booking_id,bookingId);
     assert.equal(graph.get("booking/" + bookingRow.booking_id).state,"confirmed");
     assert.deepEqual(match,originalMatch);
-    const { purgeBooking } = require("../dist/src/services/courtBookingStore");
+    const { purgeBooking } = require("../dist/src/helpers/courtBookingStore");
     await purgeBooking(id, "different");
     assert.ok(bookingRow);
     bookingRow.status = "cancelling";
@@ -232,7 +232,7 @@ test("records the provider reference and republishes it on a repeat without book
     assert.equal(bookingRow, undefined);
     assert.equal(saved.state, "cancelled");
     legacyRow = { partitionKey: "court_booking", rowKey: id, status: "submitted", claim: "existing" };
-    const { migrateBooking } = require("../dist/src/services/courtBookingStore");
+    const { migrateBooking } = require("../dist/src/helpers/courtBookingStore");
     await migrateBooking(id);
     assert.equal(legacyRow, undefined);
     assert.equal(bookingRow.status, "submitted");

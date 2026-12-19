@@ -42,8 +42,8 @@ Module._load = function (id, ...args) {
     };
     return original.call(this, id, ...args);
 };
-const { doGuidsToPrivate } = require('../dist/src/services/doGuidsToPrivate');
-require('../dist/src/services/doClubForOrigin');
+const { doGuidsToPrivate } = require('../dist/src/helpers/doGuidsToPrivate');
+require('../dist/src/helpers/doClubForOrigin');
 require('../dist/src/index');
 const { entityGet, entityList } = require('../dist/src/functions/entity');
 Module._load = original;
@@ -164,13 +164,13 @@ test('HTTP mutations return only the subject and its visible outgoing rows, isol
     ]);
     assert.deepEqual(b.jsonBody.data.map(row => row.rk), ['user_member', 'club_b']);
     assert.deepEqual((await invoke('https://a.example', success(), false)).jsonBody, a.jsonBody);
-    const team = await invoke('https://a.example', { ...success(), subject: 'team_a', data: { team_id: 'team_a' } });
+    const team = await invoke('https://a.example', { ...success(), subject: 'team_a', result: { team_id: 'team_a' } });
     assert.deepEqual(team.jsonBody.data.map(row => row.rk), ['team_a', 'club_a']);
-    assert.equal((await invoke('https://a.example', { ...success(), subject: 'team_b' })).jsonBody.data, undefined);
-    assert.equal((await invoke('https://a.example', { ...success(), subject: 'LOGIN' })).jsonBody.data, undefined);
-    assert.equal((await invoke('https://a.example', { success: false, subject: 'DEVICE_REVOKED' })).jsonBody.data, undefined);
+    assert.deepEqual((await invoke('https://a.example', { ...success(), subject: 'team_b' })).jsonBody.data, []);
+    assert.deepEqual((await invoke('https://a.example', { ...success(), subject: 'LOGIN' })).jsonBody.data, []);
+    assert.deepEqual((await invoke('https://a.example', { success: false, subject: 'DEVICE_REVOKED' })).jsonBody.data, []);
     const identity = { user_id: 'user_member', device_id: 'device_test' };
-    assert.deepEqual((await invoke('https://a.example', { ...success(), data: identity }, true, 'userLogin')).jsonBody.data, identity);
+    assert.deepEqual((await invoke('https://a.example', { ...success(), result: identity }, true, 'userLogin')).jsonBody.result, identity);
 });
 
 test('device signatures cannot read raw graph data', async () => {

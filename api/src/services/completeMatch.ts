@@ -1,13 +1,14 @@
-import { purgeBooking } from "./courtBookingStore";
-import { isArchived } from "./permissions";
-import { isSingleSetResult, matchFormatRules, setsWon } from "./matchFormats";
-import { doCompetitorUsers } from "./doCompetitorUsers";
+import { emitEvent } from "../helpers/emitEvent";
+import { purgeBooking } from "../helpers/courtBookingStore";
+import { isArchived } from "../helpers/permissions";
+import { isSingleSetResult, matchFormatRules, setsWon } from "../helpers/matchFormats";
+import { doCompetitorUsers } from "../helpers/doCompetitorUsers";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
 import { InvocationContext } from "@azure/functions";
-import { doUpsertEntity } from "./doUpsertEntity";
-import { doUpsertRelation } from "./doUpsertRelation";
-import { doGuidsToPrivate } from "./doGuidsToPrivate";
+import { doUpsertEntity } from "../helpers/doUpsertEntity";
+import { doUpsertRelation } from "../helpers/doUpsertRelation";
+import { doGuidsToPrivate } from "../helpers/doGuidsToPrivate";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
@@ -68,7 +69,7 @@ function pointsAwarded(winner: number[], loser: number[]): number {
 
 // Applies the result of a match: relation rows, match state, ladder ranks, points and cooling.
 // The caller is responsible for authenticating the request and validating the scores.
-export async function doCompleteMatch(input: CompleteMatchInput, context: InvocationContext): Promise<CompleteMatchResult> {
+export async function completeMatch(input: CompleteMatchInput, context: InvocationContext): Promise<CompleteMatchResult> {
 
     const { matchId, forfeiterId, challengerScore, defenderScore } = input;
 
@@ -213,6 +214,7 @@ export async function doCompleteMatch(input: CompleteMatchInput, context: Invoca
     await doUpsertEntity("match", matchId, { ...attributesOf(match), state: "complete" });
     await purgeBooking(matchId, match.court_booking_reference);
 
+    await emitEvent(context, { action: completeMatch.name, subject: matchId });
     await doGuidsToPrivate();
 
     context.log(`Match ${matchId} complete: winner ${winnerId}, ${forfeiterId ? `forfeited by ${forfeiterId}` : "scores submitted"}`);

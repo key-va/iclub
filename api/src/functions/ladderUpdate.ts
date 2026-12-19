@@ -1,13 +1,13 @@
-import { isSystemAdmin } from "../services/requestScope";
-import { isAdmin, isArchived, archivedResponse } from "../services/permissions";
-import { signatureFailure } from "../services/signatureError";
+import { updateLadder } from "../services/publish";
+import { isSystemAdmin } from "../helpers/requestScope";
+import { isAdmin, isArchived, archivedResponse } from "../helpers/permissions";
+import { signatureFailure } from "../helpers/signatureError";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient } from "@azure/data-tables";
-import { doSignatureVerification } from "../services/doSignatureVerification";
-import { updateIfCurrent } from "../services/joinRejection";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { doAssetToPublic } from "../services/doAssetToPublic";
+import { doSignatureVerification } from "../helpers/doSignatureVerification";
+import { updateIfCurrent } from "../helpers/joinRejection";
+import { doAssetToPublic } from "../helpers/doAssetToPublic";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
@@ -107,7 +107,7 @@ export async function ladderUpdate(request: HttpRequest, context: InvocationCont
     }
 
     // 6. Publish
-    await doGuidsToPrivate();
+    await updateLadder(context, ladderId);
 
     context.log(`Updated ladder ${ladderId}`);
 

@@ -1,8 +1,8 @@
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { createEntityRequest } from "../services/clubEntityRequests";
+import { createEntity } from "../services/entities";
 
 export async function compCreate(request: HttpRequest, context: InvocationContext) {
-    return createEntityRequest(request, context, "comp");
+    return createEntity(request, context, "comp");
 }
 
 app.http("compCreate", {

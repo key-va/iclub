@@ -1,14 +1,14 @@
-import { isSystemAdmin } from "../services/requestScope";
-import { isAdmin, isArchived, archivedResponse } from "../services/permissions";
-import { signatureFailure } from "../services/signatureError";
-import { notificationName } from "../services/notificationName";
-import { doCompetitorUsers } from "../services/doCompetitorUsers";
+import { acceptMatch } from "../services/publish";
+import { isSystemAdmin } from "../helpers/requestScope";
+import { isAdmin, isArchived, archivedResponse } from "../helpers/permissions";
+import { signatureFailure } from "../helpers/signatureError";
+import { notificationName } from "../helpers/notificationName";
+import { doCompetitorUsers } from "../helpers/doCompetitorUsers";
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 import { DefaultAzureCredential } from "@azure/identity";
 import { TableClient, odata } from "@azure/data-tables";
-import { doSignatureVerification } from "../services/doSignatureVerification";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
-import { doSendPush } from "../services/doSendPush";
+import { doSignatureVerification } from "../helpers/doSignatureVerification";
+import { doSendPush } from "../helpers/doSendPush";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
@@ -106,7 +106,7 @@ export async function matchAccept(request: HttpRequest, context: InvocationConte
         throw error;
     }
 
-    await doGuidsToPrivate();
+    await acceptMatch(context, matchId);
 
     await doSendPush({
         userIds: await doCompetitorUsers(guidsClient, challengerId),
@@ -125,7 +125,7 @@ export async function matchAccept(request: HttpRequest, context: InvocationConte
             success: true,
             message: "Challenge accepted",
             subject: matchId,
-            data: { match_id: matchId }
+            result: { match_id: matchId }
         }
     };
 }

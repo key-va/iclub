@@ -1,10 +1,10 @@
-import { isSystemAdmin } from "../services/requestScope";
-import { recordTarget } from "../services/requestScope";
-import { isAdmin } from "../services/permissions";
+import { endTeam } from "../services/publish";
+import { isSystemAdmin } from "../helpers/requestScope";
+import { recordTarget } from "../helpers/requestScope";
+import { isAdmin } from "../helpers/permissions";
 import { app, type HttpRequest, type InvocationContext } from "@azure/functions";
-import { withGroup } from "../services/clubEntityRequests";
-import { client, get, locked, reply, runTeamOperation } from "../services/teamActions";
-import { doGuidsToPrivate } from "../services/doGuidsToPrivate";
+import { withGroup } from "../helpers/clubEntityRequests";
+import { client, get, locked, reply, runTeamOperation } from "../helpers/teamActions";
 
 export function groupEndTeam(request: HttpRequest, context: InvocationContext) {
     return withGroup(request, context, ({ id, caller_id, data }) =>
@@ -22,7 +22,7 @@ export function groupEndTeam(request: HttpRequest, context: InvocationContext) {
                 if (team.state === "active") await client.updateEntity({
                     partitionKey: "team", rowKey: teamId, state: "complete", completed_at: new Date().toISOString()
                 }, "Merge");
-                await doGuidsToPrivate();
+                await endTeam(context, teamId);
                 return reply(200, "Team ended", undefined, id);
             });
         }, "group"))

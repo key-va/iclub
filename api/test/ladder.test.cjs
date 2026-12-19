@@ -55,14 +55,19 @@ Module._load = function(id, parent, isMain) {
     if (id === '@azure/functions') return {app:{http(){},timer(){}}};
     if (id.endsWith('/doSignatureVerification')) return {doSignatureVerification:async()=>{if(rejectSignature)throw Error('Invalid signature');}};
     if (id.endsWith('/doGuidsToPrivate')) return {doGuidsToPrivate:async()=>{}};
+    if (id.endsWith('/callAsBot')) return {callAsBot:async(route,data)=>{
+        assert.equal(route,'message/create');
+        const response=await call(message,'bot_0000-00-00_00-00-00_bootstrap00b',data);
+        assert.equal(response.status,201);
+    }};
     if (id.endsWith('/doSendPush')) return {doSendPush:async(message)=>{pushes.push(message);return false;}};
     return originalLoad.apply(this,arguments);
 };
 const load = name => require(`../dist/src/functions/${name}.js`)[name];
 const join=load('ladderJoin'), accept=load('ladderAccept'), create=load('matchCreate'), matchAccept=load('matchAccept');
 const complete=load('matchComplete'), forfeit=load('matchForfeit'), retire=load('pairRetire'), message=load('messageCreate'), batch=load('batchHourly');
-const {doCompleteMatch}=require('../dist/src/services/doCompleteMatch.js');
-const {doFindDueMatches}=require('../dist/src/services/doFindDueMatches.js');
+const {completeMatch}=require('../dist/src/services/completeMatch.js');
+const {doFindDueMatches}=require('../dist/src/helpers/doFindDueMatches.js');
 const context={invocationId:'timer-1',log(){},warn(){}};
 const L='ladder_test', A='user_a', B='user_b', C='user_c', D='user_d', ADMIN='user_admin';
 const req=(caller,data,params={})=>({params,url:'https://test/api',json:async()=>({caller_id:caller,device_id:'device_test',signature:'test',data})});
@@ -101,7 +106,7 @@ test('individual requests stay pending; only admin can pair two distinct pending
     assert.equal((await call(accept,A,{user_ids:[A,B]},{ladder_id:L})).status,403);
     assert.equal((await call(accept,ADMIN,{user_ids:[A,A]},{ladder_id:L})).status,400);
     const r=await call(accept,ADMIN,{user_ids:[B,A]},{ladder_id:L});assert.equal(r.status,200);
-    const id=r.jsonBody.data.pair_id;
+    const id=r.jsonBody.result.pair_id;
     assert.ok(get(id,'club_home'));assert.ok(get('club_home',id));
     assert.equal(get('pair',id).ladder_id,L);assert.equal(get(id,A).role,'member');assert.equal(get(id,B).role,'member');
     assert.equal(get(L,id).rank,1);assert.equal(get(L,A).is_admin,undefined);
@@ -264,7 +269,7 @@ test('doubles completion uses the supported rank-based rules, including rank shi
 });
 
 test('completion refuses a forfeiter who is not a competitor',async()=>{
-    doubles();const id=await challenge();assert.equal((await doCompleteMatch({matchId:id,forfeiterId:'pair_unknown'},context)).status,400);
+    doubles();const id=await challenge();assert.equal((await completeMatch({matchId:id,forfeiterId:'pair_unknown'},context)).status,400);
 });
 
 test('pair membership is ladder-specific; retirement closes middle gaps and preserves admin flags',async()=>{
@@ -541,7 +546,7 @@ test('only the challenging side can withdraw a pending ladder challenge', async 
     assert.equal(get('match', acceptedId).state, 'active');
 });
 
-const { departAccount, bootstrapUser } = require('../dist/src/services/accountDeparture');
+const { departAccount, bootstrapUser } = require('../dist/src/functions/accountDeparture');
 
 test('deleting a sole club and ladder admin transfers both roles without transferring identity', async () => {
     seed('singles');
