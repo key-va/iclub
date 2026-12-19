@@ -30,6 +30,6 @@
 {#if teamEntity?.state === 'active' && teamEntity.manual_round_count &&
 	round.state === 'pending' && membership?.state !== 'left' && isTeamAdmin(membership)}
 	<ActionConfirmation inline arrow showLabel name="end round"
-		message={`End ${round.name} and lock the lineup?`}
+		message={`End ${round.name} and start the next round?`}
 		navigate={false} action={() => endRound(round.rk)} />
 {/if}

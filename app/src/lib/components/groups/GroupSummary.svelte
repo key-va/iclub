@@ -35,23 +35,23 @@
 </script>
 
 <GroupActions {group} {team} summary={team ? teamDescription(team) : summary} section="primary" />
-{#if showMembers || (group.state === 'active' && ((admin && pending.length) || mine?.state === 'pending'))}
+{#if group.state === 'active' && ((admin && pending.length) || mine?.state === 'pending')}
 	<div class="group">
-		{#if group.state === 'active'}
-			{#if admin}
-				{#each pending as user (user.rk)}
-					<GroupUser {group} {user} />
-				{/each}
-			{/if}
-			{#if mine?.state === 'pending'}
-				<HiddenOptions title="Pending" description="waiting to join" />
-			{/if}
-		{/if}
-		{#if showMembers}
-			<HiddenOptions title="Group Members" badge={participants.length} />
-			{#each participants as user (user.rk)}
+		{#if admin}
+			{#each pending as user (user.rk)}
 				<GroupUser {group} {user} />
 			{/each}
 		{/if}
+		{#if mine?.state === 'pending'}
+			<HiddenOptions title="Pending" description="waiting to join" />
+		{/if}
+	</div>
+{/if}
+{#if showMembers}
+	<HiddenOptions title="Group Members" badge={participants.length} />
+	<div class="group">
+		{#each participants as user (user.rk)}
+			<GroupUser {group} {user} />
+		{/each}
 	</div>
 {/if}

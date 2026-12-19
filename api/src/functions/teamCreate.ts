@@ -26,13 +26,9 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
             : undefined;
         if (!isSystemAdmin() && !requester) return reply(403, "A user account is required");
         const manual = data.association === "none";
-        const roundCount = data.round_count;
         if (typeof data.group_id !== "string" || !data.group_id.startsWith("group_"))
             return reply(400, "Select a group");
         if (data.image !== undefined) return reply(400, "Teams use their group image");
-        if (manual && (typeof roundCount !== "number" || !Number.isSafeInteger(roundCount) ||
-            roundCount < 1 || roundCount > 100))
-            return reply(400, "Number of rounds must be a whole number from 1 to 100");
         if (!manual &&
             ["association", "competition", "section", "team"].some(
                 (k) => typeof data[k] !== "string" || !data[k],
@@ -69,7 +65,7 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
             const current = teams.find(row => ["pending", "active", "importing"].includes(String(row.state)));
             const sameSeason = current && (key
                 ? current.external_key === key
-                : current.manual_round_count === roundCount);
+                : typeof current.manual_round_count === "number");
             if (current?.state === "active" && sameSeason) {
                 await doGuidsToPrivate(brand.clubId);
                 recordTarget(current.rowKey);
@@ -95,7 +91,7 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
                 await doUpsertRelation(id, brand.clubId);
                 await doUpsertRelation(groupId, id);
                 await doUpsertEntity("team", id, {
-                    ...(mapping ? { ...teamExternalFields(mapping), external_key: key } : { manual_round_count: roundCount }),
+                    ...(mapping ? { ...teamExternalFields(mapping), external_key: key } : { manual_round_count: 1 }),
                     name, min_to_field: minToField, state: "importing"
                 });
             }
@@ -103,8 +99,8 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
                 if (current?.state === "pending")
                     await client.updateEntity({ partitionKey: "team", rowKey: id, state: "importing" }, "Merge");
                 await importMembers(id, members, teams);
-                const summary = typeof roundCount === "number" && manual
-                    ? await createManualRounds(context, id, brand.clubId, roundCount)
+                const summary = manual
+                    ? await createManualRounds(context, id, brand.clubId, 1)
                     : await syncTeam(context, id, snapshot);
                 return reply(201, manual ? "Team created" : "Team imported", summary, groupId);
             });

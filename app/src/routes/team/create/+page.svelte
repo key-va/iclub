@@ -21,10 +21,7 @@
 	let minToField = $state<number | undefined>();
 	const validMinimum = $derived(minToField === undefined || (Number.isSafeInteger(minToField) && minToField >= 1));
 	let association = $state('');
-	let roundCount = $state<number | undefined>();
 	const manual = $derived(association === 'none');
-	const validRounds = $derived(typeof roundCount === 'number' &&
-		Number.isSafeInteger(roundCount) && roundCount >= 1 && roundCount <= 100);
 	const associations = [{ id: 'brta', name: 'BRTA' }, { id: 'none', name: 'None' }];
 	let competition = $state('');
 	let section = $state('');
@@ -160,20 +157,6 @@
 				<SettingHelp setting="team" label="team" options={teams} />
 			{/if}
 		{/if}
-		{#if manual}
-			<div class="row right">
-				<input
-					type="number"
-					inputmode="numeric"
-					placeholder="Number of rounds"
-					aria-label="Number of rounds"
-					min="1"
-					max="100"
-					step="1"
-					bind:value={roundCount}
-				/>
-			</div>
-		{/if}
 		{#if manual || team}
 		<div class="row right">
 			<input
@@ -209,16 +192,16 @@
 			inline
 			name={manual ? 'create team' : 'import team'}
 			message={manual
-				? `Create ${roundCount} rounds for ${group?.name}?`
+				? `Start a season with Round 1 for ${group?.name}?`
 				: `Import ${teamName}?`}
 			action={() =>
 				createTeam({
 					group_id: groupId,
 					association,
-					...(manual ? { round_count: roundCount } : { competition, section, team }),
+					...(manual ? {} : { competition, section, team }),
 					min_to_field: minToField,
 				})}
-			disabled={!canImport || (manual ? !validRounds : !team) || !validMinimum || loading || !$branding.clubId}
+			disabled={!canImport || (!manual && !team) || !validMinimum || loading || !$branding.clubId}
 		/>
 	</PageActions>
 </div>

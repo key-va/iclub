@@ -1,3 +1,4 @@
+import { createManualRound, doEnsureRoundUsers } from "../helpers/doSyncTeam";
 import { endRound } from "../services/publish";
 import { isSystemAdmin } from "../helpers/requestScope";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
@@ -27,9 +28,18 @@ export async function roundEnd(request: HttpRequest, context: InvocationContext)
             if (!round) return reply(404, "Round not found");
             if (round.state !== "pending" && round.state !== "complete")
                 return reply(409, "Only a pending round can be ended");
-            if (round.state !== "complete")
-                await client.updateEntity({ partitionKey: "round", rowKey: id, state: "complete" }, "Merge");
             const clubId = (await relations(teamId)).find(row => row.rowKey.startsWith("club_"))?.rowKey;
+            if (!clubId) return reply(409, "The team must belong to a club");
+            if (round.state === "pending") {
+                // Older seasons may already have later rounds scheduled.
+                if (round.number === team.manual_round_count) {
+                    const next = team.manual_round_count + 1;
+                    const nextId = await createManualRound(teamId, clubId, next);
+                    await doEnsureRoundUsers(teamId, false, nextId);
+                    await client.updateEntity({ partitionKey: "team", rowKey: teamId, manual_round_count: next }, "Merge");
+                }
+                await client.updateEntity({ partitionKey: "round", rowKey: id, state: "complete" }, "Merge");
+            }
             await endRound(context, id, clubId);
             return reply(200, "Round ended", undefined, id);
         });

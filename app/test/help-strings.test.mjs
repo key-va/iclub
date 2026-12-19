@@ -76,7 +76,7 @@ test('blob help retries, shares one request, and renders feature and option para
     const manual = render(Team, {
         context: new Map([['__request__', { page: { url: new URL('https://example.test/?association=none') } }]])
     }).body;
-    assert.match(manual, /aria-label="Number of rounds"/);
+    assert.doesNotMatch(manual, /aria-label="Number of rounds"/);
     assert.doesNotMatch(manual, /aria-label="Competition and season"/);
     assert.match(manual, /inputmode="numeric" placeholder="Minimum to field \(4\)" aria-label="Minimum to field"/);
     const Club = (await server.ssrLoadModule('/src/routes/club/[club_id]/+page.svelte')).default;

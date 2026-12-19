@@ -89,12 +89,15 @@ test('group shows its current team rounds and links to archived seasons', async 
     assert.match(group, /<strong>Social group<\/strong>[\s\S]*BRTA • Division One[\s\S]*Round 1[\s\S]*Past Rounds[\s\S]*Past Seasons[\s\S]*href="\/team\/team_archived">Previous team[\s\S]*Team Members[\s\S]*Group Admins/);
     assert.doesNotMatch(group, /1 member • 1 message|aria-label="Team A"/);
     assert.ok(hasAction(group, 'end team'));
+    const manual = rows.map(row => row.pk === 'team' && row.rk === 'team_test'
+        ? { ...row, manual_round_count: 1 } : row);
+    assert.ok(hasAction(await output('group', 'user_admin', 'group_test', manual), 'end season'));
     assert.match(group, /See you on court/);
     assert.doesNotMatch(group, /aria-label="Messages"/);
     const withoutTeam = await output('group', 'user_admin', 'group_test', fixture());
     assert.match(withoutTeam, /aria-label="Messages" data-count="1"/);
     assert.match(withoutTeam.replaceAll(/<!--.*?-->/g, ''),
-        /Bob<\/a><p>waiting to join[\s\S]*<section aria-label="Group Members" data-count="1"><\/section>\s*<article[^>]*><a [^>]*>Alice/);
+        /Bob<\/a><p>waiting to join[\s\S]*<section aria-label="Group Members" data-count="1"><\/section>\s*<div class="group">\s*<article[^>]*><a [^>]*>Alice/);
     const pendingRows = rows.map(row => row.pk === 'team' && row.rk === 'team_test'
         ? { ...row, state: 'pending' } : row);
     const pending = await output('group', 'user_admin', 'group_test', pendingRows);

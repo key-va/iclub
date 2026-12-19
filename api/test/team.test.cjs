@@ -1282,9 +1282,8 @@ test("manual seasons create numbered rounds directly without TROLS", async () =>
     relation(C, group);
     relation(group, A, { is_admin: true, is_participant: true });
     relation(group, B, { is_participant: true });
-    const requestData = { group_id: group, association: "none", round_count: 12, min_to_field: 2 };
+    const requestData = { group_id: group, association: "none", min_to_field: 2 };
     failFetch = true;
-    assert.equal((await call("create", A, { ...requestData, round_count: 1.5 })).status, 400);
     assert.equal((await call("create", B, requestData)).status, 403);
     assert.equal((await call("create", A, requestData)).status, 201);
     assert.equal(editedImages.length, 0);
@@ -1298,7 +1297,7 @@ test("manual seasons create numbered rounds directly without TROLS", async () =>
     await recoverTeamImport(team);
     assert.equal(get("team", team).state, "active");
     assert.equal(get("team", team).min_to_field, 2);
-    assert.deepEqual(rounds().map(row => row.name), Array.from({ length: 12 }, (_, i) => `Round ${i + 1}`));
+    assert.deepEqual(rounds().map(row => row.name), ["Round 1"]);
     for (const round of rounds()) {
         assert.equal(round.state, "pending");
         assert.equal(round.ext_date, undefined);
@@ -1319,6 +1318,17 @@ test("manual seasons create numbered rounds directly without TROLS", async () =>
     assert.equal(get("round", roundId).state, "complete");
     assert.equal(get(roundId, B).role, "selected");
     assert.equal((await role(B, B, "unavailable", roundId)).status, 409);
+    assert.deepEqual(rounds().map(row => row.name), ["Round 1", "Round 2"]);
     assert.equal(rounds()[1].state, "pending");
+    assert.equal(get(rounds()[1].rowKey, B).role, "pending");
+    assert.equal((await end(A, rounds()[1].rowKey)).status, 200);
+    assert.equal(rounds()[2].name, "Round 3");
+    const finish = caller => routes.get("group/{group_id}/end-team").handler(
+        request(caller, { team_id: team }, { group_id: group }), context);
+    assert.equal((await finish(B)).status, 403);
+    assert.equal((await finish(A)).status, 200);
+    assert.equal(get("team", team).state, "complete");
+    assert.deepEqual(rounds().map(row => row.state), ["complete", "complete", "complete"]);
+    assert.equal((await end(A, rounds()[2].rowKey)).status, 409);
     mirrored();
 });
