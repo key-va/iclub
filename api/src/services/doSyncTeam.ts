@@ -44,7 +44,7 @@ function stableRoundId(teamId: string, key: string) {
 }
 
 // Repair missing links as well as populating new members/rounds. Existing roles are never replaced.
-export async function doEnsureRoundUsers(teamId: string, futureOnly = false) {
+export async function doEnsureRoundUsers(teamId: string, futureOnly = false, roundId?: string) {
     const relations = [];
     for await (const row of client.listEntities({
         queryOptions: { filter: odata`PartitionKey eq ${teamId}` },
@@ -54,6 +54,7 @@ export async function doEnsureRoundUsers(teamId: string, futureOnly = false) {
         (r) => r.rowKey.startsWith("user_") && isTeamMember(r),
     );
     for (const round of relations.filter((r) => r.rowKey.startsWith("round_"))) {
+        if (roundId && round.rowKey !== roundId) continue;
         if (futureOnly && (await client.getEntity("round", round.rowKey)).state === "complete") continue;
         for (const user of members) {
             let existing;
@@ -77,14 +78,19 @@ export async function doEnsureRoundUsers(teamId: string, futureOnly = false) {
     }
 }
 
+export async function createManualRound(teamId: string, clubId: string, number: number) {
+    const id = stableRoundId(teamId, `manual:${number}`);
+    await doUpsertEntity("round", id, { name: `Round ${number}`, number, state: "pending" });
+    await doUpsertRelation(teamId, id);
+    await doUpsertRelation(id, clubId);
+    return id;
+}
+
 export async function doCreateManualRounds(teamId: string, clubId: string, count: number) {
     const identity = { partitionKey: "team", rowKey: teamId };
     await client.updateEntity({ ...identity, state: "importing" }, "Merge");
     for (let number = 1; number <= count; number++) {
-        const id = stableRoundId(teamId, `manual:${number}`);
-        await doUpsertEntity("round", id, { name: `Round ${number}`, number, state: "pending" });
-        await doUpsertRelation(teamId, id);
-        await doUpsertRelation(id, clubId);
+        await createManualRound(teamId, clubId, number);
     }
     await doEnsureRoundUsers(teamId);
     const team = await client.getEntity("team", teamId);

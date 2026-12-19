@@ -43,8 +43,12 @@
 	}
 </script>
 
+{#snippet heading()}
+	<HiddenOptions title="Messages" badge={messages.length} />
+{/snippet}
+{#if !hideHeading && typeOf(parentId) === 'group'}{@render heading()}{/if}
 <div class="group">
-	{#if !hideHeading}<HiddenOptions title="Messages" badge={messages.length} />{/if}
+	{#if !hideHeading && typeOf(parentId) !== 'group'}{@render heading()}{/if}
 	{#each messages as message (message.rk)}
 		{@const sender = senderOf(message.rk)}
 		<RouteLink

@@ -43,7 +43,7 @@
 		{#if group.state === 'active'}
 			{#if currentTeam?.state === 'active'}
 				{@const teamId = currentTeam.rk}
-				<ActionConfirmation inline name="end team" message={`End ${currentTeam.name} and move it to past seasons?`}
+				<ActionConfirmation inline name={currentTeam.manual_round_count ? "end season" : "end team"} message={`End ${currentTeam.name} and move it to past seasons?`}
 					action={() => endGroupTeam(group.rk, teamId)} />
 			{:else}
 				<ActionLink href={`/team/create?group_id=${encodeURIComponent(group.rk)}`} name={currentTeam ? "retry import" : "import team"} />

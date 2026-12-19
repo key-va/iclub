@@ -1,5 +1,7 @@
 # Teams and BRTA competitions
 
+For a manual season, a group admin chooses **None** as the association. The team starts with Round 1. On the round page, **End round** locks the lineup and creates the next round with fresh availability. To finish without starting another round, use **More Options → End season** on the group page. This closes the remaining rounds and moves the team to Past Seasons.
+
 On the club's registered hostname, open **Browse**, enter a filter with no matches, and select **New Team**. Select BRTA, competition/season, section and team. These choices come from TROLS and do not write graph data. The submitted request becomes pending under the hostname's club, with its icon unless a custom JPEG is supplied. Club ownership exists only on mirrored club-team relations. The requester has both `is_admin: true` and `is_member: true` on mirrored user-team relations; no `club_id` or `requested_by` attribute is stored on the team.
 
 A club administrator sees pending teams on their home/user page, opens a team and chooses **approve team**. Approval first validates a complete TROLS snapshot. External fetch/parse failure leaves the team pending so approval can be retried. On success rounds are imported and the team becomes active under the requesting administrator. The user-team admin flag already identifies the requester while the team is pending.
