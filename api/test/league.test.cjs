@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const Module = require('node:module');
 process.env.RESOURCE_GROUP_PREFIX = 'test';
 const { recovery } = require("./guardFixture.cjs");
-const { drawDivisions, leagueRounds, leagueBoundaryReached } = require('../dist/src/helpers/leagueSchedule');
+const { drawDivisions, leagueRounds } = require('../dist/src/helpers/leagueSchedule');
 
 const roster = count => Array.from({ length: count }, (_, index) => ({ id: `user_${index}`, division: 1 }));
 
@@ -25,18 +25,15 @@ test('the draw splits at six pairs and gives each pair every opponent once', () 
     }
 });
 
-test('release follows the admin start day at 7 am Melbourne time in winter and summer', () => {
-    const summer = Date.parse('2026-12-11T19:00:00Z');
-    const winter = Date.parse('2026-07-03T20:00:00Z');
-    assert.equal(leagueBoundaryReached(summer, 0, Date.parse('2026-12-11T19:59:59Z')), false);
-    assert.equal(leagueBoundaryReached(summer, 0, Date.parse('2026-12-11T20:00:00Z')), true);
-    assert.equal(leagueBoundaryReached(winter, 0, Date.parse('2026-07-03T20:59:59Z')), false);
-    assert.equal(leagueBoundaryReached(winter, 0, Date.parse('2026-07-03T21:00:00Z')), true);
-    const afterSeven = Date.parse('2026-12-11T22:30:00Z');
-    assert.equal(leagueBoundaryReached(afterSeven, 0, Date.parse('2026-12-11T22:00:00Z')), false);
-    assert.equal(leagueBoundaryReached(afterSeven, 0, Date.parse('2026-12-11T23:00:00Z')), true);
-    const beforeDst = Date.parse('2026-09-18T21:00:00Z');
-    assert.equal(leagueBoundaryReached(beforeDst, 1, Date.parse('2026-10-09T20:00:00Z')), true);
+test('rounds last exactly 504 hours across both daylight saving transitions', () => {
+    for (const [start, end] of [
+        ['2026-09-18T21:25:32.123Z', '2026-10-09T21:25:32.123Z'],
+        ['2026-03-20T03:25:00Z', '2026-04-10T03:25:00Z']
+    ]) {
+        const round = { opened_at: Date.parse(start) };
+        assert.equal(roundDue(round, Date.parse(end) - 1), false);
+        assert.equal(roundDue(round, Date.parse(end)), true);
+    }
 });
 
 const rows = new Map();
@@ -90,7 +87,7 @@ Module._load = function (id, ...args) {
     if (id.endsWith('/doUpsertRelation')) return { doUpsertRelation: link };
     return original.call(this, id, ...args);
 };
-const { currentLeagueSeason } = require('../dist/src/helpers/advanceLeagueSchedule');
+const { currentLeagueSeason, roundDue } = require('../dist/src/helpers/advanceLeagueSchedule');
 const { leagueAction, advanceDueLeagueRounds } = require('../dist/src/functions/league');
 Module._load = original;
 const context = { warn() {} };
@@ -191,7 +188,7 @@ test('league season handles releases, results, expiry and fresh pairs on rollove
     assert.equal((await run('score', singlesPlayer, league, { match_id: singles.rowKey, ...score })).status, 200);
     assert.equal((await run('end', creator, league)).status, 409);
 
-    now = Date.parse('2026-12-19T00:00:00Z');
+    now = Date.parse('2026-12-19T00:25:00Z');
     const expired = matches.find(match => match.rowKey !== doubles.rowKey && match.rowKey !== singles.rowKey);
     assert.equal((await run('advance', admin, league, { round_id: first })).status, 403);
     assert.equal((await run('advance', creator, league, { round_id: first })).status, 200);
@@ -203,10 +200,14 @@ test('league season handles releases, results, expiry and fresh pairs on rollove
     assert.equal((await get('match', doubles.rowKey)).state, 'complete');
     assert.equal((await get('match', future.rowKey)).state, 'active');
 
-    now = Date.parse('2027-01-08T19:59:59Z');
+    now = Date.parse('2027-01-09T00:24:59.999Z');
     await advanceDueLeagueRounds(context);
     assert.equal((await get('round', third)).state, 'pending');
-    now = Date.parse('2027-01-08T20:00:00Z');
+    now = Date.parse('2027-01-09T00:25:00Z');
+    const late = await run('score', creator, league, { match_id: future.rowKey, ...score });
+    assert.equal(late.status, 409);
+    assert.match(late.jsonBody.message, /scoring window has closed/);
+    now = Date.parse('2027-01-09T01:00:00Z');
     await advanceDueLeagueRounds(context);
     assert.deepEqual(activity.at(-1), {
         action: 'league/advance', target: seasonId, subject: league,
@@ -217,7 +218,10 @@ test('league season handles releases, results, expiry and fresh pairs on rollove
     assert.equal((await get('round', second)).state, 'complete');
     assert.equal((await get('match', future.rowKey)).state, 'incomplete');
 
-    now = Date.parse('2027-01-29T20:00:00Z');
+    now = Date.parse('2027-01-30T00:59:59.999Z');
+    await advanceDueLeagueRounds(context);
+    assert.equal((await get('round', third)).state, 'active');
+    now = Date.parse('2027-01-30T01:00:00Z');
     await advanceDueLeagueRounds(context);
     assert.equal((await get('season', seasonId)).scoring_closed, true);
     assert.equal((await get('round', third)).state, 'complete');

@@ -4,6 +4,10 @@ The existing batchHourly timer runs at the top of the hour. The invocation hook 
 
 The bot uses `message/create` to post a warning in the first hourly run with 24 hours or less and more than 23 hours remaining to accept or complete a ladder match. At expiry the defender forfeits and the challenger wins without another chat message or push. Each self-call receives a fresh invocation ID and its own API activity row. Scheduled work retains its timer invocation ID.
 
+## League rounds
+
+Each round allows 504 elapsed hours from its own `opened_at` timestamp. New scores close at that instant. The first hourly run at or after the deadline closes the round and opens the next pending round. Manual advancement also starts a fresh 504-hour window.
+
 ## Repairs
 
 - Inspect a complete graph under the exclusive maintenance gate. Defer inspection when another writer is active. Respect live entity guards and use conditional writes. Stop starting repair writes after the 30-second inspection budget.
