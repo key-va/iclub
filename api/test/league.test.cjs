@@ -203,10 +203,13 @@ test('league season handles releases, results, expiry and fresh pairs on rollove
     now = Date.parse('2027-01-09T00:24:59.999Z');
     await advanceDueLeagueRounds(context);
     assert.equal((await get('round', third)).state, 'pending');
-    now = Date.parse('2027-01-09T00:25:00Z');
-    const late = await run('score', creator, league, { match_id: future.rowKey, ...score });
-    assert.equal(late.status, 409);
-    assert.match(late.jsonBody.message, /scoring window has closed/);
+    // Three weeks have elapsed, but the hourly job has not closed the round yet.
+    now = Date.parse('2027-01-09T00:45:00Z');
+    const secondMatches = await roundMatches(second);
+    const played = secondMatches.find(match => match.league_points === 2 && !rows.has(key(match.rowKey, doublesPair)));
+    const player = (await relations(played.rowKey)).find(row => row.role === 'participant').rowKey;
+    const unplayed = secondMatches.find(match => match.rowKey !== played.rowKey);
+    assert.equal((await run('score', player, league, { match_id: played.rowKey, ...score })).status, 200);
     now = Date.parse('2027-01-09T01:00:00Z');
     await advanceDueLeagueRounds(context);
     assert.deepEqual(activity.at(-1), {
@@ -216,7 +219,11 @@ test('league season handles releases, results, expiry and fresh pairs on rollove
     assert.equal((await get('round', third)).opened_at, now);
     assert.equal(released().length, 15);
     assert.equal((await get('round', second)).state, 'complete');
-    assert.equal((await get('match', future.rowKey)).state, 'incomplete');
+    assert.equal((await get('match', played.rowKey)).state, 'complete');
+    assert.equal((await get('match', unplayed.rowKey)).state, 'incomplete');
+    const late = await run('score', creator, league, { match_id: unplayed.rowKey, ...score });
+    assert.equal(late.status, 409);
+    assert.match(late.jsonBody.message, /scoring window has closed/);
 
     now = Date.parse('2027-01-30T00:59:59.999Z');
     await advanceDueLeagueRounds(context);

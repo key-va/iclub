@@ -6,7 +6,7 @@ The bot uses `message/create` to post a warning in the first hourly run with 24 
 
 ## League rounds
 
-Each round allows 504 elapsed hours from its own `opened_at` timestamp. New scores close at that instant. The first hourly run at or after the deadline closes the round and opens the next pending round. Manual advancement also starts a fresh 504-hour window.
+A round becomes due for automatic advancement 504 hours after its `opened_at` timestamp. Players can submit scores while the match and round remain active. The first hourly run at or after that threshold closes the round and opens the next pending round. Manual advancement also starts a fresh 504-hour window.
 
 ## Repairs
 
