@@ -8,38 +8,40 @@ Module._load = function (name, ...args) {
         return { DefaultAzureCredential: class { async getToken() { return { token: "vault-token" }; } } };
     return originalLoad.call(this, name, ...args);
 };
-const { cancelPlayTennisBooking, preparePlayTennisBooking } = require("../dist/src/helpers/playTennisBooking");
+const { playTennisCredentials, cancelPlayTennisBooking, preparePlayTennisBooking } = require("../dist/src/helpers/playTennisBooking");
 Module._load = originalLoad;
 
 const venue = "https://play.tennis.com.au";
 const auth = "https://auth-play.tennis.com.au";
 const booking = "/HurlinghamParkTennisClub/Booking";
 const club = "club_0000-00-00_00-00-00_bootstrap00n";
+const credentials = { username: "fixture@example.test", password: "fixture-password" };
 const reference = "7ab8705c-8f25-4316-8a51-001122334455";
 
-test("uses the signed-in review form to confirm only the verified free court booking", async (t) => {
-    const previous = process.env.PLAY_TENNIS_PROBE_EMAIL;
+test.beforeEach(t => {
     const previousPrefix = process.env.RESOURCE_GROUP_PREFIX;
-    process.env.PLAY_TENNIS_PROBE_EMAIL = "fixture@example.test";
     process.env.RESOURCE_GROUP_PREFIX = "next";
     t.after(() => {
-        if (previous === undefined) delete process.env.PLAY_TENNIS_PROBE_EMAIL;
-        else process.env.PLAY_TENNIS_PROBE_EMAIL = previous;
         if (previousPrefix === undefined) delete process.env.RESOURCE_GROUP_PREFIX;
         else process.env.RESOURCE_GROUP_PREFIX = previousPrefix;
     });
+});
+
+test("uses the signed-in review form to confirm only the verified free court booking", async (t) => {
+
 
     let total = "0.00";
     let confirmations = 0;
     t.mock.method(global, "fetch", async (input, options) => {
         const url = new URL(input);
         if (url.hostname === "nextxkv.vault.azure.net")
-            return Response.json({ value: "fixture-password" });
+            return Response.json({ value: JSON.stringify(credentials) });
         if (url.pathname.endsWith("/Account/SignIn"))
             return Response.redirect(auth + "/account/signin");
         if (url.origin === auth && options.method === "GET")
             return new Response('<form action="/account/signin"><input name="Password"><input name="__RequestVerificationToken" value="login-token"></form>');
         if (url.origin === auth) {
+            assert.equal(options.body.get("EmailAddress"), credentials.username);
             assert.equal(options.body.get("Password"), "fixture-password");
             return new Response(`<form action='${venue}/'><input name=wresult value='handoff'></form>`);
         }
@@ -72,7 +74,7 @@ test("uses the signed-in review form to confirm only the verified free court boo
         return Response.redirect(venue + booking + "/BookingConfirmation/" + reference);
     });
 
-    const prepare = () => preparePlayTennisBooking(club, "HurlinghamParkTennisClub", "2026-12-19", 1080,
+    const prepare = async () => preparePlayTennisBooking(await playTennisCredentials(club), "HurlinghamParkTennisClub", "2026-12-19", 1080,
         { ID: "court", Name: "Court 1", ResourceGroupID: "group", Days: [] }, "court-session");
     const confirm = await prepare();
     assert.equal(confirmations, 0);
@@ -157,7 +159,7 @@ test("records the provider reference and republishes it on a repeat without book
         };
         if (name.endsWith("/playTennisBooking")) return {
             cancelPlayTennisBooking: async () => { cancellations++; },
-            playTennisBookingEmail: () => "fixture@example.test",
+            playTennisCredentials: async () => credentials,
             preparePlayTennisBooking: async () => async () => { return ++confirmations === 1 ? reference : "second"; }
         };
         if (name.endsWith("/doCompetitorUsers")) return {
@@ -192,6 +194,7 @@ test("records the provider reference and republishes it on a repeat without book
     assert.equal(bookingRow.booking_id, bookingId);
     const saved = graph.get("booking/" + bookingId);
     assert.equal(saved.ext_reference, reference);
+    assert.equal(saved.ext_account_id, club);
     assert.equal(saved.ext_provider, "play_tennis");
     assert.equal(saved.ext_court_id, court.ID);
     assert.equal(saved.ext_court_name, court.Name);
@@ -246,23 +249,14 @@ test("records the provider reference and republishes it on a repeat without book
 });
 
 test("cancels the account’s verified Play Tennis booking and checks its updated state", async (t) => {
-    const previousEmail = process.env.PLAY_TENNIS_PROBE_EMAIL;
-    const previousPrefix = process.env.RESOURCE_GROUP_PREFIX;
-    process.env.PLAY_TENNIS_PROBE_EMAIL = "fixture@example.test";
-    process.env.RESOURCE_GROUP_PREFIX = "next";
-    t.after(() => {
-        if (previousEmail === undefined) delete process.env.PLAY_TENNIS_PROBE_EMAIL;
-        else process.env.PLAY_TENNIS_PROBE_EMAIL = previousEmail;
-        if (previousPrefix === undefined) delete process.env.RESOURCE_GROUP_PREFIX;
-        else process.env.RESOURCE_GROUP_PREFIX = previousPrefix;
-    });
+
     const sessionId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
     let cancelled = false;
     let requests = 0;
     let sessionChecks = 0;
     t.mock.method(global, "fetch", async (input, options) => {
         const url = new URL(input);
-        if (url.hostname === "nextxkv.vault.azure.net") return Response.json({ value: "fixture-password" });
+        if (url.hostname === "nextxkv.vault.azure.net") return Response.json({ value: JSON.stringify(credentials) });
         if (url.pathname.endsWith("/Account/SignIn")) return Response.redirect(auth + "/account/signin");
         if (url.origin === auth && options.method === "GET")
             return new Response('<form action="/account/signin"><input name="Password"><input name="__RequestVerificationToken" value="login-token"></form>');
@@ -292,4 +286,16 @@ test("cancels the account’s verified Play Tennis booking and checks its update
     await cancelPlayTennisBooking(club, "HurlinghamParkTennisClub", reference);
     assert.equal(requests, 1);
     assert.equal(sessionChecks, 3);
+});
+
+test("missing or invalid club secrets disable booking without exposing vault errors", async (t) => {
+    let value;
+    t.mock.method(global, "fetch", async input => {
+        assert.equal(new URL(input).pathname, "/secrets/" + club.replaceAll("_", "-"));
+        return value === undefined ? new Response(null, { status: 404 }) : Response.json({ value });
+    });
+    for (value of [undefined, "legacy-password", "null", "{}", '{"username":"test","password":" "}'])
+        assert.equal(await playTennisCredentials(club), undefined);
+    value = JSON.stringify(credentials);
+    assert.deepEqual(await playTennisCredentials(club), credentials);
 });

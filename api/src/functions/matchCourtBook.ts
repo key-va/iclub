@@ -8,7 +8,7 @@ import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { bookings, partition, migrateBooking } from "../helpers/courtBookingStore";
 import { client, get, relations, reply } from "../helpers/teamActions";
 import { isSlotAvailable, playTennisCourts, withCourtMatch, withMatchCourt } from "../helpers/matchCourts";
-import { cancelPlayTennisBooking, playTennisBookingEmail, preparePlayTennisBooking } from "../helpers/playTennisBooking";
+import { cancelPlayTennisBooking, playTennisCredentials, preparePlayTennisBooking } from "../helpers/playTennisBooking";
 import { doGuidsToPrivate } from "../helpers/doGuidsToPrivate";
 import { doCompetitorUsers } from "../helpers/doCompetitorUsers";
 import { doSendPush } from "../helpers/doSendPush";
@@ -18,7 +18,8 @@ export function matchCourtBook(request: HttpRequest, context: InvocationContext)
         const { court_id: courtId, start } = data;
         if (typeof start !== "number" || !starts.includes(start) || typeof courtId !== "string" || !courtId)
             return reply(400, "Choose a court and time within the match booking window");
-        if (!playTennisBookingEmail(clubId)) return reply(409, "Court booking is unavailable for this club");
+        const credentials = await playTennisCredentials(clubId);
+        if (!credentials) return reply(409, "Court booking is unavailable for this club");
 
         await migrateBooking(id);
 
@@ -89,7 +90,7 @@ export function matchCourtBook(request: HttpRequest, context: InvocationContext)
             const session = sessions?.find(row => row.Category === 0 && row.StartTime <= start && row.EndTime > start);
             if (!court || !sessions || !session || !isSlotAvailable(sessions, start))
                 return reply(409, "This court is no longer available at that time");
-            const confirm = await preparePlayTennisBooking(clubId, venue, date, start, court, session.ID);
+            const confirm = await preparePlayTennisBooking(credentials, venue, date, start, court, session.ID);
             const match = await get("match", id);
             if (!match || await confirmedBooking(id, match) || !["pending", "active"].includes(String(match.state)))
                 return reply(409, "Court booking is no longer available for this match");
@@ -143,6 +144,8 @@ export function matchCourtCancel(request: HttpRequest, context: InvocationContex
         if (typeof requested !== "string" || !requested)
             return reply(400, "A booking reference is required");
         const active = await confirmedBooking(id, match);
+        const accountId = active?.accountId ?? clubId;
+        if (accountId !== clubId) return reply(409, "The booking account does not match this club");
         const reference = active?.reference;
         if (reference && reference !== requested) return reply(409, "The court booking has changed");
         await migrateBooking(id);
@@ -169,7 +172,7 @@ export function matchCourtCancel(request: HttpRequest, context: InvocationContex
                 ...identity, status: "cancelling", expiresAt: Date.now() + 120_000
             }, "Merge", { etag: booking.etag });
             try {
-                await cancelPlayTennisBooking(clubId, venue, requested);
+                await cancelPlayTennisBooking(accountId, venue, requested);
             } catch {
                 // Recheck with the provider on retry before attempting another cancellation.
                 await bookings.updateEntity({ ...identity, expiresAt: 0 }, "Merge");

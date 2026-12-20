@@ -1,7 +1,7 @@
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { reply } from "../helpers/teamActions";
 import { isSlotAvailable, playTennisCourts, withMatchCourt } from "../helpers/matchCourts";
-import { playTennisBookingEmail } from "../helpers/playTennisBooking";
+import { playTennisCredentials } from "../helpers/playTennisBooking";
 
 export function matchCourtCheck(request: HttpRequest, context: InvocationContext) {
     return withMatchCourt(request, context, async ({ clubId, venue, date, starts }) => {
@@ -15,7 +15,7 @@ export function matchCourtCheck(request: HttpRequest, context: InvocationContext
                         slots.push({ court_id: court.ID, court_name: court.Name, start });
                 }
             }
-            return reply(200, "Court schedule checked", { slots, booking_enabled: Boolean(playTennisBookingEmail(clubId)) });
+            return reply(200, "Court schedule checked", { slots, booking_enabled: Boolean(await playTennisCredentials(clubId)) });
         } catch {
             return reply(502, "Court availability could not be checked");
         }

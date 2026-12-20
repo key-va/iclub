@@ -35,31 +35,31 @@ function formFields(html: string) {
     }));
 }
 
-export function playTennisBookingEmail(clubId: string) {
-    const setting = `PLAY_TENNIS_EMAIL_${clubId.toUpperCase().replace(/-/g, "_")}`;
-    return process.env[setting]?.trim() ||
-        (process.env.RESOURCE_GROUP_PREFIX === "next" && clubId === "club_0000-00-00_00-00-00_bootstrap00n"
-            ? process.env.PLAY_TENNIS_PROBE_EMAIL?.trim() : undefined);
+type Credentials = { username: string; password: string };
+
+export async function playTennisCredentials(clubId: string): Promise<Credentials | undefined> {
+    try {
+        if (!/^club_[a-z0-9_-]+$/i.test(clubId)) throw new Error("Invalid booking club");
+        const token = await new DefaultAzureCredential().getToken("https://vault.azure.net/.default");
+        const vault = resourceName(resourceSuffix.keyVault);
+        const secret = clubId.replace(/_/g, "-");
+        const response = await fetch(`https://${vault}.vault.azure.net/secrets/${secret}?api-version=7.4`, {
+            headers: { Authorization: `Bearer ${token.token}` }, signal: AbortSignal.timeout(8000), redirect: "error"
+        });
+        if (!response.ok) throw new Error("Play Tennis credentials are unavailable");
+        const { value } = await response.json() as { value?: string };
+        if (typeof value !== "string") return;
+        const credentials = JSON.parse(value);
+        if (typeof credentials?.username !== "string" || !credentials.username.trim() ||
+            typeof credentials.password !== "string" || !credentials.password.trim()) return;
+        return { username: credentials.username.trim(), password: credentials.password };
+    } catch {
+        // Parsing errors can contain secret text. Availability remains public without credentials.
+        return undefined;
+    }
 }
 
-async function bookingPassword(clubId: string) {
-    if (!/^club_[a-z0-9_-]+$/i.test(clubId)) throw new Error("Invalid booking club");
-    const token = await new DefaultAzureCredential().getToken("https://vault.azure.net/.default");
-    const vault = resourceName(resourceSuffix.keyVault);
-    const secret = clubId.replace(/_/g, "-");
-    const response = await fetch(`https://${vault}.vault.azure.net/secrets/${secret}?api-version=7.4`, {
-        headers: { Authorization: `Bearer ${token.token}` }, signal: AbortSignal.timeout(8000), redirect: "error"
-    });
-    if (!response.ok) throw new Error("Play Tennis credentials are unavailable");
-    const { value } = await response.json() as { value?: string };
-    if (!value) throw new Error("Play Tennis credentials are unavailable");
-    return value;
-}
-
-async function signInToPlayTennis(clubId: string, venueName: string) {
-    const email = playTennisBookingEmail(clubId);
-    if (!email) throw new Error("Play Tennis bookings are unavailable for this club");
-    const password = await bookingPassword(clubId);
+async function signInToPlayTennis({ username, password }: Credentials, venueName: string) {
     const bookingPath = `/${venueName}/Booking`;
     const bookingPage = `${bookingPath}/BookByDate`;
     const cookies = new Map<string, Map<string, string>>();
@@ -116,7 +116,7 @@ async function signInToPlayTennis(clubId: string, venueName: string) {
     const form = formFields(loginForm[2]);
     if (!form.get("__RequestVerificationToken"))
         throw new Error("Play Tennis sign-in could not be verified");
-    form.set("EmailAddress", email);
+    form.set("EmailAddress", username);
     form.set("Password", password);
     form.set("RememberMe", "false");
 
@@ -138,9 +138,9 @@ async function signInToPlayTennis(clubId: string, venueName: string) {
 }
 
 export async function preparePlayTennisBooking(
-    clubId: string, venueName: string, date: string, start: number, court: VenueCourt, sessionId: string
+    credentials: Credentials, venueName: string, date: string, start: number, court: VenueCourt, sessionId: string
 ) {
-    const { navigate, bookingPath, venueCookie } = await signInToPlayTennis(clubId, venueName);
+    const { navigate, bookingPath, venueCookie } = await signInToPlayTennis(credentials, venueName);
     const settings = await navigate(new URL(`/${venueName}/settings.js`, venueOrigin));
     const venueId = /CurrentVenueID\s*=\s*['"]([a-f0-9-]{36})['"]/i.exec(settings.html)?.[1];
     if (!venueId) throw new Error("Play Tennis venue details are unavailable");
@@ -218,7 +218,9 @@ function pageSetting(html: string, key: string) {
 export async function cancelPlayTennisBooking(clubId: string, venueName: string, reference: string) {
     const validId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
     if (!validId.test(reference)) throw new Error("Invalid Play Tennis booking reference");
-    const { navigate, bookingPath, venueCookie } = await signInToPlayTennis(clubId, venueName);
+    const credentials = await playTennisCredentials(clubId);
+    if (!credentials) throw new Error("Play Tennis credentials are unavailable");
+    const { navigate, bookingPath, venueCookie } = await signInToPlayTennis(credentials, venueName);
     const detailsUrl = new URL(`${bookingPath}/SessionBookingDetails/${reference}`, venueOrigin);
     const details = await navigate(detailsUrl);
     const tokenEndpoint = pageSetting(details.html, "authTokenEndpointUrl");
