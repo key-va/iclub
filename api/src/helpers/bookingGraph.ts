@@ -15,7 +15,7 @@ export async function confirmedBooking(id: string, match: Row) {
         if (!booking) continue;
         const reference = bookingReference(booking);
         if (reference === legacy) legacy = undefined;
-        if (booking.state === "confirmed") return { rowKey: booking.rowKey, reference, summary: booking.summary };
+        if (booking.state === "confirmed") return { rowKey: booking.rowKey, accountId: booking.ext_account_id, reference, summary: booking.summary };
     }
     if (typeof legacy === "string" && legacy)
         return { reference: legacy, summary: String(match.court_booking_summary ?? legacy), rowKey: "" };
@@ -32,7 +32,7 @@ export async function recordBooking(id: string, clubId: string, claim: Row, refe
     try {
         await client.createEntity({
             partitionKey: "booking", rowKey, state: "confirmed", summary, name,
-            ext_provider: bookingProvider, ext_reference: reference, ext_court_name: name,
+            ext_account_id: clubId, ext_provider: bookingProvider, ext_reference: reference, ext_court_name: name,
             ...(claim.ext_court_id ? { ext_court_id: claim.ext_court_id } : {}),
             ...(date && time ? { ext_date: date, ext_time: time, duration: 90 } : {})
         });

@@ -1,6 +1,6 @@
 import { saveRecovery } from "./recovery";
 import { client, get, relations } from "./clubEntityRequests";
-import { leagueBoundaryReached } from "./leagueSchedule";
+import { leagueRoundMs } from "./leagueSchedule";
 
 type Row = NonNullable<Awaited<ReturnType<typeof get>>>;
 
@@ -18,7 +18,7 @@ export async function seasonRounds(seasonId: string) {
 }
 
 export function roundDue(round: Row, now = Date.now()) {
-    return typeof round.opened_at === "number" && leagueBoundaryReached(round.opened_at, 1, now);
+    return typeof round.opened_at === "number" && now >= round.opened_at + leagueRoundMs;
 }
 
 async function roundMatches(roundId: string) {

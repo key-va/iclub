@@ -20,7 +20,7 @@ import { doNewGuid } from "../helpers/doNewGuid";
 import { doUpsertEntity } from "../helpers/doUpsertEntity";
 import { doUpsertRelation } from "../helpers/doUpsertRelation";
 import { assignedBrackets, drawAssignedBrackets, entrantBracket, leagueIdFor, leagueRounds, type LeaguePlayer } from "../helpers/leagueSchedule";
-import { currentLeagueSeason, roundDue, seasonRounds } from "../helpers/advanceLeagueSchedule";
+import { currentLeagueSeason, seasonRounds } from "../helpers/advanceLeagueSchedule";
 import { applyLeagueReplacement, planLeagueReplacement, type LeagueReplacement } from "../helpers/leagueReplacement";
 import { isMatchFormat, isSingleSetResult, matchFormatRules, setsWon } from "../helpers/matchFormats";
 
@@ -466,7 +466,7 @@ export async function leagueAction(request: HttpRequest, context: InvocationCont
                 return reply(200, "Pending league result recorded", match.rowKey);
             }
             const oldResult = match.state === "complete";
-            if (match.state === "incomplete" || (!oldResult && (round.state === "closing" || round.state === "complete" || roundDue(round))))
+            if (match.state === "incomplete" || (!oldResult && (round.state === "closing" || round.state === "complete")))
                 return reply(409, "This match is incomplete. Its scoring window has closed");
             if (!oldResult && (match.state !== "active" || round.state !== "active"))
                 return reply(409, "This round has not opened");

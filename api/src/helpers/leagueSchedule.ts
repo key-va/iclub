@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 
-const calendarDayMs = 24 * 60 * 60 * 1000;
-export const leagueRoundMs = 21 * calendarDayMs;
+export const leagueRoundMs = 21 * 24 * 60 * 60 * 1000;
 export type LeaguePlayer = { id: string; division: number; previous?: string };
 export type Partners = [LeaguePlayer, LeaguePlayer];
 
@@ -79,22 +78,4 @@ export function leagueRounds<T>(teams: T[]): [T, T][][] {
         rotation.splice(1, 0, rotation.pop());
         return fixtures;
     });
-}
-
-const localClock = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Australia/Melbourne", year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", hourCycle: "h23"
-});
-const releaseHour = 7;
-
-function localDay(now: number) {
-    const parts = Object.fromEntries(localClock.formatToParts(now).map(part => [part.type, Number(part.value)]));
-    return { day: Date.UTC(parts.year, parts.month - 1, parts.day), hour: parts.hour };
-}
-
-export function leagueBoundaryReached(startedAt: number, rounds: number, now: number) {
-    if (now < startedAt) return false;
-    const { day, hour } = localDay(now);
-    const boundary = localDay(startedAt).day + rounds * leagueRoundMs;
-    return day > boundary || (day === boundary && hour >= releaseHour);
 }
