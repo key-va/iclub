@@ -5,17 +5,17 @@ const melbourneDate = new Intl.DateTimeFormat('sv-SE', {
 
 export function parseCourtCheckCommand(text: string, now = new Date()) {
 	const command = text.trim().toLowerCase().replace(/^on\s+/, '');
-	const parsed = /^(today|tomorrow|(?:next\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|\d{4}-\d{2}-\d{2})\s+(?:(after|at)\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/.exec(command);
+	const parsed = /^(today|tomorrow|(?:next\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|\d{4}-\d{2}-\d{2})\s+(?:at\s+)?(\d{1,2})(?:[:.h](\d{2}))?\s*(am|pm)?$/.exec(command);
 	if (!parsed) return undefined;
 
-	const [, day, mode, inputHour, inputMinute, meridiem] = parsed;
+	const [, day, inputHour, inputMinute, meridiem] = parsed;
 	let hour = Number(inputHour);
 	const minute = Number(inputMinute ?? 0);
 	if (minute > 59 || hour > 23 || (meridiem && (hour < 1 || hour > 12))) return undefined;
 	if (meridiem) hour = hour % 12 + (meridiem === 'pm' ? 12 : 0);
-	else if (inputMinute === undefined && hour >= 1 && hour <= 7) hour += 12;
-	// Availability currently offers hourly starts.
-	if (mode !== 'after' && minute !== 0) return undefined;
+	else if (hour >= 1 && (hour <= 7 || (hour === 8 && minute === 0))) hour += 12;
+	const start = hour * 60 + minute;
+	if (start < 510 || start > 1200 || start % 30 !== 0) return undefined;
 
 	const today = new Date(melbourneDate.format(now) + 'T00:00:00Z');
 	let date: string;
@@ -32,5 +32,5 @@ export function parseCourtCheckCommand(text: string, now = new Date()) {
 		today.setUTCDate(today.getUTCDate() + offset);
 		date = today.toISOString().slice(0, 10);
 	}
-	return { date, start: hour * 60 + minute, after: mode === 'after' };
+	return { date, start };
 }

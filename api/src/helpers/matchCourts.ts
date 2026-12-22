@@ -86,7 +86,7 @@ export function withMatchCourt(
             return reply(400, "The date is outside the match booking window");
 
         const [endHour, endMinute] = lastTime?.split(":").map(Number) ?? [];
-        const starts = Array.from({ length: 12 }, (_, index) => (8 + index) * 60)
+        const starts = Array.from({ length: 24 }, (_, index) => 510 + index * 30)
             .filter(start => (date !== today || start > hour * 60 + minute) &&
                 (date !== lastDay || start + 90 <= endHour * 60 + endMinute));
         return action({ ...input, date, starts });

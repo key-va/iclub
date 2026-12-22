@@ -267,19 +267,16 @@ export const recordLeagueResult = (leagueId: string, matchId: string, action: 's
 export interface CourtSlot {
 	court_id: string;
 	court_name: string;
+	booking_url: string;
 	start: number;
 }
 
 export interface CourtAvailability {
 	slots: CourtSlot[];
-	booking_enabled: boolean;
 }
 
-export const checkMatchCourt = (matchId: string, date: string) =>
-	callApi<CourtAvailability>(`match/${matchId}/court/check`, { date });
-
-export const bookMatchCourt = (matchId: string, date: string, slot: CourtSlot) =>
-	mutate(`match/${matchId}/court/book`, { date, court_id: slot.court_id, start: slot.start });
+export const checkMatchCourt = (matchId: string, date: string, start: number) =>
+	callApi<CourtAvailability>(`match/${matchId}/court/check`, { date, start });
 
 export const cancelMatchCourt = (matchId: string, reference: string) =>
 	mutate(`match/${matchId}/court/cancel`, { reference });

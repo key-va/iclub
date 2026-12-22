@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { confirmedBooking } from './matchRules.ts';
 	import ActionConfirmation from '../ActionConfirmation.svelte';
-	import { bookMatchCourt, cancelMatchCourt, type CourtAvailability } from '#lib/stores/remote.ts';
+	import { cancelMatchCourt, type CourtAvailability } from '#lib/stores/remote.ts';
 	import type { GuidRow } from '#lib/stores/guids.ts';
 
 	let { match, canManage, search, onBookingChanged }: {
@@ -14,7 +14,7 @@
 
 	function timeLabel(minutes: number) {
 		const hour = Math.floor(minutes / 60);
-		return `${hour % 12 || 12}${hour < 12 ? 'am' : 'pm'}`;
+		return `${hour % 12 || 12}:${String(minutes % 60).padStart(2, '0')}${hour < 12 ? 'am' : 'pm'}`;
 	}
 </script>
 
@@ -35,15 +35,16 @@
 {:else if search && canManage && (match.state === 'pending' || match.state === 'active')}
 	{@const date = search.date}
 	{@const day = weekday.format(new Date(date + 'T00:00:00Z'))}
+	{#if search.availability.slots.length}
+		<p class="description">Choose a court to confirm on Play Tennis in a new tab. Once booked, share the details in chat.</p>
+	{/if}
 	{#each search.availability.slots as slot (`${slot.court_id}:${slot.start}`)}
 		{@const time = timeLabel(slot.start)}
-		<div class="row right">
-			<p><strong>{day} {time}</strong><br /><span class="description">{date} • {slot.court_name}</span></p>
-			<ActionConfirmation inline arrow navigate={false} disabled={!search.availability.booking_enabled}
-				label={`Book ${slot.court_name} for ${day} at ${time}`}
-				message={`Book ${slot.court_name} for 90 minutes at ${time} on ${date}?`}
-				action={() => bookMatchCourt(match.rk, date, slot)} onsuccess={onBookingChanged} />
-		</div>
+		<a class="row right" href={slot.booking_url} target="_blank" rel="noopener noreferrer">
+			<p><strong>{day} {time} – {timeLabel(slot.start + 90)}</strong><br />
+				<span class="description">{date} • {slot.court_name}</span></p>
+			<span>Book ↗</span>
+		</a>
 	{:else}
 		<div class="row right">
 			<p><strong>{day}</strong><br /><span class="description">{date} • no courts available</span></p>

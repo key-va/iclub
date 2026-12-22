@@ -89,19 +89,10 @@
 			throw new Error('Court checks are unavailable for this match.');
 		if (confirmedBooking(match)) throw new Error('This match already has a court booking.');
 		const search = parseCourtCheckCommand(message);
-		if (!search) throw new Error('Try #bot courts on friday after 6 or #bot courts on thursday at 7.');
-		const response = await checkMatchCourt(matchId, search.date);
+		if (!search) throw new Error('Try #bot courts Friday 5:30. Choose an hour or half hour from 8:30 am to 8 pm.');
+		const response = await checkMatchCourt(matchId, search.date, search.start);
 		if (!Array.isArray(response.result?.slots)) throw new Error('Court availability could not be verified.');
-		courtSearch = {
-			date: search.date,
-			availability: {
-				...response.result,
-				slots: response.result.slots.filter(slot =>
-					!/^kids\s+court\b/i.test(slot.court_name.trim()) &&
-					(search.after ? slot.start >= search.start : slot.start === search.start)
-				)
-			}
-		};
+		courtSearch = { date: search.date, availability: response.result };
 		return response;
 	}
 
