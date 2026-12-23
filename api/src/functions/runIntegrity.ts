@@ -51,6 +51,7 @@ async function clearFinished(rows: Record<string, any>[], guarded: Set<string>) 
             const entity = entities.get(row.rowKey);
             const reference = bookingReference(row);
             const done = kind === "comp_draw" ||
+                (kind === "court_booking" && row.status === "pending" && row.ext_venue && Number(row.expiresAt) <= Date.now()) ||
                 (kind === "match_withdrawal" && entity && entity.state !== "withdrawing") ||
                 (kind === "creation_rejection" && entity && entity.state !== "rejected") ||
                 (kind === "court_booking" && entity?.state === "complete" && row.status === "confirmed" &&

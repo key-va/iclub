@@ -140,3 +140,21 @@ test('match courts show only the current booking and never revive a cancelled in
     assert.equal(summary.confirmedBooking(match).summary,'Court 2');
     assert.equal(summary.confirmedBooking(match).reference,'new');
 });
+
+test('external court bookings open the Play Tennis confirmation rather than a new booking', async () => {
+    const match = { pk: 'match', rk: 'match_court' };
+    const reference = '12345678-abcd-1234-abcd-123456789abc';
+    await loadGraph(guids, [match, { pk: match.rk, rk: 'booking_court' },
+        { pk: 'booking', rk: 'booking_court', state: 'confirmed', ext_reference: reference,
+            ext_venue: 'TestClub', summary: 'Court 2' }]);
+    assert.equal(summary.confirmedBooking(match).url,
+        'https://play.tennis.com.au/court-hire/TestClub/Booking/BookingConfirmation/' + reference);
+    const { render } = await server.ssrLoadModule('svelte/server');
+    const { default: Courts } = await server.ssrLoadModule('/src/lib/components/matches/MatchCourts.svelte');
+    const html = render(Courts, { props: { match, canManage: true, onBookingChanged() {} } }).body;
+    assert.ok(html.includes('href="' + summary.confirmedBooking(match).url + '"'));
+    assert.match(html, /target="_blank"/);
+    assert.match(html, /Court Booked/);
+    assert.match(html, /Court 2/);
+    assert.doesNotMatch(html, /Cancel court booking/);
+});

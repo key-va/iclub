@@ -15,7 +15,13 @@ export function confirmedBooking(match: GuidRow) {
 		if (!booking) continue;
 		const reference = booking.ext_reference ?? booking.reference;
 		if (reference === legacy) legacy = undefined;
-		if (booking.state === 'confirmed') return { reference, summary: booking.summary };
+		if (booking.state === 'confirmed') {
+			const venue = booking.ext_venue;
+			const url = typeof venue === 'string' && /^[a-z\d-]+$/i.test(venue) &&
+				typeof reference === 'string' && /^[a-f\d-]{36}$/i.test(reference)
+				? `https://play.tennis.com.au/court-hire/${venue}/Booking/BookingConfirmation/${reference}` : undefined;
+			return { reference, summary: booking.summary, url };
+		}
 	}
 	if (legacy) return { reference: legacy, summary: match.court_booking_summary ?? legacy };
 }

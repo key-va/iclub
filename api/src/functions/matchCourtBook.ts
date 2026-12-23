@@ -74,6 +74,7 @@ export function matchCourtBook(request: HttpRequest, context: InvocationContext)
             if (error.statusCode !== 409) throw error;
             const existing = await bookings.getEntity(partition, id);
             const reference = bookingReference(existing);
+            if (existing.ext_venue) return reply(409, "Manage this booking on Play Tennis");
             if (existing.status === "confirmed" && reference && typeof existing.summary === "string")
                 return publish(existing, reference, existing.summary);
             if (existing.status === "submitted")
@@ -144,6 +145,7 @@ export function matchCourtCancel(request: HttpRequest, context: InvocationContex
         if (typeof requested !== "string" || !requested)
             return reply(400, "A booking reference is required");
         const active = await confirmedBooking(id, match);
+        if (active?.external) return reply(409, "Manage this booking on Play Tennis");
         const accountId = active?.accountId ?? clubId;
         if (accountId !== clubId) return reply(409, "The booking account does not match this club");
         const reference = active?.reference;
@@ -152,6 +154,7 @@ export function matchCourtCancel(request: HttpRequest, context: InvocationContex
         let booking;
         try {
             booking = await bookings.getEntity(partition, id);
+            if (booking.ext_venue) return reply(409, "Manage this booking on Play Tennis");
         } catch (error: any) {
             if (error.statusCode !== 404) throw error;
             if (!reference) {

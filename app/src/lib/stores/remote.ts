@@ -278,5 +278,18 @@ export interface CourtAvailability {
 export const checkMatchCourt = (matchId: string, date: string, start: number) =>
 	callApi<CourtAvailability>(`match/${matchId}/court/check`, { date, start });
 
+export const startCourtVisit = (id: string, date: string, slot: CourtSlot) =>
+	callApi<{ visit: string }>(`match/${id}/court/start`, {
+		date, start: slot.start, court_id: slot.court_id,
+		session_id: new URL(slot.booking_url).searchParams.get('SessionID')
+	});
+
+export async function checkCourtVisit(id: string, visit: string) {
+	const response = await callApi<{ status: 'pending' | 'confirmed' | 'inactive' }>(
+		`match/${id}/court/verify`, { visit });
+	if (response.result?.status === 'confirmed') await guids.refresh();
+	return response.result?.status;
+}
+
 export const cancelMatchCourt = (matchId: string, reference: string) =>
 	mutate(`match/${matchId}/court/cancel`, { reference });

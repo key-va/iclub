@@ -3,6 +3,7 @@
 	let {
 		href = '',
 		newTab = false,
+		onclick,
 		title = 'Title',
 		description = '',
 		image = '',
@@ -12,6 +13,7 @@
 	}: {
 		href?: string;
 		newTab?: boolean;
+		onclick?: (event: MouseEvent) => void;
 		title?: string;
 		description?: string;
 		image?: string;
@@ -22,7 +24,7 @@
 </script>
 
 <div class={isWhite ? 'group' : ''}>
-	<a class="route-link" {href} target={newTab ? '_blank' : undefined}
+	<a class="route-link" {href} {onclick} target={newTab ? '_blank' : undefined}
 		rel={newTab ? 'noopener noreferrer' : undefined}>
 		<div class="row right">
 			<p class="truncate">
