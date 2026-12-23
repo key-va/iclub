@@ -20,7 +20,9 @@ export function confirmedBooking(match: GuidRow) {
 			const url = typeof venue === 'string' && /^[a-z\d-]+$/i.test(venue) &&
 				typeof reference === 'string' && /^[a-f\d-]{36}$/i.test(reference)
 				? `https://play.tennis.com.au/court-hire/${venue}/Booking/BookingConfirmation/${reference}` : undefined;
-			return { reference, summary: booking.summary, url };
+			const booker = relationsOf(booking.rk).find(row => row.role === 'booked_by' && row.rk.startsWith('user_'));
+			const name = booker && entityOf(booker.rk)?.name;
+			return { reference, summary: booking.summary, url, booker: name };
 		}
 	}
 	if (legacy) return { reference: legacy, summary: match.court_booking_summary ?? legacy };

@@ -88,14 +88,14 @@
 <svelte:document onvisibilitychange={verify} />
 
 {#if booking?.url}
-	<RouteLink href={booking.url} newTab title="Court Booked" description={String(booking.summary)}>
+	<RouteLink href={booking.url} newTab title={booking.booker ? `Booked by ${booking.booker}` : 'Court Booked'} description={String(booking.summary)}>
 		{#snippet icon()}<path d="M5 19 19 5M6 5h13v13" />{/snippet}
 	</RouteLink>
 {:else if booking}
 	{@const reference = booking.reference}
 	<div class="row right">
 		<p class="truncate">
-			<strong>Court Booked</strong><br />
+			<strong>{booking.booker ? `Booked by ${booking.booker}` : 'Court Booked'}</strong><br />
 			<span class="description row-description">{booking.summary}</span>
 		</p>
 		{#if canManage && typeof reference === 'string' && reference}

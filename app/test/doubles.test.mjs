@@ -157,6 +157,15 @@ test('external court bookings open the Play Tennis confirmation rather than a ne
     assert.match(html, /Court Booked/);
     assert.match(html, /Court 2/);
     assert.doesNotMatch(html, /Cancel court booking/);
+    await loadGraph(guids, [match, { pk: match.rk, rk: 'booking_court' },
+        { pk: 'booking', rk: 'booking_court', state: 'confirmed', ext_reference: reference,
+            ext_venue: 'TestClub', summary: 'Court 2 • 2026-12-29 • 19:00–20:30' },
+        { pk: 'booking_court', rk: 'user_player', role: 'booked_by' },
+        { pk: 'user', rk: 'user_player', name: 'Roshen Singh' }]);
+    const named = render(Courts, { props: { match, canManage: false, onBookingChanged() {} } }).body;
+    assert.match(named, /Booked by Roshen Singh/);
+    assert.match(named, /Court 2 • 2026-12-29 • 19:00–20:30/);
+    assert.ok(named.includes(summary.confirmedBooking(match).url));
 });
 
 test('match hash input replaces send with clear and shows the example', async () => {

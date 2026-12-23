@@ -1,3 +1,4 @@
+import { doUpsertRelation } from "../helpers/doUpsertRelation";
 import { bookingReference } from "../helpers/bookingData";
 import { purgeExpiredOtps } from "../helpers/otpChallenge";
 import type { InvocationContext } from "@azure/functions";
@@ -43,6 +44,8 @@ async function guards() {
 // still need replay even when the initial entity write already succeeded.
 async function clearFinished(rows: Record<string, any>[], guarded: Set<string>) {
     const entities = new Map(rows.filter(r => !r.partitionKey.includes("_")).map(r => [r.rowKey, r]));
+    const attributed = new Set(rows.filter(r => r.partitionKey.startsWith("booking_") && r.role === "booked_by")
+        .map(r => r.partitionKey));
     const linkedBookings = new Set(rows.filter(r => r.partitionKey.startsWith("match_") && r.rowKey.startsWith("booking_"))
         .map(r => r.partitionKey + "|" + r.rowKey));
     for (const kind of ["comp_draw","match_withdrawal","creation_rejection","court_booking"]) {
@@ -50,6 +53,19 @@ async function clearFinished(rows: Record<string, any>[], guarded: Set<string>) 
             if (!row.etag || guarded.has(row.rowKey)) continue;
             const entity = entities.get(row.rowKey);
             const reference = bookingReference(row);
+            // Earlier external bookings retained the initiator only in the private claim.
+            const booking = entities.get(row.booking_id);
+            if (kind === "court_booking" && row.status === "confirmed" && reference &&
+                typeof row.booking_id === "string" && typeof row.initiated_by === "string" &&
+                row.ext_venue && booking?.ext_venue === row.ext_venue && booking.state === "confirmed" &&
+                bookingReference(booking) === reference && linkedBookings.has(row.rowKey + "|" + row.booking_id) &&
+                !attributed.has(row.booking_id) && entities.get(row.initiated_by)?.partitionKey === "user" &&
+                entities.get(row.initiated_by)?.state !== "archived") {
+                if (guarded.has(row.booking_id) || guarded.has(row.initiated_by)) continue;
+                await markChanged();
+                await doUpsertRelation(row.booking_id, row.initiated_by, { role: "booked_by" });
+                attributed.add(row.booking_id);
+            }
             const done = kind === "comp_draw" ||
                 (kind === "court_booking" && row.status === "pending" && row.ext_venue && Number(row.expiresAt) <= Date.now()) ||
                 (kind === "match_withdrawal" && entity && entity.state !== "withdrawing") ||

@@ -75,8 +75,8 @@ export function checkCourtVisit(request: HttpRequest, context: InvocationContext
             }, "Merge", { etag: row.etag });
         } else if (row.status !== "confirmed" || !reference) return inactive();
 
-        // Replay safely after an interrupted publication. The schedule identifies the slot, not the booker.
-        await recordBooking(id, clubId, row, reference, String(row.summary));
+        // Attribute the slot to the signed-in initiator. Play Tennis only verifies the slot.
+        await recordBooking(id, clubId, { ...row, booked_by: row.initiated_by }, reference, String(row.summary));
         await bookCourt(context, id, clubId);
         return reply(200, "Court booked", { status: "confirmed" });
     });

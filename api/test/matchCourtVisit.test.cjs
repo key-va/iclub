@@ -30,7 +30,7 @@ Module._load = function (name, ...args) {
     if (name.endsWith("/courtBookingStore")) return { bookings: store, partition: "court_booking", migrateBooking: async () => {} };
     if (name.endsWith("/doGuidsToPrivate")) return { doGuidsToPrivate: async () => {} };
     if (name.endsWith("/publish")) return { bookCourt: async () => publications++ };
-    if (name === "./doUpsertRelation") return { doUpsertRelation: async (id, target) => links.push({ rowKey: id, target }) };
+    if (name === "./doUpsertRelation") return { doUpsertRelation: async (id, target, properties) => links.push({ rowKey: id, target, ...properties }) };
     if (name === "./findOwningClub") return { findOwningClub: async () => "club_1" };
     if (name === "./doFindDueMatches") return { matchStateStart: () => NaN };
     if (name === "./requestScope") return { isSystemAdmin: () => false };
@@ -71,7 +71,9 @@ test("an available slot becomes a linked external booking only on an exact sched
     assert.equal(entity.rowKey, result.visit);
     assert.equal(entity.ext_reference, bookingID);
     assert.equal(entity.ext_venue, "TestClub");
-    assert.deepEqual(links.map(row => row.target), ["club_1", "match_1"]);
+    assert.deepEqual(links.map(row => row.target), ["user_1", "club_1", "match_1"]);
+    assert.equal(links[0].role, "booked_by");
+    assert.equal(links[0].rowKey, entity.rowKey);
     assert.equal((await call(checkCourtVisit, result)).result.status, "confirmed");
     assert.equal(publications, 1);
 });
