@@ -158,3 +158,30 @@ test('external court bookings open the Play Tennis confirmation rather than a ne
     assert.match(html, /Court 2/);
     assert.doesNotMatch(html, /Cancel court booking/);
 });
+
+test('match hash input replaces send with clear and shows the example', async () => {
+    const { render } = await server.ssrLoadModule('svelte/server');
+    const { local } = await server.ssrLoadModule('/src/lib/stores/local.ts');
+    const { default: Thread } = await server.ssrLoadModule('/src/lib/components/messages/MessageThread.svelte');
+    local.set({ caller_id: 'user_test' });
+    const show = text => render(Thread, { props: { parentId: 'match_test', courtMode: true, text, hideHeading: true } }).body;
+    for (const text of ['# ', '#tomorrow 7']) {
+        assert.match(show(text), /aria-label="Clear court search"/);
+        assert.doesNotMatch(show(text), /aria-label="send"/);
+    }
+    assert.match(show('# '), /# tomorrow 6:30/);
+    assert.match(show(''), /aria-label="send"/);
+    assert.match(show('See you at 7'), /aria-label="send"/);
+});
+
+test('empty court filter shows one weekday and time row with no booking link', async () => {
+    const { render } = await server.ssrLoadModule('svelte/server');
+    const { default: Courts } = await server.ssrLoadModule('/src/lib/components/matches/MatchCourts.svelte');
+    const match = { pk: 'match', rk: 'match_empty', state: 'active' };
+    await loadGraph(guids, [match]);
+    const search = { date: '2026-06-03', label: '7pm', availability: { slots: [] } };
+    const html = render(Courts, { props: { match, canManage: true, search, onBookingChanged() {} } }).body;
+    assert.match(html, /Wednesday 7pm/);
+    assert.equal(html.split('no courts available').length, 2);
+    assert.doesNotMatch(html, /href=/);
+});

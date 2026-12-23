@@ -8,7 +8,7 @@
 
 	let { match, canManage, search, onBookingChanged }: {
 		match: GuidRow; canManage: boolean;
-		search?: { date: string; availability: CourtAvailability };
+		search?: { date: string; label: string; availability: CourtAvailability };
 		onBookingChanged: () => void;
 	} = $props();
 	const booking = $derived(confirmedBooking(match));
@@ -117,7 +117,7 @@
 		</RouteLink>
 	{:else}
 		<div class="row right">
-			<p><strong>{day}</strong><br /><span class="description">{date} • no courts available</span></p>
+			<p class="truncate"><strong>{day}{search.label ? ' ' + search.label : ''}</strong><br /><span class="description row-description">no courts available</span></p>
 			<span class="round-icon-small grey" aria-hidden="true">
 				<svg viewBox="0 0 24 24" width="1rem" height="1rem" fill="none"
 					stroke="currentColor" stroke-width="3" stroke-linecap="round">

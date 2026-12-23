@@ -3,19 +3,29 @@ const melbourneDate = new Intl.DateTimeFormat('sv-SE', {
 	timeZone: 'Australia/Melbourne', year: 'numeric', month: '2-digit', day: '2-digit'
 });
 
-export function parseCourtCheckCommand(text: string, now = new Date()) {
-	const command = text.trim().toLowerCase().replace(/^on\s+/, '');
-	const parsed = /^(today|tomorrow|(?:next\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|\d{4}-\d{2}-\d{2})\s+(?:at\s+)?(\d{1,2})(?:[:.h](\d{2}))?\s*(am|pm)?$/.exec(command);
-	if (!parsed) return undefined;
-
-	const [, day, inputHour, inputMinute, meridiem] = parsed;
-	let hour = Number(inputHour);
-	const minute = Number(inputMinute ?? 0);
-	if (minute > 59 || hour > 23 || (meridiem && (hour < 1 || hour > 12))) return undefined;
-	if (meridiem) hour = hour % 12 + (meridiem === 'pm' ? 12 : 0);
+export function courtTimeFilter(time: string) {
+	if (!time) return { label: '', starts: undefined };
+	const parts = /^(\d{1,2})(?:[:.h](00?|30?)?)?\s*(am|pm)?$/.exec(time);
+	if (!parts) return undefined;
+	const [, rawHour, minutes, suffix] = parts;
+	let hour = Number(rawHour);
+	const minute = minutes?.startsWith('3') ? 30 : 0;
+	if (suffix && (hour < 1 || hour > 12)) return undefined;
+	if (suffix) hour = hour % 12 + (suffix === 'pm' ? 12 : 0);
 	else if (hour >= 1 && (hour <= 7 || (hour === 8 && minute === 0))) hour += 12;
 	const start = hour * 60 + minute;
-	if (start < 510 || start > 1200 || start % 30 !== 0) return undefined;
+	const starts = (minutes === undefined ? [start, start + 30] : [start])
+		.filter(value => value >= 510 && value <= 1200);
+	if (!starts.length) return undefined;
+	const label = String(hour % 12 || 12) + (minute ? ':30' : '') + (hour < 12 ? 'am' : 'pm');
+	return { label, starts };
+}
+
+export function parseCourtDay(text: string, now = new Date()) {
+	const command = text.trim().toLowerCase();
+	const parsed = /^#\s*(?:on\s+)?(today|tomorrow|(?:next\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|\d{4}-\d{2}-\d{2})(?:\s+(?:at\s+)?(.+))?$/.exec(command);
+	if (!parsed) return undefined;
+	const [, day, inputTime] = parsed;
 
 	const today = new Date(melbourneDate.format(now) + 'T00:00:00Z');
 	let date: string;
@@ -32,5 +42,5 @@ export function parseCourtCheckCommand(text: string, now = new Date()) {
 		today.setUTCDate(today.getUTCDate() + offset);
 		date = today.toISOString().slice(0, 10);
 	}
-	return { date, start };
+	return { date, time: inputTime ?? '' };
 }

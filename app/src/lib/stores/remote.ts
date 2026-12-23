@@ -275,8 +275,8 @@ export interface CourtAvailability {
 	slots: CourtSlot[];
 }
 
-export const checkMatchCourt = (matchId: string, date: string, start: number) =>
-	callApi<CourtAvailability>(`match/${matchId}/court/check`, { date, start });
+export const checkMatchCourt = (matchId: string, date: string) =>
+	callApi<CourtAvailability>(`match/${matchId}/court/check`, { date });
 
 export const startCourtVisit = (id: string, date: string, slot: CourtSlot) =>
 	callApi<{ visit: string }>(`match/${id}/court/start`, {

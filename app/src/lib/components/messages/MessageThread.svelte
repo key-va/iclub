@@ -14,8 +14,9 @@
 	import RouteLink from '../routeLink.svelte';
 	import HiddenOptions from '../hiddenOptions.svelte';
 	import ActionQuick from '../ActionQuick.svelte';
-	let { parentId, showTime = false, hideHeading = false, children, commands = {} }: {
+	let { parentId, showTime = false, hideHeading = false, children, courtMode = false, text = $bindable(''), commands = {} }: {
 		parentId: string; showTime?: boolean; hideHeading?: boolean; children?: Snippet;
+		courtMode?: boolean; text?: string;
 		commands?: BotCommands<ApiResponse>;
 	} = $props();
 	const relatedRows = $derived(relationsOf(parentId));
@@ -24,7 +25,7 @@
 			.filter((row) => typeOf(row.rk) === 'message' && entityOf(row.rk))
 			.sort((a, b) => a.rk.localeCompare(b.rk))
 	);
-	let text = $state('');
+	const searching = $derived(courtMode && text.trimStart().startsWith('#'));
 	const valid = $derived(text.trim() !== '' && !/[\p{C}]/u.test(text));
 	const senderOf = (id: string) =>
 		relationsOf(id).find((row) => row.role === 'sender');
@@ -62,7 +63,8 @@
 	{/each}
 	{#if $local.caller_id}
 		<ActionQuick
-			name="send"
+			name={searching ? 'Clear court search' : 'send'}
+			onclear={searching ? () => { text = ''; } : undefined}
 			arrow
 			action={() => sendOrRunCommand<ApiResponse>(text, commands, message => createMessage(parentId, message))}
 			disabled={!valid}
@@ -72,13 +74,16 @@
 		>
 			<input
 				type="text"
-				aria-label="message"
-				placeholder="message"
+				aria-label={searching ? "Court search" : "message"}
+				placeholder={searching ? "# tomorrow 6:30" : "message"}
 				maxlength="500"
 				autocomplete="off"
 				bind:value={text}
 			/>
 		</ActionQuick>
+		{#if searching && text.trim() === '#'}
+			<p class="description"># tomorrow 6:30</p>
+		{/if}
 	{:else}
 		<RouteLink href="/login" title="Log in to send a message" />
 	{/if}
