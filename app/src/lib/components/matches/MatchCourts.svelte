@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { confirmedBooking } from './matchRules.ts';
+	import RouteLink from '../routeLink.svelte';
 	import ActionConfirmation from '../ActionConfirmation.svelte';
 	import { cancelMatchCourt, type CourtAvailability } from '#lib/stores/remote.ts';
 	import type { GuidRow } from '#lib/stores/guids.ts';
@@ -35,16 +36,13 @@
 {:else if search && canManage && (match.state === 'pending' || match.state === 'active')}
 	{@const date = search.date}
 	{@const day = weekday.format(new Date(date + 'T00:00:00Z'))}
-	{#if search.availability.slots.length}
-		<p class="description">Choose a court to confirm on Play Tennis in a new tab. Once booked, share the details in chat.</p>
-	{/if}
-	{#each search.availability.slots as slot (`${slot.court_id}:${slot.start}`)}
+	{#each [...search.availability.slots].sort((a, b) => a.start - b.start) as slot (`${slot.court_id}:${slot.start}`)}
 		{@const time = timeLabel(slot.start)}
-		<a class="row right" href={slot.booking_url} target="_blank" rel="noopener noreferrer">
-			<p><strong>{day} {time} – {timeLabel(slot.start + 90)}</strong><br />
-				<span class="description">{date} • {slot.court_name}</span></p>
-			<span>Book ↗</span>
-		</a>
+		<RouteLink href={slot.booking_url} newTab
+			title={`${day} ${time} – ${timeLabel(slot.start + 90)}`}
+			description={`${date} • ${slot.court_name}`}>
+			{#snippet icon()}<path d="M5 19 19 5M6 5h13v13" />{/snippet}
+		</RouteLink>
 	{:else}
 		<div class="row right">
 			<p><strong>{day}</strong><br /><span class="description">{date} • no courts available</span></p>

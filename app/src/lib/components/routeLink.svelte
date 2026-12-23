@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	let {
 		href = '',
+		newTab = false,
 		title = 'Title',
 		description = '',
 		image = '',
@@ -10,6 +11,7 @@
 		icon
 	}: {
 		href?: string;
+		newTab?: boolean;
 		title?: string;
 		description?: string;
 		image?: string;
@@ -20,7 +22,8 @@
 </script>
 
 <div class={isWhite ? 'group' : ''}>
-	<a class="route-link" {href}>
+	<a class="route-link" {href} target={newTab ? '_blank' : undefined}
+		rel={newTab ? 'noopener noreferrer' : undefined}>
 		<div class="row right">
 			<p class="truncate">
 				<strong>{title}</strong>{#if description || detail}<br /><span
