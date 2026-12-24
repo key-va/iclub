@@ -661,3 +661,29 @@ test('linked courts leave pending deadlines intact and legacy timestamps only ap
     match.court_booking_state_since = new Date(Date.now()-10*86400000).toISOString();
     assert.equal((await doFindDueMatches('active')).length,0);
 });
+
+test('new singles receive rounded-up Win Points with a one-point floor', async () => {
+    for (const [size, expected] of [[0,1],[1,1],[2,2],[8,8],[9,9],[10,9],[11,10],[20,18]]) {
+        rows.clear();
+        seed('singles');
+        for (let i = 1; i <= size; i++)
+            relation(L, 'user_ranked_' + i, {is_participant:true, rank:i, points:5, state:'active'});
+        relation(L, A, {state:'pending'});
+        assert.equal((await call(accept, ADMIN, {user_id:A}, {ladder_id:L})).status, 200);
+        assert.equal(get(L,A).points, expected);
+        assert.equal(get(A,L).points, expected);
+        if (size > 0) assert.equal(get(L,A).points >= get(L,A).rank - 1, size < 10);
+    }
+});
+
+test('doubles count ranked pairs once and other scoring systems still start at zero', async () => {
+    for (const system of ['win_points','static_1']) {
+        rows.clear();
+        seed('doubles', system);
+        for (let i = 1; i <= 20; i++) pair('pair_' + i, ['user_a_' + i, 'user_b_' + i], i);
+        for (const id of [A,B]) relation(L,id,{state:'pending'});
+        const response = await call(accept,ADMIN,{user_ids:[A,B]},{ladder_id:L});
+        assert.equal(response.status, 200);
+        assert.equal(get(L,response.jsonBody.result.pair_id).points, system === 'win_points' ? 18 : 0);
+    }
+});
