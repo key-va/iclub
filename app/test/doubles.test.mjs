@@ -182,7 +182,8 @@ test('match hash input replaces send with clear and the hint appears only as a b
     await loadGraph(guids, [{ pk: 'bot', rk: 'bot_test', name: 'Club Bot' }]);
     const hinted = render(Thread, { props: { parentId: 'match_test', courtMode: true, courtHint: true, hideHeading: true } }).body;
     assert.match(hinted, /Club Bot/);
-    assert.match(hinted, /you can check court availability by typing # tomorrow 6pm in the text box/);
+    assert.match(hinted, /court booking tip/);
+    assert.match(hinted, /Try typing # tomorrow 6pm in the message box to check court availability/);
     assert.ok(hinted.indexOf('6pm') < hinted.indexOf('<input'));
     assert.match(show(''), /aria-label="send"/);
     assert.match(show('See you at 7'), /aria-label="send"/);

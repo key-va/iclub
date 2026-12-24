@@ -66,11 +66,11 @@
 	{#if $local.caller_id}
 		{#if courtHint}
 			{#if bot}
-				<RouteLink href={hrefOf(bot.rk)} title={bot.name || 'Bot'} image={imageOf(bot.rk)} />
+				<RouteLink href={hrefOf(bot.rk)} title={bot.name || 'Bot'} image={imageOf(bot.rk)} description="court booking tip" />
 			{:else}
-				<div class="row right"><p><strong>Bot</strong></p></div>
+				<div class="row right"><p><strong>Bot</strong><br /><span class="description row-description">court booking tip</span></p></div>
 			{/if}
-			<div class="row right message"><p>you can check court availability by typing # tomorrow 6pm in the text box</p></div>
+			<div class="row right message"><p>Try typing # tomorrow 6pm in the message box to check court availability</p></div>
 		{/if}
 		<ActionQuick
 			name={searching ? 'Clear court search' : 'send'}
