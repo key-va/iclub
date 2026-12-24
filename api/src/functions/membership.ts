@@ -225,6 +225,8 @@ async function changeMembership(
 			const current = attrs((await get(id, competitor)) ?? {});
 			delete current.rank;
 			delete current.points;
+			delete current.away_since;
+			delete current.cooling_since;
 			await doUpsertRelation(id, competitor, {
 				...current,
 				is_participant: false,
@@ -250,6 +252,8 @@ async function changeMembership(
 			const membership = attrs((await get(id, user)) ?? {});
 			delete membership.rank;
 			delete membership.points;
+			delete membership.away_since;
+			delete membership.cooling_since;
 			if (deleting && user !== caller_id) {
 				await doUpsertRelation(id, user, { ...membership, is_participant: false, state: 'pending' });
 				continue;
@@ -279,6 +283,9 @@ async function changeMembership(
 		}
 	} else {
 		const personal = attrs((await get(id, caller_id)) ?? {});
+		delete personal.cooling_since;
+		if (action === 'away' && competitor === caller_id) personal.away_since = Date.now();
+		else delete personal.away_since;
 		await doUpsertRelation(id, caller_id, {
 			...personal,
 			state:
@@ -293,6 +300,9 @@ async function changeMembership(
 			const stillAway = (
 				await Promise.all(users.map((user) => get(id, user)))
 			).some((row) => row?.state === 'away');
+			delete pair.cooling_since;
+			if (stillAway) pair.away_since ??= Date.now();
+			else delete pair.away_since;
 			await doUpsertRelation(id, competitor, {
 				...pair,
 				state: stillAway ? 'away' : 'cooling'

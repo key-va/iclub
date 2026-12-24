@@ -1,3 +1,4 @@
+import { advanceAwayRanks, needsAwayUpdate } from "../services/awayRanks";
 import { releasePlayer } from "../services/schedule";
 import { callAsBot } from "../helpers/callAsBot";
 import { removeLegacyGuards } from "../helpers/operationGuard";
@@ -77,41 +78,40 @@ async function warnDueMatches(context: InvocationContext, state: MatchDeadlineSt
     return due.length > 0;
 }
 
-// Returns cooling players to active once the ladder's cool_period (days) has passed since they began cooling.
-// A relation row's storage timestamp is when it was last written, which is when the player started cooling.
-// Returns true when the public graph changed.
-async function releaseCoolingPlayers(context: InvocationContext): Promise<boolean> {
-
-    let released = 0;
+// Share the hourly ladder scan between cooling releases and away rank changes.
+async function updateLadderPeriods(context: InvocationContext): Promise<boolean> {
+    const now = Date.now();
+    let changed = false;
 
     for await (const ladder of guidsClient.listEntities({
         queryOptions: { filter: odata`PartitionKey eq ${"ladder"}` }
     })) {
         const ladderId = ladder.rowKey as string;
+        let awayDue = false;
         const coolMs = Number(ladder.cool_period ?? 3) * DAY_MS;
 
         for await (const relation of guidsClient.listEntities({
             queryOptions: { filter: odata`PartitionKey eq ${ladderId}` }
         })) {
+            if (needsAwayUpdate(ladder, relation, now)) awayDue = true;
             if (relation.is_participant !== true || relation.state !== "cooling") continue;
 
-            const since = Date.parse(String(relation.timestamp));
+            const since = Number(relation.cooling_since ?? Date.parse(String(relation.timestamp)));
 
             if (Number.isNaN(since) || Date.now() - since < coolMs) continue;
 
-            const { partitionKey, rowKey, timestamp, etag, ...attributes } = relation;
+            const { partitionKey, rowKey, timestamp, etag, cooling_since, ...attributes } = relation;
 
             await releasePlayer(ladderId, rowKey as string, attributes, context);
             await logScheduled(context, {
                 action: "ladder/release", target: rowKey as string, subject: ladderId,
                 success: true, message: "Cooling period ended"
             });
-            released++;
+            changed = true;
         }
+        if (awayDue && await advanceAwayRanks(guidsClient, ladderId, now, context)) changed = true;
     }
-
-
-    return released > 0;
+    return changed;
 }
 
 // Hourly batch. Forfeits run first so a defender who has just lost starts cooling from this run.
@@ -121,7 +121,7 @@ export async function batchHourly(_timer: Timer, context: InvocationContext): Pr
         const changed = [
             await forfeitOverdueMatches(context, "pending"),
             await forfeitOverdueMatches(context, "active"),
-            await releaseCoolingPlayers(context),
+            await updateLadderPeriods(context),
             await warnDueMatches(context, "pending"),
             await warnDueMatches(context, "active")
         ];

@@ -178,6 +178,8 @@ export async function completeMatch(input: CompleteMatchInput, context: Invocati
     }
 
     // The loser cools off until the hourly job (functions/batchHourly.ts) frees them; the winner is free to play
+    delete winner.cooling_since;
+    delete loser.cooling_since;
     winner.state = "active";
     loser.state = Number(ladder.cool_period ?? 3) > 0 ? "cooling" : "active";
 
