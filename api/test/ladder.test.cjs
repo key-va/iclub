@@ -178,6 +178,14 @@ test('all four participants may submit results; ranks, points, cooling and user 
     }
 });
 
+test('Win Points keeps the last point when a challenger forfeits', async () => {
+    doubles();
+    relation(L,'pair_bottom',{is_participant:true,rank:2,points:1,state:'active'});
+    const id = await challenge();
+    assert.equal((await call(forfeit,C,undefined,{match_id:id})).status,200);
+    assert.equal(get(L,'pair_bottom').points,1);
+    mirrored();
+});
 test('either member can forfeit for their side; outsider cannot; challenger pays the challenge cost on forfeiture',async()=>{
     for (const caller of [A,B,C,D]) {
         rows.clear();doubles();const id=await challenge();
