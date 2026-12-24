@@ -124,7 +124,7 @@
 	{@const slot = pending.slot}
 	{@const day = weekday.format(new Date(pending.date + 'T00:00:00Z'))}
 	<RouteLink href={slot.booking_url} newTab
-		title={`${slot.court_name} • ${day} ${timeLabel(slot.start)}`}
+		title={`${day} ${timeLabel(slot.start)} - ${timeLabel(slot.start + 90)}`}
 		description="could not be verified">
 		{#snippet icon()}<path d="M5 19 19 5M6 5h13v13" />{/snippet}
 	</RouteLink>
