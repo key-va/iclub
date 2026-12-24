@@ -68,10 +68,10 @@ test("hourly repair coalesces publications, persists failed delivery and leaves 
     put("ops",{partitionKey:"otp_challenge",rowKey:"recent",expires:0,sends:String(Date.now())});
     put("ops",{partitionKey:"court_booking",rowKey:"match_a",status:"confirmed"});
     put("guids",{partitionKey:"match",rowKey:"match_done",state:"complete"});
-    put("guids",{partitionKey:"booking",rowKey:"booking_done",ext_reference:"saved",state:"confirmed"});
+    put("guids",{partitionKey:"booking",rowKey:"booking_done",ext_reference:"saved",ext_venue:"TestClub",state:"confirmed"});
     put("guids",{partitionKey:"match_done",rowKey:"booking_done"});
     put("guids",{partitionKey:"booking_done",rowKey:"match_done"});
-    put("ops",{partitionKey:"court_booking",rowKey:"match_done",status:"confirmed",booking_id:"booking_done",reference:"saved"});
+    put("ops",{partitionKey:"court_booking",rowKey:"match_done",status:"confirmed",booking_id:"booking_done",reference:"saved",ext_venue:"TestClub",initiated_by:"user_a"});
     put("ops",{partitionKey:"comp_draw",rowKey:"comp_a",draw_version:1});
     put("ops",{partitionKey:"guids",rowKey:"old",expires:1});
     const batch=async()=> {
@@ -91,6 +91,22 @@ test("hourly repair coalesces publications, persists failed delivery and leaves 
     sending=true;
     await runHourly(context,async()=>{});
     assert.equal(events.filter(x=>x==="retry").length,2);
+    assert.equal(tables.guids.get("booking_done|user_a").role,"booked_by");
+    assert.equal(tables.guids.get("user_a|booking_done").role,"booked_by");
     assert.equal(tables.guids.has("team_a|user_a"),false);
     assert.deepEqual([...tables.ops.keys()].sort(),["court_booking|match_a","operation_guard|league_b","otp_challenge|recent"]);
+});
+
+test("hourly cleanup uses the pending court timestamp and includes the one-hour boundary", async t => {
+    const now = Date.now();
+    t.mock.method(Date, "now", () => now);
+    const cutoff = now - 3_600_000;
+    for (const [id, offset] of [["recent", 1], ["boundary", 0], ["old", -1]]) {
+        put("ops", { partitionKey: "court_booking", rowKey: "match_" + id, status: "pending",
+            ext_venue: "TestClub", timestamp: new Date(cutoff + offset), expiresAt: offset > 0 ? 1 : now + 60000 });
+    }
+    await runHourly(context, async () => {});
+    assert.ok(tables.ops.has("court_booking|match_recent"));
+    assert.ok(!tables.ops.has("court_booking|match_boundary"));
+    assert.ok(!tables.ops.has("court_booking|match_old"));
 });

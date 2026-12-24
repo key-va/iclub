@@ -267,19 +267,29 @@ export const recordLeagueResult = (leagueId: string, matchId: string, action: 's
 export interface CourtSlot {
 	court_id: string;
 	court_name: string;
+	booking_url: string;
 	start: number;
 }
 
 export interface CourtAvailability {
 	slots: CourtSlot[];
-	booking_enabled: boolean;
 }
 
 export const checkMatchCourt = (matchId: string, date: string) =>
 	callApi<CourtAvailability>(`match/${matchId}/court/check`, { date });
 
-export const bookMatchCourt = (matchId: string, date: string, slot: CourtSlot) =>
-	mutate(`match/${matchId}/court/book`, { date, court_id: slot.court_id, start: slot.start });
+export const startCourtVisit = (id: string, date: string, slot: CourtSlot) =>
+	callApi<{ visit: string }>(`match/${id}/court/start`, {
+		date, start: slot.start, court_id: slot.court_id,
+		session_id: new URL(slot.booking_url).searchParams.get('SessionID')
+	});
+
+export async function checkCourtVisit(id: string, visit: string) {
+	const response = await callApi<{ status: 'pending'; date: string; slot: CourtSlot } | { status: 'confirmed' | 'inactive' }>(
+		`match/${id}/court/verify`, { visit });
+	if (response.result?.status === 'confirmed') await guids.refresh();
+	return response.result;
+}
 
 export const cancelMatchCourt = (matchId: string, reference: string) =>
 	mutate(`match/${matchId}/court/cancel`, { reference });

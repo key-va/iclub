@@ -4,6 +4,14 @@ The existing batchHourly timer runs at the top of the hour. The invocation hook 
 
 The bot uses `message/create` to post a warning in the first hourly run with 24 hours or less and more than 23 hours remaining to accept or complete a ladder match. At expiry the defender forfeits and the challenger wins without another chat message or push. Each self-call receives a fresh invocation ID and its own API activity row. Scheduled work retains its timer invocation ID.
 
+## Away players on active ladders
+
+Each complete playing period away costs one position when another competitor can move up. The default period is nine days. Only Win Points ladders award one point per actual drop. Returning players still enter the normal cooling period.
+
+The hourly scan works from the bottom up. An away player cannot move up, so a drop can wait for another away player immediately below to move or return. When everyone below is away or the player is last, completed periods pass without a drop or points. A doubles pair has one clock from the first partner leaving until both are back.
+
+The ranked relation stores the start of the current period in `away_since`. The first run starts the clock for older absences with no recorded start. Look for `ladder/away-drop` in the activity log.
+
 ## League rounds
 
 A round becomes due for automatic advancement 504 hours after its `opened_at` timestamp. Players can submit scores while the match and round remain active. The first hourly run at or after that threshold closes the round and opens the next pending round. Manual advancement also starts a fresh 504-hour window.

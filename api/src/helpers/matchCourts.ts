@@ -86,7 +86,7 @@ export function withMatchCourt(
             return reply(400, "The date is outside the match booking window");
 
         const [endHour, endMinute] = lastTime?.split(":").map(Number) ?? [];
-        const starts = Array.from({ length: 12 }, (_, index) => (8 + index) * 60)
+        const starts = Array.from({ length: 24 }, (_, index) => 510 + index * 30)
             .filter(start => (date !== today || start > hour * 60 + minute) &&
                 (date !== lastDay || start + 90 <= endHour * 60 + endMinute));
         return action({ ...input, date, starts });
@@ -100,4 +100,13 @@ export async function playTennisCourts(venue: string, date: string) {
     if (!response.ok) throw new Error("Play Tennis availability is unavailable");
     const schedule = await response.json() as { Resources: VenueCourt[] };
     return schedule.Resources.filter(court => !/^kids\s+court\b/i.test(court.Name.trim()));
+}
+
+export function courtOption(venue: string, date: string, start: number, id: string, name: string, sessionId: string) {
+    const url = new URL(`https://play.tennis.com.au/court-hire/${venue}/Booking/Book`);
+    url.search = new URLSearchParams({
+        ResourceID: id, Date: date, SessionID: sessionId,
+        StartTime: String(start), EndTime: String(start + 90), Confirm: "true", source: "ncb"
+    }).toString();
+    return { court_id: id, court_name: name, start, booking_url: url.href };
 }

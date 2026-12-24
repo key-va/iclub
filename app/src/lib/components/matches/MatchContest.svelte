@@ -7,7 +7,7 @@
 	import { confirmedBooking, matchSideName } from './matchRules.ts';
 	import MatchActions from './MatchActions.svelte';
 	import MatchCourts from './MatchCourts.svelte';
-	import { parseCourtCheckCommand } from './courtCheckCommand.ts';
+	import { parseCourtDay, courtTimeFilter } from './courtCheckCommand.ts';
 	import { publicClub } from '#lib/stores/club.ts';
 	import MessageThread from '#lib/components/messages/MessageThread.svelte';
 	import ActionConfirmation from '#lib/components/ActionConfirmation.svelte';
@@ -82,28 +82,35 @@
 	const courtVenue = $derived($publicClub?.entity.play_tennis_venue);
 	const hasCourtVenue = $derived(typeof courtVenue === 'string' && /^[a-z\d-]+$/i.test(courtVenue));
 	const canManageMatch = $derived(isPlayer || isLadderAdmin || isElimAdmin || isLeagueAdmin);
-	let courtSearch = $state<{ date: string; availability: CourtAvailability }>();
-	async function checkCourts(message: string) {
-		courtSearch = undefined;
-		if (!hasCourtVenue || !canManageMatch || !['pending', 'active'].includes(String(match.state)))
-			throw new Error('Court checks are unavailable for this match.');
-		if (confirmedBooking(match)) throw new Error('This match already has a court booking.');
-		const search = parseCourtCheckCommand(message);
-		if (!search) throw new Error('Try #bot courts on friday after 6 or #bot courts on thursday at 7.');
-		const response = await checkMatchCourt(matchId, search.date);
-		if (!Array.isArray(response.result?.slots)) throw new Error('Court availability could not be verified.');
-		courtSearch = {
-			date: search.date,
-			availability: {
-				...response.result,
-				slots: response.result.slots.filter(slot =>
-					!/^kids\s+court\b/i.test(slot.court_name.trim()) &&
-					(search.after ? slot.start >= search.start : slot.start === search.start)
-				)
-			}
-		};
-		return response;
-	}
+	let draft = $state('');
+	const query = $derived(parseCourtDay(draft));
+	const day = $derived(query?.date);
+	const filter = $derived(courtTimeFilter(query?.time ?? ''));
+	const allowed = $derived(hasCourtVenue && canManageMatch &&
+		['pending', 'active'].includes(String(match.state)) && !confirmedBooking(match));
+	let availability = $state<CourtAvailability>();
+	let error = $state('');
+	$effect(() => {
+		availability = undefined;
+		error = '';
+		if (!day || !allowed) return;
+		let current = true;
+		checkMatchCourt(matchId, day).then(response => {
+			if (!current) return;
+			if (!Array.isArray(response.result?.slots)) throw new Error('Court availability could not be verified.');
+			availability = response.result;
+		}).catch(reason => {
+			if (current) error = reason instanceof Error ? reason.message : 'Court search failed.';
+		});
+		return () => { current = false; };
+	});
+	const searchNotice = $derived(!day ? '' : !allowed ? 'Court checks are unavailable for this match.' :
+		error || (!filter ? 'Try a time such as 6 or 6:30.' : ''));
+	const courtSearch = $derived(day && allowed && availability && filter ? {
+		date: day, label: filter.label,
+		availability: { slots: availability.slots.filter(slot => !filter?.starts || filter.starts.includes(slot.start)) }
+	} : undefined);
+
 
 	const showScores = $derived(
 		(canManageMatch && (league ? season?.state === 'active' && match.state !== 'complete' &&
@@ -363,9 +370,12 @@
 </SummaryHelp>
 
 {#if !elim || challenger && defender}
-	<MessageThread parentId={matchId} showTime hideHeading commands={{ courts: checkCourts }}>
+	<MessageThread parentId={matchId} showTime hideHeading courtMode courtHint={isPlayer && allowed} bind:text={draft}>
+		{#if searchNotice}<p class="description" role="status">{searchNotice}</p>{/if}
 		<MatchCourts {match} canManage={canManageMatch} search={courtSearch}
-			onBookingChanged={() => { courtSearch = undefined; }} />
+			loading={!!day && allowed && !availability && !searchNotice}
+			searching={draft.trimStart().startsWith('#')}
+			onBookingChanged={() => { if (draft.trimStart().startsWith('#')) draft = ''; }} />
 	</MessageThread>
 {/if}
 <RouteLink

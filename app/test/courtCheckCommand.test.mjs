@@ -1,25 +1,39 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCourtCheckCommand } from '../src/lib/components/matches/courtCheckCommand.ts';
+import { parseCourtDay, courtTimeFilter } from '../src/lib/components/matches/courtCheckCommand.ts';
 import { sendOrRunCommand } from '../src/lib/components/messages/botCommands.ts';
 
 const monday = new Date('2026-06-01T01:00:00Z');
-const commands = { courts: async args => parseCourtCheckCommand(args, monday) };
+const commands = { courts: async args => parseCourtDay('# ' + args, monday) };
 const neverSend = () => assert.fail('Bot command reached chat');
 
-test('court commands distinguish starting times from exact slots', async () => {
-    assert.deepEqual(await sendOrRunCommand('#bot courts on friday after 6', commands, neverSend),
-        { date: '2026-06-05', start: 1080, after: true });
-    assert.deepEqual(await sendOrRunCommand(' #BOT  Courts on thursday at 7 ', commands, neverSend),
-        { date: '2026-06-04', start: 1140, after: false });
+test('live court searches recognise dates with or without the space after #', () => {
+    for (const text of ['# tomorrow ', '#tomorrow', '# Tuesday', '#2026-06-02'])
+        assert.deepEqual(parseCourtDay(text, monday), { date: '2026-06-02', time: '' });
+    for (const text of ['#', '# ', 'tomorrow 6', '#tom', '#2026-02-30', 'hello'])
+        assert.equal(parseCourtDay(text, monday), undefined);
+    assert.equal(parseCourtDay('#today', new Date('2026-06-01T15:00:00Z')).date, '2026-06-02');
 });
 
+test('hour prefixes select both starts, minute prefixes narrow them, clearing restores the day', () => {
+    for (const [time, expected] of [['6', [1080,1110]], ['6:', [1080,1110]], ['6:3', [1110]],
+        ['6:00', [1080]], ['', undefined], ['7', [1140,1170]], ['8', [1200]], ['8:30', [510]]]) {
+        const query = parseCourtDay('#tomorrow ' + time, monday);
+        assert.equal(query.date, '2026-06-02');
+        assert.deepEqual(courtTimeFilter(query.time).starts, expected);
+    }
+    assert.equal(courtTimeFilter('7').label, '7pm');
+    for (const time of ['5:30', '5.30', '17:30', '17.30', '17h30', '5:30 pm'])
+        assert.deepEqual(courtTimeFilter(time).starts, [1050]);
+    for (const time of ['from 5', 'after 6', '8:00am', '20:30', '5:60', '17:15'])
+        assert.equal(courtTimeFilter(time), undefined);
+});
 test('missing, unsupported and denied commands stay out of chat', async () => {
     for (const text of ['#bot', '#bot courtside', '#bot constructor', '#bot help', '#bot!'])
         await assert.rejects(sendOrRunCommand(text, commands, neverSend), /Try #bot courts/);
     await assert.rejects(sendOrRunCommand('#bot courts', {}, neverSend), /No bot commands/);
     await assert.rejects(sendOrRunCommand('#bot test', {test: async () => { throw Error('Denied'); }}, neverSend), /Denied/);
-    assert.equal(await sendOrRunCommand('#bot courts on friday at 25', commands, neverSend), undefined);
+
 });
 
 test('ordinary messages and unrelated hashtags are sent', async () => {

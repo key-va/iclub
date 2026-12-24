@@ -178,6 +178,14 @@ test('all four participants may submit results; ranks, points, cooling and user 
     }
 });
 
+test('Win Points keeps the last point when a challenger forfeits', async () => {
+    doubles();
+    relation(L,'pair_bottom',{is_participant:true,rank:2,points:1,state:'active'});
+    const id = await challenge();
+    assert.equal((await call(forfeit,C,undefined,{match_id:id})).status,200);
+    assert.equal(get(L,'pair_bottom').points,1);
+    mirrored();
+});
 test('either member can forfeit for their side; outsider cannot; challenger pays the challenge cost on forfeiture',async()=>{
     for (const caller of [A,B,C,D]) {
         rows.clear();doubles();const id=await challenge();
@@ -652,4 +660,126 @@ test('linked courts leave pending deadlines intact and legacy timestamps only ap
     match.state = 'active';
     match.court_booking_state_since = new Date(Date.now()-10*86400000).toISOString();
     assert.equal((await doFindDueMatches('active')).length,0);
+});
+
+test('new singles receive rounded-up Win Points with a one-point floor', async () => {
+    for (const [size, expected] of [[0,1],[1,1],[2,2],[8,8],[9,9],[10,9],[11,10],[20,18]]) {
+        rows.clear();
+        seed('singles');
+        for (let i = 1; i <= size; i++)
+            relation(L, 'user_ranked_' + i, {is_participant:true, rank:i, points:5, state:'active'});
+        relation(L, A, {state:'pending'});
+        assert.equal((await call(accept, ADMIN, {user_id:A}, {ladder_id:L})).status, 200);
+        assert.equal(get(L,A).points, expected);
+        assert.equal(get(A,L).points, expected);
+        if (size > 0) assert.equal(get(L,A).points >= get(L,A).rank - 1, size < 10);
+    }
+});
+
+test('doubles count ranked pairs once and other scoring systems still start at zero', async () => {
+    for (const system of ['win_points','static_1']) {
+        rows.clear();
+        seed('doubles', system);
+        for (let i = 1; i <= 20; i++) pair('pair_' + i, ['user_a_' + i, 'user_b_' + i], i);
+        for (const id of [A,B]) relation(L,id,{state:'pending'});
+        const response = await call(accept,ADMIN,{user_ids:[A,B]},{ladder_id:L});
+        assert.equal(response.status, 200);
+        assert.equal(get(L,response.jsonBody.result.pair_id).points, system === 'win_points' ? 18 : 0);
+    }
+});
+
+const dayMs = 86_400_000;
+function rankedSingles(system = 'win_points') {
+    seed('singles', system);
+    [A,B,C,D].forEach((user,index) => relation(L,user,{
+        is_participant:true, rank:index+1, points:system === 'win_points' ? 3 : 0, state:'active'
+    }));
+}
+
+test('away uses the playing period, catches up missed periods once and stops awarding at the bottom', async t => {
+    let now = Date.now();
+    t.mock.method(Date,'now',()=>now);
+    rankedSingles();
+    assert.equal((await membership('ladder','away',A)).status,200);
+    const start = now;
+    now += 9 * dayMs - 1;
+    await batch({},context);
+    assert.equal(get(L,A).rank,1);
+    now++;
+    await batch({},context);
+    assert.equal(get(L,A).rank,2);
+    assert.equal(get(L,A).points,4);
+    assert.equal(get(L,A).state,'away');
+    assert.equal(get(L,B).rank,1);
+    now = start + 30 * dayMs;
+    await batch({},context);
+    await batch({},context);
+    assert.equal(get(L,A).away_since,start + 27 * dayMs);
+    assert.equal(get(L,A).rank,4);
+    assert.equal(get(L,A).points,6);
+    now += 18 * dayMs;
+    await batch({},context);
+    assert.equal(get(L,A).points,6);
+    assert.equal(get(L,A).away_since,start + 45 * dayMs);
+    assert.equal((await membership('ladder','return',A)).status,200);
+    assert.equal(get(L,A).state,'cooling');
+    assert.equal(get(L,A).away_since,undefined);
+    mirrored();
+});
+
+test('a due away block drops together across ladder systems without restarting cooling',async t=>{
+    const now = Date.now();
+    t.mock.method(Date,'now',()=>now);
+    for (const system of ['win_points','static_1','ten_percent_fixed','half_rank']) {
+        rows.clear();
+        rankedSingles(system);
+        get('ladder',L).play_period=4;
+        for (const user of [A,B,C]) relation(L,user,{is_participant:true,rank:get(L,user).rank,
+            points:get(L,user).points,state:'away',away_since:now-4*dayMs});
+        relation(L,D,{is_participant:true,rank:4,state:'cooling',timestamp:new Date(now-dayMs)});
+        await batch({},context);
+        assert.deepEqual([A,B,C,D].map(u=>get(L,u).rank),[2,3,4,1]);
+        for (const user of [A,B,C]) assert.equal(get(L,user).points,system==='win_points'?4:0);
+        assert.equal(get(L,D).state,'cooling');
+        assert.equal(get(L,D).cooling_since,now-dayMs);
+        mirrored();
+    }
+});
+
+test('doubles use one continuous pair clock until both partners return',async t=>{
+    let now=Date.now();
+    t.mock.method(Date,'now',()=>now);
+    doubles();
+    await membership('ladder','away',A);
+    const start=now;
+    now+=5*dayMs;
+    await membership('ladder','away',B);
+    await membership('ladder','return',A);
+    assert.equal(get(L,'pair_top').away_since,start);
+    now+=4*dayMs;
+    await batch({},context);
+    assert.equal(get(L,'pair_top').rank,2);
+    assert.equal(get(L,'pair_top').points,2);
+    assert.equal(get(L,'pair_bottom').rank,1);
+    assert.equal(get(L,B).points,undefined);
+    await membership('ladder','return',B);
+    assert.equal(get(L,'pair_top').state,'cooling');
+    assert.equal(get(L,'pair_top').away_since,undefined);
+    mirrored();
+});
+
+test('existing absences start prospectively and nobody moves above another away player',async t=>{
+    const now=Date.now();
+    t.mock.method(Date,'now',()=>now);
+    rankedSingles();
+    relation(L,A,{is_participant:true,rank:1,points:2,state:'away',away_since:now-9*dayMs});
+    relation(L,B,{is_participant:true,rank:2,points:3,state:'away',timestamp:new Date(now-30*dayMs)});
+    await batch({},context);
+    assert.equal(get(L,B).away_since,now);
+    assert.deepEqual([A,B,C,D].map(u=>get(L,u).rank),[1,2,3,4]);
+    assert.equal(get(L,A).points,2);
+    get('ladder',L).state='archived';
+    get(L,B).away_since=now-9*dayMs;
+    await batch({},context);
+    assert.deepEqual([A,B,C,D].map(u=>get(L,u).rank),[1,2,3,4]);
 });

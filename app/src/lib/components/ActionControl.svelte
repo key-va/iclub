@@ -11,6 +11,7 @@
 		tone?: 'blue' | 'green' | 'orange';
 		label?: string;
 		arrow?: boolean;
+		onclear?: () => void;
 		hideArrow?: boolean;
 		showLabel?: boolean;
 		onsuccess?: (result: ApiResponse) => void | Promise<void>;
@@ -34,6 +35,7 @@
 		tone,
 		label,
 		arrow = false,
+		onclear,
 		hideArrow = false,
 		showLabel = false,
 		onsuccess,
@@ -51,6 +53,7 @@
 
 	function start(event: MouseEvent) {
 		if (disabled || isBusy || isExpanded) return;
+		if (onclear) return onclear();
 		completed = null;
 		if (confirm) retryAction = undefined;
 		originX = event.clientX;
@@ -202,7 +205,9 @@
 				stroke-linecap="round"
 				stroke-linejoin="round"
 			>
-				{#if !confirm && isBusy}
+				{#if onclear}
+					<path d="M6 6l12 12M18 6L6 18" />
+				{:else if !confirm && isBusy}
 					<path d="M6 3h12M6 21h12M7 3v4l5 5-5 5v4M17 3v4l-5 5 5 5v4" />
 				{:else}
 					<path d="M5 12h14M13 5l7 7-7 7" />

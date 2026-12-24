@@ -15,6 +15,12 @@ import { doSendPush } from "../helpers/doSendPush";
 
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 
+// Count existing ranked entries, one per doubles pair.
+function startingPoints(system: unknown, entries: number) {
+    if (system !== "win_points") return 0;
+    return Math.max(1, Math.ceil(entries * 9 / 10));
+}
+
 const storageAccount = resourceName(resourceSuffix.storageAccount);
 
 const guidsClient = new TableClient(
@@ -118,11 +124,15 @@ export async function ladderAccept(request: HttpRequest, context: InvocationCont
 
         // Do not pair a user who is already in another active pair on this ladder.
         let lastRank = 0;
+        let entries = 0;
         for await (const relation of guidsClient.listEntities({
             queryOptions: { filter: odata`PartitionKey eq ${ladderId}` }
         })) {
             if (relation.rowKey?.startsWith("pair_") && relation.is_participant === true) {
-                if (typeof relation.rank === "number") lastRank = Math.max(lastRank, relation.rank);
+                if (typeof relation.rank === "number") {
+                    entries++;
+                    lastRank = Math.max(lastRank, relation.rank);
+                }
                 const pairId = relation.rowKey;
                 for (const id of ids) {
                     if (await getRelation(pairId, id)) {
@@ -139,7 +149,7 @@ export async function ladderAccept(request: HttpRequest, context: InvocationCont
         const clubId = await findOwningClub(guidsClient, ladderId);
         const pairId = doNewGuid("pair");
         const rank = lastRank + 1;
-        const points = ladder.ladder_system === "win_points" ? rank : 0;
+        const points = startingPoints(ladder.ladder_system, entries);
 
         const accepted = memberships.map(member => {
             const { partitionKey, rowKey, timestamp, etag, ...attributes } = member!;
@@ -195,17 +205,19 @@ export async function ladderAccept(request: HttpRequest, context: InvocationCont
 
     // 5. Add the player at the bottom, publish and let them know
     let lastRank = 0;
+    let entries = 0;
 
     for await (const relation of guidsClient.listEntities({
         queryOptions: { filter: odata`PartitionKey eq ${ladderId}` }
     })) {
-        if (relation.is_participant === true && typeof relation.rank === "number" && relation.rank > lastRank) {
-            lastRank = relation.rank;
+        if (relation.rowKey.startsWith("user_") && relation.is_participant === true && typeof relation.rank === "number") {
+            entries++;
+            lastRank = Math.max(lastRank, relation.rank);
         }
     }
 
     const rank = lastRank + 1;
-    const points = ladder.ladder_system === "win_points" ? rank : 0;
+    const points = startingPoints(ladder.ladder_system, entries);
 
     // Keep existing attributes (for example is_admin) as the upsert replaces the row
     const { partitionKey, rowKey, timestamp, etag, ...attributes } = playerRelation;
