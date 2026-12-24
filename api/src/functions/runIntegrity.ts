@@ -44,6 +44,8 @@ async function guards() {
 // still need replay even when the initial entity write already succeeded.
 async function clearFinished(rows: Record<string, any>[], guarded: Set<string>) {
     const entities = new Map(rows.filter(r => !r.partitionKey.includes("_")).map(r => [r.rowKey, r]));
+    // Replacing a pending selection resets its storage timestamp. Verification only reads it.
+    const pendingCourtCutoff = Date.now() - 60 * 60_000;
     const attributed = new Set(rows.filter(r => r.partitionKey.startsWith("booking_") && r.role === "booked_by")
         .map(r => r.partitionKey));
     const linkedBookings = new Set(rows.filter(r => r.partitionKey.startsWith("match_") && r.rowKey.startsWith("booking_"))
@@ -67,7 +69,8 @@ async function clearFinished(rows: Record<string, any>[], guarded: Set<string>) 
                 attributed.add(row.booking_id);
             }
             const done = kind === "comp_draw" ||
-                (kind === "court_booking" && row.status === "pending" && row.ext_venue && Number(row.expiresAt) <= Date.now()) ||
+                (kind === "court_booking" && row.status === "pending" && row.ext_venue &&
+                    new Date(row.timestamp).getTime() <= pendingCourtCutoff) ||
                 (kind === "match_withdrawal" && entity && entity.state !== "withdrawing") ||
                 (kind === "creation_rejection" && entity && entity.state !== "rejected") ||
                 (kind === "court_booking" && entity?.state === "complete" && row.status === "confirmed" &&

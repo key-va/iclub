@@ -61,10 +61,11 @@ test("an available slot becomes a linked external booking only on an exact sched
     assert.equal((await call(startCourtVisit, input)).status, 409);
     assert.equal((await call(checkCourtVisit, result, "user_2")).result.status, "inactive");
     assert.equal((await call(checkCourtVisit, { visit: "replaced" })).result.status, "inactive");
-    const expiry = claim.expiresAt;
-    claim.expiresAt = 1;
+    assert.equal("expiresAt" in claim, false);
+    const saved = claim;
+    claim = undefined;
     assert.equal((await call(checkCourtVisit, result)).result.status, "inactive");
-    claim.expiresAt = expiry;
+    claim = saved;
     for (const [key, value] of [["Category", 1], ["StartTime", 1130], ["EndTime", 1260], ["ID", "available"]]) {
         const old = session[key];
         session[key] = value;

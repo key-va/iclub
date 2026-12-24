@@ -23,8 +23,7 @@ export function startCourtVisit(request: HttpRequest, context: InvocationContext
         if (await confirmedBooking(id, match)) return reply(409, "This match already has a booking");
         await migrateBooking(id);
         const previous = await readClaim(id);
-        if (previous && (previous.status !== "pending" || !previous.ext_venue ||
-            (previous.initiated_by !== callerId && Number(previous.expiresAt) > Date.now())))
+        if (previous && (previous.status !== "pending" || !previous.ext_venue || previous.initiated_by !== callerId))
             return reply(409, "A court booking is already in progress for this match");
 
         // Establish an available baseline at tap time, even if the search results are old.
@@ -40,7 +39,7 @@ export function startCourtVisit(request: HttpRequest, context: InvocationContext
             partitionKey: partition, rowKey: id, booking_id: doNewGuid("booking"), status: "pending",
             initiated_by: callerId, ext_venue: venue, ext_date: date, ext_time: time, start,
             ext_court_id: court.ID, ext_court_name: court.Name, availability_id: session.ID,
-            summary: [court.Name, date, time + "–" + clock(start + 90)].join(" • "), expiresAt: Date.now() + 30 * 60_000
+            summary: [court.Name, date, time + "–" + clock(start + 90)].join(" • ")
         };
         if (previous) await bookings.updateEntity(pending, "Replace", { etag: previous.etag });
         else await bookings.createEntity(pending);
@@ -61,7 +60,6 @@ export function checkCourtVisit(request: HttpRequest, context: InvocationContext
         }
         let reference = String(row.ext_reference ?? "");
         if (row.status === "pending") {
-            if (Number(row.expiresAt) <= Date.now()) return inactive();
             const date = String(row.ext_date), start = Number(row.start);
             const court = (await playTennisCourts(venue, date)).find(c => c.ID === row.ext_court_id);
             const sessions = court?.Days.find(day => day.Date.slice(0, 10) === date)?.Sessions;
