@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	let {
 		href = '',
+		staticRow = false,
 		newTab = false,
 		onclick,
 		title = 'Title',
@@ -12,6 +13,7 @@
 		icon
 	}: {
 		href?: string;
+		staticRow?: boolean;
 		newTab?: boolean;
 		onclick?: (event: MouseEvent) => void;
 		title?: string;
@@ -24,7 +26,7 @@
 </script>
 
 <div class={isWhite ? 'group' : ''}>
-	<a class="route-link" {href} {onclick} target={newTab ? '_blank' : undefined}
+	<a class="route-link" href={staticRow ? undefined : href} {onclick} target={newTab ? '_blank' : undefined}
 		rel={newTab ? 'noopener noreferrer' : undefined}>
 		<div class="row right">
 			<p class="truncate">

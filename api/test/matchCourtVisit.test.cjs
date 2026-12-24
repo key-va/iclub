@@ -50,7 +50,12 @@ test("an available slot becomes a linked external booking only on an exact sched
     const { result } = await call(startCourtVisit, input);
     assert.equal(claim.status, "pending");
     assert.equal(entity, undefined);
-    assert.equal((await call(checkCourtVisit, result)).result.status, "pending");
+    const pending = (await call(checkCourtVisit, result)).result;
+    assert.equal(pending.status, "pending");
+    assert.equal(pending.date, date);
+    assert.equal(pending.slot.court_name, court.Name);
+    assert.equal(pending.slot.start, input.start);
+    assert.equal(new URL(pending.slot.booking_url).searchParams.get("SessionID"), input.session_id);
     assert.equal((await call(startCourtVisit, input, "user_2")).status, 409);
     Object.assign(session, { ID: bookingID, Category: 1000, StartTime: 1140, EndTime: 1230 });
     assert.equal((await call(startCourtVisit, input)).status, 409);

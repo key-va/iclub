@@ -168,7 +168,7 @@ test('external court bookings open the Play Tennis confirmation rather than a ne
     assert.ok(named.includes(summary.confirmedBooking(match).url));
 });
 
-test('match hash input replaces send with clear and shows the example', async () => {
+test('match hash input replaces send with clear and the hint appears only as a bot message', async () => {
     const { render } = await server.ssrLoadModule('svelte/server');
     const { local } = await server.ssrLoadModule('/src/lib/stores/local.ts');
     const { default: Thread } = await server.ssrLoadModule('/src/lib/components/messages/MessageThread.svelte');
@@ -178,7 +178,12 @@ test('match hash input replaces send with clear and shows the example', async ()
         assert.match(show(text), /aria-label="Clear court search"/);
         assert.doesNotMatch(show(text), /aria-label="send"/);
     }
-    assert.match(show('# '), /# tomorrow 6:30/);
+    assert.doesNotMatch(show('# '), /# tomorrow/);
+    await loadGraph(guids, [{ pk: 'bot', rk: 'bot_test', name: 'Club Bot' }]);
+    const hinted = render(Thread, { props: { parentId: 'match_test', courtMode: true, courtHint: true, hideHeading: true } }).body;
+    assert.match(hinted, /Club Bot/);
+    assert.match(hinted, /you can check court availability by typing # tomorrow 6pm in the text box/);
+    assert.ok(hinted.indexOf('6pm') < hinted.indexOf('<input'));
     assert.match(show(''), /aria-label="send"/);
     assert.match(show('See you at 7'), /aria-label="send"/);
 });
@@ -189,6 +194,10 @@ test('empty court filter shows one weekday and time row with no booking link', a
     const match = { pk: 'match', rk: 'match_empty', state: 'active' };
     await loadGraph(guids, [match]);
     const search = { date: '2026-06-03', label: '7pm', availability: { slots: [] } };
+    const loading = render(Courts, { props: { match, canManage: true, loading: true, onBookingChanged() {} } }).body;
+    assert.match(loading, /Checking Courts/);
+    assert.match(loading, /fetching data from Play Tennis/);
+    assert.doesNotMatch(loading, /href=/);
     const html = render(Courts, { props: { match, canManage: true, search, onBookingChanged() {} } }).body;
     assert.match(html, /Wednesday 7pm/);
     assert.equal(html.split('no courts available').length, 2);

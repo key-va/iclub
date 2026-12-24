@@ -105,7 +105,7 @@
 		return () => { current = false; };
 	});
 	const searchNotice = $derived(!day ? '' : !allowed ? 'Court checks are unavailable for this match.' :
-		error || (!filter ? 'Try a time such as 6 or 6:30.' : !availability ? 'Checking courts…' : ''));
+		error || (!filter ? 'Try a time such as 6 or 6:30.' : ''));
 	const courtSearch = $derived(day && allowed && availability && filter ? {
 		date: day, label: filter.label,
 		availability: { slots: availability.slots.filter(slot => !filter?.starts || filter.starts.includes(slot.start)) }
@@ -370,10 +370,12 @@
 </SummaryHelp>
 
 {#if !elim || challenger && defender}
-	<MessageThread parentId={matchId} showTime hideHeading courtMode bind:text={draft}>
+	<MessageThread parentId={matchId} showTime hideHeading courtMode courtHint={isPlayer && allowed} bind:text={draft}>
 		{#if searchNotice}<p class="description" role="status">{searchNotice}</p>{/if}
 		<MatchCourts {match} canManage={canManageMatch} search={courtSearch}
-			onBookingChanged={() => { draft = ''; }} />
+			loading={!!day && allowed && !availability && !searchNotice}
+			searching={draft.trimStart().startsWith('#')}
+			onBookingChanged={() => { if (draft.trimStart().startsWith('#')) draft = ''; }} />
 	</MessageThread>
 {/if}
 <RouteLink

@@ -101,3 +101,12 @@ export async function playTennisCourts(venue: string, date: string) {
     const schedule = await response.json() as { Resources: VenueCourt[] };
     return schedule.Resources.filter(court => !/^kids\s+court\b/i.test(court.Name.trim()));
 }
+
+export function courtOption(venue: string, date: string, start: number, id: string, name: string, sessionId: string) {
+    const url = new URL(`https://play.tennis.com.au/court-hire/${venue}/Booking/Book`);
+    url.search = new URLSearchParams({
+        ResourceID: id, Date: date, SessionID: sessionId,
+        StartTime: String(start), EndTime: String(start + 90), Confirm: "true", source: "ncb"
+    }).toString();
+    return { court_id: id, court_name: name, start, booking_url: url.href };
+}

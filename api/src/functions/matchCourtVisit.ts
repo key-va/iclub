@@ -3,7 +3,7 @@ import { confirmedBooking, recordBooking } from "../helpers/bookingGraph";
 import { bookings, migrateBooking, partition } from "../helpers/courtBookingStore";
 import { doNewGuid } from "../helpers/doNewGuid";
 import { doGuidsToPrivate } from "../helpers/doGuidsToPrivate";
-import { isSlotAvailable, playTennisCourts, withCourtMatch, withMatchCourt } from "../helpers/matchCourts";
+import { courtOption, isSlotAvailable, playTennisCourts, withCourtMatch, withMatchCourt } from "../helpers/matchCourts";
 import { reply } from "../helpers/teamActions";
 import { bookCourt } from "../services/publish";
 
@@ -68,7 +68,10 @@ export function checkCourtVisit(request: HttpRequest, context: InvocationContext
             const booked = sessions?.find(s => s.Category === 1000 && s.StartTime === start &&
                 s.EndTime === start + 90 && s.ID && s.ID !== row.availability_id);
             if (!booked || !/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(booked.ID))
-                return reply(200, "Booking not yet detected", { status: "pending" });
+                return reply(200, "Booking not yet detected", {
+                    status: "pending", date, slot: courtOption(venue, date, start, String(row.ext_court_id),
+                        String(row.ext_court_name), String(row.availability_id))
+                });
             reference = booked.ID;
             await bookings.updateEntity({
                 partitionKey: partition, rowKey: id, status: "confirmed", ext_reference: reference

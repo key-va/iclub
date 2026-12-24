@@ -1,6 +1,6 @@
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { reply } from "../helpers/teamActions";
-import { isSlotAvailable, playTennisCourts, withMatchCourt } from "../helpers/matchCourts";
+import { courtOption, isSlotAvailable, playTennisCourts, withMatchCourt } from "../helpers/matchCourts";
 
 export function matchCourtCheck(request: HttpRequest, context: InvocationContext) {
     return withMatchCourt(request, context, async ({ venue, date, starts }) => {
@@ -13,12 +13,7 @@ export function matchCourtCheck(request: HttpRequest, context: InvocationContext
                     if (!sessions || !isSlotAvailable(sessions, start)) continue;
                     const session = sessions.find(row => row.StartTime <= start && row.EndTime > start);
                     if (!court.ID || !session?.ID) continue;
-                    const url = new URL(`https://play.tennis.com.au/court-hire/${venue}/Booking/Book`);
-                    url.search = new URLSearchParams({
-                        ResourceID: court.ID, Date: date, SessionID: session.ID,
-                        StartTime: String(start), EndTime: String(start + 90), Confirm: "true", source: "ncb"
-                    }).toString();
-                    slots.push({ court_id: court.ID, court_name: court.Name, start, booking_url: url.href });
+                    slots.push(courtOption(venue, date, start, court.ID, court.Name, session.ID));
                 }
             }
             return reply(200, "Court schedule checked", { slots });

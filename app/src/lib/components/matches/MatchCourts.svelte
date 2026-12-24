@@ -6,8 +6,8 @@
 	import { cancelMatchCourt, startCourtVisit, checkCourtVisit, type CourtSlot, type CourtAvailability } from '#lib/stores/remote.ts';
 	import type { GuidRow } from '#lib/stores/guids.ts';
 
-	let { match, canManage, search, onBookingChanged }: {
-		match: GuidRow; canManage: boolean;
+	let { match, canManage, search, loading = false, searching = false, onBookingChanged }: {
+		match: GuidRow; canManage: boolean; loading?: boolean; searching?: boolean;
 		search?: { date: string; label: string; availability: CourtAvailability };
 		onBookingChanged: () => void;
 	} = $props();
@@ -19,6 +19,7 @@
 		return `${hour % 12 || 12}:${String(minutes % 60).padStart(2, '0')}${hour < 12 ? 'am' : 'pm'}`;
 	}
 
+	let pending = $state<{ date: string; slot: CourtSlot }>();
 	let visit = $state('');
 	let notice = $state('');
 	let busy = $state(false);
@@ -27,6 +28,7 @@
 	$effect(() => {
 		if (!canManage || booking) return;
 		const saved = localStorage.getItem(key);
+		if (!saved) pending = undefined;
 		visit = saved ?? '';
 		if (saved) {
 			queueMicrotask(verify);
@@ -44,14 +46,15 @@
 		}
 		tab.opener = null;
 		busy = true;
-		notice = 'Checking court availability…';
+		notice = '';
 		const storageKey = key;
 		try {
 			const response = await startCourtVisit(match.rk, date, slot);
 			if (!response.result?.visit) throw new Error('Court selection could not be saved.');
 			visit = response.result.visit;
 			localStorage.setItem(storageKey, visit);
-			notice = 'Waiting for Play Tennis confirmation.';
+			pending = { date, slot };
+			onBookingChanged();
 			tab.location.replace(slot.booking_url);
 		} catch (error) {
 			tab.close();
@@ -64,20 +67,23 @@
 	async function verify() {
 		if (document.hidden || busy || !canManage || !visit || booking) return;
 		busy = true;
-		notice = 'Checking Play Tennis…';
+		notice = '';
 		const storageKey = key;
 		try {
-			const status = await checkCourtVisit(match.rk, visit);
+			const result = await checkCourtVisit(match.rk, visit);
+			if (storageKey !== key) return;
+			const status = result?.status;
 			if (status === 'confirmed' || status === 'inactive') {
 				if (localStorage.getItem(storageKey) === visit) localStorage.removeItem(storageKey);
 				visit = '';
+				pending = undefined;
 				notice = status === 'confirmed' ? '' : 'Court check expired. Check Play Tennis before booking again.';
 				if (status === 'confirmed') onBookingChanged();
-			} else {
-				notice = 'Booking not yet visible on Play Tennis.';
+			} else if (result?.status === 'pending') {
+				pending = result;
 			}
 		} catch {
-			notice = 'Could not check Play Tennis.';
+			if (!pending) notice = 'Could not check Play Tennis.';
 		} finally {
 			busy = false;
 		}
@@ -105,6 +111,23 @@
 				onsuccess={onBookingChanged} />
 		{/if}
 	</div>
+{:else if loading || busy}
+	<div role="status">
+		<RouteLink staticRow title="Checking Courts" description="fetching data from Play Tennis">
+			{#snippet icon()}
+				<circle cx="12" cy="14" r="8" />
+				<path d="M10 2h4M12 2v4M18 8l2-2M12 14V9" />
+			{/snippet}
+		</RouteLink>
+	</div>
+{:else if pending && !searching && canManage}
+	{@const slot = pending.slot}
+	{@const day = weekday.format(new Date(pending.date + 'T00:00:00Z'))}
+	<RouteLink href={slot.booking_url} newTab
+		title={`${slot.court_name} • ${day} ${timeLabel(slot.start)}`}
+		description="could not be verified">
+		{#snippet icon()}<path d="M5 19 19 5M6 5h13v13" />{/snippet}
+	</RouteLink>
 {:else if search && canManage && (match.state === 'pending' || match.state === 'active')}
 	{@const date = search.date}
 	{@const day = weekday.format(new Date(date + 'T00:00:00Z'))}
@@ -131,6 +154,5 @@
 {#if !booking && notice}
 	<div class="row right">
 		<p class="description">{notice}</p>
-		{#if visit && !busy}<button type="button" onclick={verify}>Check again</button>{/if}
 	</div>
 {/if}

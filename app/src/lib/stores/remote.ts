@@ -285,10 +285,10 @@ export const startCourtVisit = (id: string, date: string, slot: CourtSlot) =>
 	});
 
 export async function checkCourtVisit(id: string, visit: string) {
-	const response = await callApi<{ status: 'pending' | 'confirmed' | 'inactive' }>(
+	const response = await callApi<{ status: 'pending'; date: string; slot: CourtSlot } | { status: 'confirmed' | 'inactive' }>(
 		`match/${id}/court/verify`, { visit });
 	if (response.result?.status === 'confirmed') await guids.refresh();
-	return response.result?.status;
+	return response.result;
 }
 
 export const cancelMatchCourt = (matchId: string, reference: string) =>

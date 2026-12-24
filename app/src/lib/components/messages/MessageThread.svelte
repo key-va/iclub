@@ -3,6 +3,7 @@
 	import type { Snippet } from 'svelte';
 	import { local } from '#lib/stores/local.ts';
 	import {
+		guids,
 		relationsOf,
 		typeOf,
 		entityOf,
@@ -14,11 +15,12 @@
 	import RouteLink from '../routeLink.svelte';
 	import HiddenOptions from '../hiddenOptions.svelte';
 	import ActionQuick from '../ActionQuick.svelte';
-	let { parentId, showTime = false, hideHeading = false, children, courtMode = false, text = $bindable(''), commands = {} }: {
+	let { parentId, showTime = false, hideHeading = false, children, courtMode = false, courtHint = false, text = $bindable(''), commands = {} }: {
 		parentId: string; showTime?: boolean; hideHeading?: boolean; children?: Snippet;
-		courtMode?: boolean; text?: string;
+		courtMode?: boolean; courtHint?: boolean; text?: string;
 		commands?: BotCommands<ApiResponse>;
 	} = $props();
+	const bot = $derived(courtHint ? $guids.items.find(row => row.pk === 'bot') : undefined);
 	const relatedRows = $derived(relationsOf(parentId));
 	const messages = $derived(
 		relatedRows
@@ -62,6 +64,14 @@
 		<div class="row right message"><p>{nameOf(message.rk)}</p></div>
 	{/each}
 	{#if $local.caller_id}
+		{#if courtHint}
+			{#if bot}
+				<RouteLink href={hrefOf(bot.rk)} title={bot.name || 'Bot'} image={imageOf(bot.rk)} />
+			{:else}
+				<div class="row right"><p><strong>Bot</strong></p></div>
+			{/if}
+			<div class="row right message"><p>you can check court availability by typing # tomorrow 6pm in the text box</p></div>
+		{/if}
 		<ActionQuick
 			name={searching ? 'Clear court search' : 'send'}
 			onclear={searching ? () => { text = ''; } : undefined}
@@ -75,15 +85,12 @@
 			<input
 				type="text"
 				aria-label={searching ? "Court search" : "message"}
-				placeholder={searching ? "# tomorrow 6:30" : "message"}
+				placeholder="message"
 				maxlength="500"
 				autocomplete="off"
 				bind:value={text}
 			/>
 		</ActionQuick>
-		{#if searching && text.trim() === '#'}
-			<p class="description"># tomorrow 6:30</p>
-		{/if}
 	{:else}
 		<RouteLink href="/login" title="Log in to send a message" />
 	{/if}
