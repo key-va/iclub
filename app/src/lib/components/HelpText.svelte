@@ -4,7 +4,7 @@
 	import { onMount } from 'svelte';
 	import { helpStrings, loadHelpStrings } from '#lib/stores/helpStrings.ts';
 
-	let { topic, label, longOnly = false, fallback }: { topic: string; label?: string; longOnly?: boolean; fallback?: string } = $props();
+	let { topic, label, longOnly = false, optional = false, fallback }: { topic: string; label?: string; longOnly?: boolean; optional?: boolean; fallback?: string } = $props();
 
 	const strings = $derived($helpStrings.status === 'ready' ? $helpStrings.strings : undefined);
 	const short = $derived(strings?.[topic]);
@@ -49,7 +49,7 @@
 		{/if}
 	</p>
 {:else}
-	{#if !longOnly && topic.startsWith('feature.')}
+	{#if !optional && !longOnly && topic.startsWith('feature.')}
 		{#if $helpStrings.status === 'idle' || $helpStrings.status === 'loading'}
 			<p class="info" role="status">Loading help…</p>
 		{:else}

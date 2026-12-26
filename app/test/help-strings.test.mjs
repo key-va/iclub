@@ -34,6 +34,7 @@ test('blob help retries, shares one request, and renders feature and option para
     const catalog = {
         'feature.ladder': 'Ladder introduction',
         'feature.club': 'Club introduction from strings',
+        'feature.match.message': 'Search for courts',
         'feature.match': 'Match introduction',
         'feature.round': 'Round introduction',
         'feature.future.long': ['A topic with only long help'],
@@ -62,6 +63,10 @@ test('blob help retries, shares one request, and renders feature and option para
     assert.equal(fetchMock.mock.callCount(), 2);
 
     const { render } = await server.ssrLoadModule('svelte/server');
+    const HelpText = (await server.ssrLoadModule('/src/lib/components/HelpText.svelte')).default;
+    const optionalHelp = topic => render(HelpText, { props: { topic, optional: true } }).body.replace(/<!--.*?-->/g, '').trim();
+    assert.match(optionalHelp('feature.match.message'), /Search for courts/);
+    assert.equal(optionalHelp('feature.missing'), '');
     const Ladder = (await server.ssrLoadModule('/src/routes/ladder/create/+page.svelte')).default;
     const Competition = (await server.ssrLoadModule('/src/lib/components/CompetitionCreate.svelte')).default;
     const Team = (await server.ssrLoadModule('/src/routes/team/create/+page.svelte')).default;

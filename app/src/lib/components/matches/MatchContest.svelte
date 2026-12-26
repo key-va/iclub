@@ -7,7 +7,7 @@
 	import { confirmedBooking, matchSideName } from './matchRules.ts';
 	import MatchActions from './MatchActions.svelte';
 	import MatchCourts from './MatchCourts.svelte';
-	import { parseCourtDay, courtTimeFilter } from './courtCheckCommand.ts';
+	import { parseCourtDay, courtTimeFilter, courtSearchWarning } from './courtCheckCommand.ts';
 	import { publicClub } from '#lib/stores/club.ts';
 	import MessageThread from '#lib/components/messages/MessageThread.svelte';
 	import ActionConfirmation from '#lib/components/ActionConfirmation.svelte';
@@ -82,12 +82,20 @@
 	const courtVenue = $derived($publicClub?.entity.play_tennis_venue);
 	const hasCourtVenue = $derived(typeof courtVenue === 'string' && /^[a-z\d-]+$/i.test(courtVenue));
 	const canManageMatch = $derived(isPlayer || isLadderAdmin || isElimAdmin || isLeagueAdmin);
+	let helpOpen = $state(false);
 	let draft = $state('');
 	const query = $derived(parseCourtDay(draft));
 	const day = $derived(query?.date);
 	const filter = $derived(courtTimeFilter(query?.time ?? ''));
-	const allowed = $derived(hasCourtVenue && canManageMatch &&
-		['pending', 'active'].includes(String(match.state)) && !confirmedBooking(match));
+	const booking = $derived(confirmedBooking(match));
+	const courtWarning = $derived(courtSearchWarning(draft, isPlayer, booking));
+	let courtDialog: HTMLDialogElement;
+	$effect(() => {
+		if (courtWarning) courtDialog.showModal();
+		else courtDialog.close();
+	});
+	const allowed = $derived(hasCourtVenue && isPlayer &&
+		['pending', 'active'].includes(String(match.state)) && !booking);
 	let availability = $state<CourtAvailability>();
 	let error = $state('');
 	$effect(() => {
@@ -104,7 +112,7 @@
 		});
 		return () => { current = false; };
 	});
-	const searchNotice = $derived(!day ? '' : !allowed ? 'Court checks are unavailable for this match.' :
+	const searchNotice = $derived(!day || courtWarning ? '' : !allowed ? 'Court checks are unavailable for this match.' :
 		error || (!filter ? 'Try a time such as 6 or 6:30.' : ''));
 	const courtSearch = $derived(day && allowed && availability && filter ? {
 		date: day, label: filter.label,
@@ -242,7 +250,7 @@
 		label={matchFormatSetting.values[matchFormat as keyof typeof matchFormatSetting.values]?.label} />
 {/snippet}
 
-<SummaryHelp {help}>
+<SummaryHelp {help} bind:open={helpOpen}>
 	{#snippet actions()}
 		{#if challenger && defender && showScores}
 			{#if correcting}
@@ -369,13 +377,22 @@
 	{/if}
 </SummaryHelp>
 
+<dialog bind:this={courtDialog} aria-labelledby="court-warning" oncancel={() => draft = ''}>
+	<div class="row center" id="court-warning"><p><strong>{courtWarning}</strong></p></div>
+	<div class="row center">
+		<button class="blue" onclick={() => draft = ''}><p>okay</p></button>
+	</div>
+</dialog>
+
 {#if !elim || challenger && defender}
-	<MessageThread parentId={matchId} showTime hideHeading courtMode courtHint={isPlayer && allowed} bind:text={draft}>
+	<MessageThread parentId={matchId} showTime hideHeading courtMode bind:text={draft}>
 		{#if searchNotice}<p class="description" role="status">{searchNotice}</p>{/if}
-		<MatchCourts {match} canManage={canManageMatch} search={courtSearch}
+		<MatchCourts {match} canManage={canManageMatch} canBook={allowed} search={courtSearch}
 			loading={!!day && allowed && !availability && !searchNotice}
-			searching={draft.trimStart().startsWith('#')}
 			onBookingChanged={() => { if (draft.trimStart().startsWith('#')) draft = ''; }} />
+		{#if helpOpen && allowed}
+			<HelpText topic="feature.match.message" optional />
+		{/if}
 	</MessageThread>
 {/if}
 <RouteLink
@@ -409,6 +426,23 @@
 {/if}
 
 <style>
+	dialog {
+		inset: 0;
+		margin: 0;
+		border: 0;
+		width: 100%;
+		height: 100%;
+		max-width: none;
+		max-height: none;
+		background: var(--brand-foreground);
+		color: white;
+	}
+	#court-warning {
+		border-bottom: solid 2px white;
+		padding: 0.5rem;
+		margin: 50% 0 1rem;
+	}
+
 	.score-actions { display: contents; }
 
 	.scores {

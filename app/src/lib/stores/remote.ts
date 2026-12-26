@@ -278,15 +278,16 @@ export interface CourtAvailability {
 export const checkMatchCourt = (matchId: string, date: string) =>
 	callApi<CourtAvailability>(`match/${matchId}/court/check`, { date });
 
-export const startCourtVisit = (id: string, date: string, slot: CourtSlot) =>
-	callApi<{ visit: string }>(`match/${id}/court/start`, {
-		date, start: slot.start, court_id: slot.court_id,
-		session_id: new URL(slot.booking_url).searchParams.get('SessionID')
-	});
+type CourtVisitResult =
+	| { status: 'seen'; reference: string }
+	| { status: 'available'; slot: CourtSlot }
+	| { status: 'unavailable' | 'confirmed' };
 
-export async function checkCourtVisit(id: string, visit: string) {
-	const response = await callApi<{ status: 'pending'; date: string; slot: CourtSlot } | { status: 'confirmed' | 'inactive' }>(
-		`match/${id}/court/verify`, { visit });
+export async function checkCourtVisit(id: string, date: string, slot: CourtSlot, confirmReference?: string) {
+	const response = await callApi<CourtVisitResult>(`match/${id}/court/verify`, {
+		date, start: slot.start, court_id: slot.court_id,
+		...(confirmReference ? { confirmReference } : {})
+	});
 	if (response.result?.status === 'confirmed') await guids.refresh();
 	return response.result;
 }

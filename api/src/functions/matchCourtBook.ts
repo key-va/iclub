@@ -5,7 +5,7 @@ import { doNewGuid } from "../helpers/doNewGuid";
 import { branding } from "../helpers/branding";
 import { randomUUID } from "node:crypto";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { bookings, partition, migrateBooking } from "../helpers/courtBookingStore";
+import { bookings, clearSelections, partition, migrateBooking } from "../helpers/courtBookingStore";
 import { client, get, relations, reply } from "../helpers/teamActions";
 import { isSlotAvailable, playTennisCourts, withCourtMatch, withMatchCourt } from "../helpers/matchCourts";
 import { cancelPlayTennisBooking, playTennisCredentials, preparePlayTennisBooking } from "../helpers/playTennisBooking";
@@ -48,6 +48,7 @@ export function matchCourtBook(request: HttpRequest, context: InvocationContext)
         async function publish(claim: Record<string, unknown>, reference: string, summary: string) {
             const current = await get("match", id);
             if (!current) return reply(409, "The court was booked, but the match no longer exists", { reference });
+            await clearSelections(id);
             await recordBooking(id, clubId, claim, reference, summary);
             await bookCourt(context, id, clubId);
             await notifyBooking(reference, current.name, summary);
@@ -74,14 +75,17 @@ export function matchCourtBook(request: HttpRequest, context: InvocationContext)
             if (error.statusCode !== 409) throw error;
             const existing = await bookings.getEntity(partition, id);
             const reference = bookingReference(existing);
-            if (existing.ext_venue) return reply(409, "Manage this booking on Play Tennis");
-            if (existing.status === "confirmed" && reference && typeof existing.summary === "string")
+            if (existing.status === "pending" && existing.ext_venue) {
+                // Pre-upgrade selections used the match key.
+                await bookings.updateEntity(preparation, "Replace", { etag: existing.etag });
+            } else if (existing.ext_venue) return reply(409, "Manage this booking on Play Tennis");
+            else if (existing.status === "confirmed" && reference && typeof existing.summary === "string")
                 return publish(existing, reference, existing.summary);
-            if (existing.status === "submitted")
+            else if (existing.status === "submitted")
                 return reply(409, "The court may already be booked. Check Play Tennis before trying again");
-            if (existing.status !== "preparing" || Number(existing.expiresAt) > Date.now())
+            else if (existing.status !== "preparing" || Number(existing.expiresAt) > Date.now())
                 return reply(409, "A court booking is already in progress for this match");
-            await bookings.updateEntity(preparation, "Merge", { etag: existing.etag });
+            else await bookings.updateEntity(preparation, "Merge", { etag: existing.etag });
         }
 
         let submitted = false;
@@ -194,7 +198,7 @@ export function matchCourtCancel(request: HttpRequest, context: InvocationContex
         if (cancelled.status === "cancelled" && bookingReference(cancelled) === requested)
             await bookings.deleteEntity(partition, id, { etag: cancelled.etag });
         return reply(200, "Court booking cancelled", undefined, id);
-    });
+    }, true);
 }
 
 app.http("matchCourtCancel", {

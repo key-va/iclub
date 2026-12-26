@@ -246,6 +246,10 @@ test("options are read-only and team creation requires a group", async () => {
     rows.delete(key(T, A));
     rows.delete(key(A, T));
     const before = rows.size;
+    const denied = await call("options", undefined, { association: "brta" });
+    assert.equal(denied.status, 403);
+    assert.equal(denied.jsonBody.message, "Import from BRTA are unavailable for this club.");
+    get("club", C).play_tennis_venue = "TestClub";
     assert.equal(
         (await call("options", undefined, { association: "brta" })).status,
         200,
@@ -1234,6 +1238,11 @@ test("group seasons import one current team, carry ranks and preserve completed 
     const groupCall = (action, caller, data = {}) => routes.get(`group/{group_id}/${action}`).handler(
         request(caller, data, { group_id: group }), context);
     const teams = () => [...rows.values()].filter(row => row.partitionKey === group && row.rowKey.startsWith("team_"));
+    const denied = await call("create", A, { ...selections, play_tennis_venue: "TestClub" });
+    assert.equal(denied.status, 403);
+    assert.equal(denied.jsonBody.message, "Import from BRTA are unavailable for this club.");
+    assert.deepEqual(teams(), []);
+    get("club", C).play_tennis_venue = "TestClub";
     assert.equal((await call("create", A, { ...selections, image: "/9j/AA==" })).status, 400);
     assert.equal((await call("create", B, selections)).status, 403);
     assert.equal((await call("create", A, selections)).jsonBody.subject, group);

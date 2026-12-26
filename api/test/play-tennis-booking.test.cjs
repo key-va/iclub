@@ -99,7 +99,7 @@ test("records the provider reference and republishes it on a repeat without book
     Module._load = function (name, ...args) {
         if (name === "@azure/functions") return { app: { http() {} } };
         if (name === "@azure/identity") return { DefaultAzureCredential: class {} };
-        if (name === "@azure/data-tables") return { TableClient: class {
+        if (name === "@azure/data-tables") return { odata: String.raw, TableClient: class {
             constructor(url, table) { this.table = table; }
             async upsertEntity(row) {
                 assert.equal(this.table, "guids");
@@ -109,6 +109,7 @@ test("records the provider reference and republishes it on a repeat without book
                 }
                 graph.set(row.partitionKey + "/" + row.rowKey, row);
             }
+            async *listEntities() {}
             async deleteEntity(pk, rk, options) {
                 if (this.table === "auths") { legacyRow = undefined; return; }
                 assert.equal(pk, "court_booking");

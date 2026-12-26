@@ -29,6 +29,13 @@ export const reply = (
         ...(subject ? { subject } : {}),
     },
 });
+export async function brtaImportRestriction(clubId?: string) {
+    const club = clubId ? await get("club", clubId) : undefined;
+    const venue = club?.play_tennis_venue;
+    if (typeof venue !== "string" || !/^[a-z\d-]+$/i.test(venue))
+        return reply(403, "Import from BRTA are unavailable for this club.");
+}
+
 export async function get(pk: string, rk: string, includeArchived = false) {
     try {
         const row = await client.getEntity(pk, rk);

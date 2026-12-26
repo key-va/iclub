@@ -1,5 +1,5 @@
 import { bookingReference } from "./bookingData";
-import { TableClient } from "@azure/data-tables";
+import { TableClient, odata } from "@azure/data-tables";
 import { DefaultAzureCredential } from "@azure/identity";
 import { resourceName, resourceSuffix } from "../stores/resourceNames";
 import { errorDetails } from "./diagnostics";
@@ -15,6 +15,19 @@ async function read(table: TableClient, id: string) {
         return await table.getEntity(partition, id);
     } catch (error) {
         if (errorDetails(error).status !== 404) throw error;
+    }
+}
+
+
+export async function clearSelections(id: string) {
+    const filter = odata`PartitionKey eq ${partition} and RowKey ge ${id + "|"} and RowKey lt ${id + "}"}`;
+    for await (const row of bookings.listEntities({ queryOptions: { filter } })) {
+        if (row.status !== "pending") continue;
+        try {
+            await bookings.deleteEntity(partition, row.rowKey, { etag: row.etag });
+        } catch (error) {
+            if (![404, 412].includes(Number(errorDetails(error).status))) throw error;
+        }
     }
 }
 

@@ -3,7 +3,6 @@
 	import type { Snippet } from 'svelte';
 	import { local } from '#lib/stores/local.ts';
 	import {
-		guids,
 		relationsOf,
 		typeOf,
 		entityOf,
@@ -15,12 +14,11 @@
 	import RouteLink from '../routeLink.svelte';
 	import HiddenOptions from '../hiddenOptions.svelte';
 	import ActionQuick from '../ActionQuick.svelte';
-	let { parentId, showTime = false, hideHeading = false, children, courtMode = false, courtHint = false, text = $bindable(''), commands = {} }: {
+	let { parentId, showTime = false, hideHeading = false, children, courtMode = false, text = $bindable(''), commands = {} }: {
 		parentId: string; showTime?: boolean; hideHeading?: boolean; children?: Snippet;
-		courtMode?: boolean; courtHint?: boolean; text?: string;
+		courtMode?: boolean; text?: string;
 		commands?: BotCommands<ApiResponse>;
 	} = $props();
-	const bot = $derived(courtHint ? $guids.items.find(row => row.pk === 'bot') : undefined);
 	const relatedRows = $derived(relationsOf(parentId));
 	const messages = $derived(
 		relatedRows
@@ -64,14 +62,6 @@
 		<div class="row right message"><p>{nameOf(message.rk)}</p></div>
 	{/each}
 	{#if $local.caller_id}
-		{#if courtHint}
-			{#if bot}
-				<RouteLink href={hrefOf(bot.rk)} title={bot.name || 'Bot'} image={imageOf(bot.rk)} description="court booking tip" />
-			{:else}
-				<div class="row right"><p><strong>Bot</strong><br /><span class="description row-description">court booking tip</span></p></div>
-			{/if}
-			<div class="row right message"><p>Try typing # tomorrow 6pm in the message box to check court availability</p></div>
-		{/if}
 		<ActionQuick
 			name={searching ? 'Clear court search' : 'send'}
 			onclear={searching ? () => { text = ''; } : undefined}

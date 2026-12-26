@@ -13,10 +13,11 @@ const actions = {
 };
 Module._load = function (name, ...args) {
     if (name === "@azure/functions") return { app: { http() {} } };
+    if (name === "./doUpsertRelation") return {};
     if (name.endsWith("/teamActions")) return actions;
     if (name === "./findOwningClub") return { findOwningClub: async () => "club_1" };
     if (name === "./doFindDueMatches") return { matchStateStart: () => NaN };
-    if (name === "./requestScope") return { isSystemAdmin: () => false };
+    if (name === "./requestScope") return { isSystemAdmin: () => owner === "ladder_admin" };
     if (name === "./permissions") return { isArchived: () => false, isAdmin: () => false };
     return load.call(this, name, ...args);
 };
@@ -60,4 +61,19 @@ test("day search includes every court without a six-result cap", async t => {
     assert.equal((await check()).result.slots.length, 144);
     resources.splice(0);
     assert.deepEqual((await check()).result.slots, []);
+});
+
+test("a non-playing administrator cannot search", async t => {
+    owner = "ladder_admin";
+    t.mock.method(actions, "teamRequest", async () => ({ caller_id: "user_admin", data: { date } }));
+    assert.equal((await check()).status, 403);
+});
+
+test("confirmed bookings prevent searching the provider", async t => {
+    owner = "ladder_1";
+    t.mock.method(actions, "get", async type => type === "club" ? { play_tennis_venue: "TestClub" } :
+        { state: "active", court_booking_reference: "confirmed" });
+    const provider = t.mock.method(global, "fetch", async () => Response.json({ Resources: [] }));
+    assert.equal((await check()).status, 409);
+    assert.equal(provider.mock.callCount(), 0);
 });

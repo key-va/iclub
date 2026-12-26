@@ -1,8 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import PageActions from './PageActions.svelte';
-	let { summary = '', help, children, actions }: { summary?: string; help?: Snippet; children?: Snippet; actions?: Snippet } = $props();
-	let open = $state(false);
+	let { summary = '', open = $bindable(false), help, children, actions }: { summary?: string; open?: boolean; help?: Snippet; children?: Snippet; actions?: Snippet } = $props();
 </script>
 
 {#if summary || children}

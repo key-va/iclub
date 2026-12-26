@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCourtDay, courtTimeFilter } from '../src/lib/components/matches/courtCheckCommand.ts';
+import { parseCourtDay, courtTimeFilter, courtSearchWarning } from '../src/lib/components/matches/courtCheckCommand.ts';
 import { sendOrRunCommand } from '../src/lib/components/messages/botCommands.ts';
 
 const monday = new Date('2026-06-01T01:00:00Z');
@@ -39,4 +39,14 @@ test('missing, unsupported and denied commands stay out of chat', async () => {
 test('ordinary messages and unrelated hashtags are sent', async () => {
     for (const text of ['Friday after 6', 'Try #bot courts', '#botany'])
         assert.equal(await sendOrRunCommand(text, commands, async m => m), text);
+});
+
+test('the first # explains court restrictions before a date is entered', () => {
+    const booking = { booker: 'Alex Lee' };
+    assert.equal(courtSearchWarning('#', true), '');
+    assert.equal(courtSearchWarning('hello #', false), '');
+    assert.equal(courtSearchWarning('#', true, booking), 'A court has already been booked by Alex Lee.');
+    assert.equal(courtSearchWarning('#', true, {}), 'A court has already been booked.');
+    for (const existing of [undefined, booking])
+        assert.equal(courtSearchWarning('  #', false, existing), 'only participating users can search and book courts');
 });

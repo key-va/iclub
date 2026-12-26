@@ -27,7 +27,8 @@ type CourtMatchContext = {
 
 export async function withCourtMatch(
     request: HttpRequest, context: InvocationContext,
-    action: (input: CourtMatchContext) => Promise<HttpResponseInit>
+    action: (input: CourtMatchContext) => Promise<HttpResponseInit>,
+    allowAdminCancellation = false
 ) {
     const input = await teamRequest(request, context);
     if ("status" in input) return input;
@@ -40,8 +41,8 @@ export async function withCourtMatch(
         const owner = links.find(row => /^(ladder|comp|league)_/.test(row.rowKey));
         const player = links.some(row => row.rowKey === input.caller_id &&
             ["challenger", "defender", "participant", "competitor"].includes(String(row.role)));
-        const admin = isSystemAdmin() || owner && isAdmin(await get(owner.rowKey, input.caller_id));
-        if (!player && !admin) return reply(403, "Only match players and activity administrators can manage court bookings");
+        const admin = allowAdminCancellation && (isSystemAdmin() || owner && isAdmin(await get(owner.rowKey, input.caller_id)));
+        if (!player && !admin) return reply(403, "Only participating users can search and book courts");
         if (owner) {
             const type = owner.rowKey.split("_")[0];
             if (isArchived(await get(type, owner.rowKey, true))) return archivedResponse(type);
