@@ -9,6 +9,7 @@
 	import { entityOf, relationsOf, imageOf } from '#lib/stores/guids.ts';
 	import { goto } from '$app/navigation';
 	import { local } from '#lib/stores/local.ts';
+	import { publicClub } from '#lib/stores/club.ts';
 	import { branding } from '#lib/stores/branding.ts';
 	import { getTeamOptions, createTeam } from '#lib/stores/remote.ts';
 
@@ -22,6 +23,9 @@
 	const validMinimum = $derived(minToField === undefined || (Number.isSafeInteger(minToField) && minToField >= 1));
 	let association = $state('');
 	const manual = $derived(association === 'none');
+	const venue = $derived($publicClub?.entity.play_tennis_venue);
+	const brtaUnavailable = $derived(association === 'brta' &&
+		(typeof venue !== 'string' || !/^[a-z\d-]+$/i.test(venue)));
 	const associations = [{ id: 'brta', name: 'BRTA' }, { id: 'none', name: 'None' }];
 	let competition = $state('');
 	let section = $state('');
@@ -48,7 +52,7 @@
 		team = '';
 		teams = [];
 		if (
-			(!association || association === 'none') ||
+			(!association || manual || brtaUnavailable) ||
 			(level === 'competition' && !competition) ||
 			(level === 'section' && !section)
 		) {
@@ -107,7 +111,9 @@
 			<HelpText topic="feature.team" />
 			<SettingHelp setting="association" label="association" options={associations} />
 		{/if}
-		{#if association && !manual}<div class="row right">
+		{#if brtaUnavailable}
+			<div class="row right"><p role="status">Import from BRTA are unavailable for this club.</p></div>
+		{:else if association && !manual}<div class="row right">
 				<select
 					aria-label="Competition and season"
 					bind:value={competition}
@@ -126,7 +132,7 @@
 				<SettingHelp setting="season" label="season" />
 			{/if}
 		{/if}
-		{#if competition}<div class="row right">
+		{#if competition && !brtaUnavailable}<div class="row right">
 				<select
 					aria-label="Section"
 					bind:value={section}
@@ -144,7 +150,7 @@
 				<SettingHelp setting="section" label="section" options={sections} />
 			{/if}
 		{/if}
-		{#if section}<div class="row right">
+		{#if section && !brtaUnavailable}<div class="row right">
 				<select aria-label="Team" bind:value={team} disabled={loading}>
 					<option value="">Select team</option>{#each teams as option}<option
 							value={option.id}
@@ -157,7 +163,7 @@
 				<SettingHelp setting="team" label="team" options={teams} />
 			{/if}
 		{/if}
-		{#if manual || team}
+		{#if manual || (team && !brtaUnavailable)}
 		<div class="row right">
 			<input
 				type="number"
@@ -201,7 +207,7 @@
 					...(manual ? {} : { competition, section, team }),
 					min_to_field: minToField,
 				})}
-			disabled={!canImport || (!manual && !team) || !validMinimum || loading || !$branding.clubId}
+			disabled={brtaUnavailable || !canImport || (!manual && !team) || !validMinimum || loading || !$branding.clubId}
 		/>
 	</PageActions>
 </div>

@@ -1,6 +1,7 @@
 import { errorDetails } from "../helpers/diagnostics";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { reply, teamRequest } from "../helpers/teamActions";
+import { requestClub } from "../helpers/requestClub";
+import { brtaImportRestriction, client, reply, teamRequest } from "../helpers/teamActions";
 import { providerFor } from "../helpers/trols";
 
 export async function teamOptions(request: HttpRequest, context: InvocationContext) {
@@ -14,6 +15,11 @@ export async function teamOptions(request: HttpRequest, context: InvocationConte
     )
         return reply(400, "Choose a valid competition option");
     try {
+        if (data.association === "brta") {
+            const club = await requestClub(request, client);
+            const restriction = await brtaImportRestriction(club?.clubId);
+            if (restriction) return restriction;
+        }
         return reply(
             200,
             "Competition options loaded",

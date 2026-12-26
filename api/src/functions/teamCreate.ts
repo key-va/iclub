@@ -4,7 +4,7 @@ import { recordTarget } from "../helpers/requestScope";
 import { errorDetails } from "../helpers/diagnostics";
 import { isAdmin } from "../helpers/permissions";
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
-import { client, get, locked, relations, reply, runTeamOperation, teamRequest } from "../helpers/teamActions";
+import { brtaImportRestriction, client, get, locked, relations, reply, runTeamOperation, teamRequest } from "../helpers/teamActions";
 import { doNewGuid } from "../helpers/doNewGuid";
 import { doUpsertEntity } from "../helpers/doUpsertEntity";
 import { doUpsertRelation } from "../helpers/doUpsertRelation";
@@ -41,6 +41,10 @@ export async function teamCreate(request: HttpRequest, context: InvocationContex
         const brand = await requestClub(request, client, data.group_id);
         if (!brand)
             return reply(400, "Open the club website to request a team");
+        if (data.association === "brta") {
+            const restriction = await brtaImportRestriction(brand.clubId);
+            if (restriction) return restriction;
+        }
         let mapping;
         try {
             mapping = manual ? undefined : await providerFor("trols").resolve(data);
