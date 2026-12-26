@@ -1,6 +1,6 @@
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
 import { confirmedBooking, recordBooking } from "../helpers/bookingGraph";
-import { bookings, migrateBooking, partition } from "../helpers/courtBookingStore";
+import { bookings, clearSelections, selectionKey, migrateBooking, partition } from "../helpers/courtBookingStore";
 import { doNewGuid } from "../helpers/doNewGuid";
 import { doGuidsToPrivate } from "../helpers/doGuidsToPrivate";
 import { courtOption, isSlotAvailable, playTennisCourts, withCourtMatch, withMatchCourt } from "../helpers/matchCourts";
@@ -22,9 +22,7 @@ export function startCourtVisit(request: HttpRequest, context: InvocationContext
             return reply(400, "Choose a valid court and time");
         if (await confirmedBooking(id, match)) return reply(409, "This match already has a booking");
         await migrateBooking(id);
-        const previous = await readClaim(id);
-        if (previous && (previous.status !== "pending" || !previous.ext_venue || previous.initiated_by !== callerId))
-            return reply(409, "A court booking is already in progress for this match");
+        const key = selectionKey(id, callerId);
 
         // Establish an available baseline at tap time, even if the search results are old.
         const court = (await playTennisCourts(venue, date)).find(c => c.ID === court_id);
@@ -36,21 +34,26 @@ export function startCourtVisit(request: HttpRequest, context: InvocationContext
             ":" + String(minutes % 60).padStart(2, "0");
         const time = clock(start);
         const pending = {
-            partitionKey: partition, rowKey: id, booking_id: doNewGuid("booking"), status: "pending",
+            partitionKey: partition, rowKey: key, booking_id: doNewGuid("booking"), status: "pending",
             initiated_by: callerId, ext_venue: venue, ext_date: date, ext_time: time, start,
             ext_court_id: court.ID, ext_court_name: court.Name, availability_id: session.ID,
             summary: [court.Name, date, time + "–" + clock(start + 90)].join(" • ")
         };
-        if (previous) await bookings.updateEntity(pending, "Replace", { etag: previous.etag });
-        else await bookings.createEntity(pending);
+        await bookings.upsertEntity(pending, "Replace");
+        // A confirmation may have raced the provider availability check.
+        if ((await readClaim(id))?.status === "confirmed" || await confirmedBooking(id, match)) {
+            await clearSelections(id);
+            return reply(409, "This match already has a booking");
+        }
         return reply(200, "Court selection saved", { visit: pending.booking_id });
     });
 }
 
 export function checkCourtVisit(request: HttpRequest, context: InvocationContext) {
     return withCourtMatch(request, context, async ({ id, match, callerId, venue, clubId, data }) => {
-        const row = await readClaim(id);
         const inactive = () => reply(200, "No active court selection", { status: "inactive" });
+        const claim = await readClaim(id);
+        const row = claim?.booking_id === data.visit ? claim : await readClaim(selectionKey(id, callerId));
         if (!row || !row.ext_venue || row.ext_venue !== venue || row.initiated_by !== callerId ||
             row.booking_id !== data.visit || !["pending", "active"].includes(String(match.state))) return inactive();
         const active = await confirmedBooking(id, match);
@@ -71,11 +74,27 @@ export function checkCourtVisit(request: HttpRequest, context: InvocationContext
                         String(row.ext_court_name), String(row.availability_id))
                 });
             reference = booked.ID;
-            await bookings.updateEntity({
-                partitionKey: partition, rowKey: id, status: "confirmed", ext_reference: reference
-            }, "Merge", { etag: row.etag });
+            // Only one verifier can claim the match. A replaced or expired selection
+            // must never be promoted after the provider request returns.
+            const { etag, timestamp, "odata.etag": metadata, ...fields } = row;
+            const winner = { ...fields, partitionKey: partition, rowKey: id, status: "confirmed", ext_reference: reference };
+            try {
+                if (row.rowKey === id) {
+                    await bookings.updateEntity(winner, "Replace", { etag });
+                } else {
+                    if (claim && claim.status !== "pending") return inactive();
+                    await bookings.submitTransaction([
+                        ["update", { partitionKey: partition, rowKey: row.rowKey, status: "pending" }, "Merge", { etag }],
+                        claim ? ["update", winner, "Replace", { etag: claim.etag }] : ["create", winner]
+                    ]);
+                }
+            } catch (error: any) {
+                if ([404, 409, 412].includes(error.statusCode)) return inactive();
+                throw error;
+            }
         } else if (row.status !== "confirmed" || !reference) return inactive();
 
+        await clearSelections(id);
         // Attribute the slot to the signed-in initiator. Play Tennis only verifies the slot.
         await recordBooking(id, clubId, { ...row, booked_by: row.initiated_by }, reference, String(row.summary));
         await bookCourt(context, id, clubId);

@@ -6,8 +6,8 @@
 	import { cancelMatchCourt, startCourtVisit, checkCourtVisit, type CourtSlot, type CourtAvailability } from '#lib/stores/remote.ts';
 	import type { GuidRow } from '#lib/stores/guids.ts';
 
-	let { match, canManage, search, loading = false, searching = false, onBookingChanged }: {
-		match: GuidRow; canManage: boolean; loading?: boolean; searching?: boolean;
+	let { match, canManage, canBook, search, loading = false, searching = false, onBookingChanged }: {
+		match: GuidRow; canManage: boolean; canBook: boolean; loading?: boolean; searching?: boolean;
 		search?: { date: string; label: string; availability: CourtAvailability };
 		onBookingChanged: () => void;
 	} = $props();
@@ -26,9 +26,12 @@
 	const key = $derived('court-visit:' + $local.caller_id + ':' + match.rk);
 
 	$effect(() => {
-		if (!canManage || booking) return;
+		pending = undefined;
+		visit = '';
+		notice = '';
+		if (booking) localStorage.removeItem(key);
+		if (!canBook || booking) return;
 		const saved = localStorage.getItem(key);
-		if (!saved) pending = undefined;
 		visit = saved ?? '';
 		if (saved) {
 			queueMicrotask(verify);
@@ -51,6 +54,10 @@
 		try {
 			const response = await startCourtVisit(match.rk, date, slot);
 			if (!response.result?.visit) throw new Error('Court selection could not be saved.');
+			if (storageKey !== key || booking || !canBook) {
+				tab.close();
+				return;
+			}
 			visit = response.result.visit;
 			localStorage.setItem(storageKey, visit);
 			pending = { date, slot };
@@ -65,13 +72,13 @@
 	}
 
 	async function verify() {
-		if (document.hidden || busy || !canManage || !visit || booking) return;
+		if (document.hidden || busy || !canBook || !visit || booking) return;
 		busy = true;
 		notice = '';
 		const storageKey = key;
 		try {
 			const result = await checkCourtVisit(match.rk, visit);
-			if (storageKey !== key) return;
+			if (storageKey !== key || booking) return;
 			const status = result?.status;
 			if (status === 'confirmed' || status === 'inactive') {
 				if (localStorage.getItem(storageKey) === visit) localStorage.removeItem(storageKey);
@@ -120,7 +127,7 @@
 			{/snippet}
 		</RouteLink>
 	</div>
-{:else if pending && !searching && canManage}
+{:else if pending && !searching && canBook}
 	{@const slot = pending.slot}
 	{@const day = weekday.format(new Date(pending.date + 'T00:00:00Z'))}
 	<RouteLink href={slot.booking_url} newTab
@@ -128,7 +135,7 @@
 		description="could not be verified">
 		{#snippet icon()}<path d="M5 19 19 5M6 5h13v13" />{/snippet}
 	</RouteLink>
-{:else if search && canManage && (match.state === 'pending' || match.state === 'active')}
+{:else if search && canBook && (match.state === 'pending' || match.state === 'active')}
 	{@const date = search.date}
 	{@const day = weekday.format(new Date(date + 'T00:00:00Z'))}
 	{#each [...search.availability.slots].sort((a, b) => a.start - b.start) as slot (`${slot.court_id}:${slot.start}`)}

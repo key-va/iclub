@@ -1,9 +1,11 @@
 import { app, HttpRequest, InvocationContext } from "@azure/functions";
+import { confirmedBooking } from "../helpers/bookingGraph";
 import { reply } from "../helpers/teamActions";
 import { courtOption, isSlotAvailable, playTennisCourts, withMatchCourt } from "../helpers/matchCourts";
 
 export function matchCourtCheck(request: HttpRequest, context: InvocationContext) {
-    return withMatchCourt(request, context, async ({ venue, date, starts }) => {
+    return withMatchCourt(request, context, async ({ id, match, venue, date, starts }) => {
+        if (await confirmedBooking(id, match)) return reply(409, "This match already has a booking");
         try {
             const courts = await playTennisCourts(venue, date);
             const slots = [];

@@ -44,3 +44,10 @@ export function parseCourtDay(text: string, now = new Date()) {
 	}
 	return { date, time: inputTime ?? '' };
 }
+
+export function courtSearchWarning(text: string, participant: boolean, booking?: { booker?: unknown }) {
+	if (!text.trimStart().startsWith('#')) return '';
+	if (!participant) return 'only participating users can search and book courts';
+	if (!booking) return '';
+	return booking.booker ? 'A court has already been booked by ' + booking.booker + '.' : 'A court has already been booked.';
+}

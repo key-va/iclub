@@ -151,7 +151,7 @@ test('external court bookings open the Play Tennis confirmation rather than a ne
         'https://play.tennis.com.au/court-hire/TestClub/Booking/BookingConfirmation/' + reference);
     const { render } = await server.ssrLoadModule('svelte/server');
     const { default: Courts } = await server.ssrLoadModule('/src/lib/components/matches/MatchCourts.svelte');
-    const html = render(Courts, { props: { match, canManage: true, onBookingChanged() {} } }).body;
+    const html = render(Courts, { props: { match, canManage: true, canBook: true, onBookingChanged() {} } }).body;
     assert.ok(html.includes('href="' + summary.confirmedBooking(match).url + '"'));
     assert.match(html, /target="_blank"/);
     assert.match(html, /Court Booked/);
@@ -162,7 +162,7 @@ test('external court bookings open the Play Tennis confirmation rather than a ne
             ext_venue: 'TestClub', summary: 'Court 2 • 2026-12-29 • 19:00–20:30' },
         { pk: 'booking_court', rk: 'user_player', role: 'booked_by' },
         { pk: 'user', rk: 'user_player', name: 'Roshen Singh' }]);
-    const named = render(Courts, { props: { match, canManage: false, onBookingChanged() {} } }).body;
+    const named = render(Courts, { props: { match, canManage: false, canBook: false, onBookingChanged() {} } }).body;
     assert.match(named, /Booked by Roshen Singh/);
     assert.match(named, /Court 2 • 2026-12-29 • 19:00–20:30/);
     assert.ok(named.includes(summary.confirmedBooking(match).url));
@@ -195,11 +195,11 @@ test('empty court filter shows one weekday and time row with no booking link', a
     const match = { pk: 'match', rk: 'match_empty', state: 'active' };
     await loadGraph(guids, [match]);
     const search = { date: '2026-06-03', label: '7pm', availability: { slots: [] } };
-    const loading = render(Courts, { props: { match, canManage: true, loading: true, onBookingChanged() {} } }).body;
+    const loading = render(Courts, { props: { match, canManage: true, canBook: true, loading: true, onBookingChanged() {} } }).body;
     assert.match(loading, /Checking Courts/);
     assert.match(loading, /fetching data from Play Tennis/);
     assert.doesNotMatch(loading, /href=/);
-    const html = render(Courts, { props: { match, canManage: true, search, onBookingChanged() {} } }).body;
+    const html = render(Courts, { props: { match, canManage: true, canBook: true, search, onBookingChanged() {} } }).body;
     assert.match(html, /Wednesday 7pm/);
     assert.equal(html.split('no courts available').length, 2);
     assert.doesNotMatch(html, /href=/);
