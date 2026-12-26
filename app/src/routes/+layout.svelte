@@ -29,7 +29,7 @@
 	const pageBackground = $derived(themeReady ? $branding.background : '#FFFFFF');
 	$effect(() => {
 		document.documentElement.style.setProperty('--page-background', pageBackground);
-		document.documentElement.style.setProperty('--page-text', themeReady ? 'whitesmoke' : '#0d0d0d');
+		document.documentElement.style.setProperty('--page-text', themeReady ? $branding.backgroundText : '#0d0d0d');
 		document.documentElement.style.setProperty('--footer-text', themeReady ? '#e6e6e6' : '#0d0d0d');
 		document.documentElement.style.setProperty(
 			'--brand-foreground',

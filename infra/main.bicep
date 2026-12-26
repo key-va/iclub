@@ -11,6 +11,8 @@
  param branding {
    name: string
    email: string
+   foreground_text: string
+   background_text: string
    foreground: string
    background: string
    hostname: string
@@ -282,8 +284,16 @@
            value: branding.foreground
          }
          {
+           name: 'APP_FOREGROUND_TEXT'
+           value: branding.foreground_text
+         }
+         {
            name: 'APP_BACKGROUND'
            value: branding.background
+         }
+         {
+           name: 'APP_BACKGROUND_TEXT'
+           value: branding.background_text
          }
          {
            name: 'WEB_PUSH_SUBJECT'
