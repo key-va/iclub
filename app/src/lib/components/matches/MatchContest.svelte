@@ -387,9 +387,8 @@
 {#if !elim || challenger && defender}
 	<MessageThread parentId={matchId} showTime hideHeading courtMode bind:text={draft}>
 		{#if searchNotice}<p class="description" role="status">{searchNotice}</p>{/if}
-		<MatchCourts {match} canManage={canManageMatch} canBook={isPlayer} search={courtSearch}
+		<MatchCourts {match} canManage={canManageMatch} canBook={allowed} search={courtSearch}
 			loading={!!day && allowed && !availability && !searchNotice}
-			searching={draft.trimStart().startsWith('#')}
 			onBookingChanged={() => { if (draft.trimStart().startsWith('#')) draft = ''; }} />
 		{#if helpOpen && allowed}
 			<HelpText topic="feature.match.message" optional />

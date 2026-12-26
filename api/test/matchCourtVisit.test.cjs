@@ -7,25 +7,14 @@ let entity, publications = 0;
 const links = [];
 const bookingID = "12345678-abcd-1234-abcd-123456789abc";
 const rows = new Map();
-const key = "match_1|user_1";
 const store = {
     async getEntity(_, id) { return rows.get(id); },
-    async upsertEntity(row) { rows.set(row.rowKey, { ...row, etag: row.booking_id }); },
-    async submitTransaction([[action, source, mode, options], [create, winner]]) {
-        assert.equal(action, "update");
-        assert.equal(options.etag, rows.get(source.rowKey).etag);
-        assert.equal(create, "create");
-        assert.ok(!rows.has(winner.rowKey));
-        await this.upsertEntity(winner);
+    async createEntity(row) {
+        assert.equal(row.status, "confirmed");
+        if (rows.has(row.rowKey)) throw { statusCode: 409 };
+        rows.set(row.rowKey, row);
     },
-    async *listEntities({ queryOptions }) {
-        assert.match(queryOptions.filter, /RowKey ge 'match_1[|]' and RowKey lt 'match_1}'/);
-        for (const row of rows.values()) if (row.rowKey.startsWith("match_1|")) yield row;
-    },
-    async deleteEntity(_, id, options) {
-        assert.equal(options.etag, rows.get(id).etag);
-        rows.delete(id);
-    }
+    async *listEntities() {}
 };
 const actions = {
     client: { createEntity: async row => { assert.ok(!entity); entity = row; } },
@@ -54,56 +43,44 @@ Module._load = function (name, ...args) {
     if (name === "./permissions") return { isArchived: () => false, isAdmin: () => false };
     return original.call(this, name, ...args);
 };
-const { startCourtVisit, checkCourtVisit } = require("../dist/src/functions/matchCourtVisit");
+const { checkCourtVisit } = require("../dist/src/functions/matchCourtVisit");
 Module._load = original;
 const call = (fn, data, user = "user_1") => fn({ params: { match_id: "match_1" }, data, user }, {});
 
-test("an available slot becomes a linked external booking only on an exact schedule match", async t => {
+test("only an explicit confirmation of the current exact booking writes to storage", async t => {
     const session = { ID: "available", Category: 0, StartTime: 1050, EndTime: 1290 };
     const court = { ID: "resource", Name: "Court 2", Days: [{ Date: date, Sessions: [session] }] };
     t.mock.method(global, "fetch", async () => Response.json({ Resources: [court] }));
-    const input = { date, start: 1140, court_id: court.ID, session_id: session.ID };
-    assert.equal((await call(startCourtVisit, { ...input, session_id: "stale" })).status, 409);
-    const { result } = await call(startCourtVisit, input);
-    const claim = rows.get(key);
-    assert.equal(claim.status, "pending");
+    const input = { date, start: 1140, court_id: court.ID };
+    const check = (confirmReference, user) => call(checkCourtVisit, { ...input, confirmReference }, user);
+    assert.equal((await check(undefined, "user_3")).status, 403);
+    assert.equal((await check()).result.status, "available");
+    session.ID = "fresh";
+    const retry = (await check(bookingID)).result;
+    assert.equal(retry.status, "available");
+    assert.equal(new URL(retry.slot.booking_url).searchParams.get("SessionID"), "fresh");
+    Object.assign(session, { ID: bookingID, Category: 1000, StartTime: 1140, EndTime: 1200 });
+    assert.equal((await check(bookingID)).result.status, "unavailable");
+    session.EndTime = 1230;
+    assert.deepEqual((await check()).result, { status: "seen", reference: bookingID });
+    assert.equal((await check("changed")).result.status, "seen");
+    assert.equal(rows.size, 0);
     assert.equal(entity, undefined);
-    const pending = (await call(checkCourtVisit, result)).result;
-    assert.equal(pending.status, "pending");
-    assert.equal(pending.date, date);
-    assert.equal(pending.slot.court_name, court.Name);
-    assert.equal(pending.slot.start, input.start);
-    assert.equal(new URL(pending.slot.booking_url).searchParams.get("SessionID"), input.session_id);
-    const other = await call(startCourtVisit, input, "user_2");
-    assert.equal(other.status, 200);
-    assert.equal((await call(checkCourtVisit, other.result, "user_1")).result.status, "inactive");
-    assert.equal((await call(checkCourtVisit, other.result, "user_2")).result.status, "pending");
-    assert.equal((await call(startCourtVisit, input, "user_3")).status, 403);
-    Object.assign(session, { ID: bookingID, Category: 1000, StartTime: 1140, EndTime: 1230 });
-    assert.equal((await call(startCourtVisit, input)).status, 409);
-    assert.equal((await call(checkCourtVisit, result, "user_2")).result.status, "inactive");
-    assert.equal((await call(checkCourtVisit, { visit: "replaced" })).result.status, "inactive");
-    assert.equal("expiresAt" in claim, false);
-    rows.delete(key);
-    assert.equal((await call(checkCourtVisit, result)).result.status, "inactive");
-    rows.set(key, claim);
-    for (const [key, value] of [["Category", 1], ["StartTime", 1130], ["EndTime", 1260], ["ID", "available"]]) {
-        const old = session[key];
-        session[key] = value;
-        assert.equal((await call(checkCourtVisit, result)).result.status, "pending");
-        session[key] = old;
-    }
-    assert.equal(entity, undefined);
-    assert.equal((await call(checkCourtVisit, result)).result.status, "confirmed");
-    assert.deepEqual([...rows.keys()], ["match_1"]);
-    assert.equal((await call(checkCourtVisit, other.result, "user_2")).result.status, "inactive");
-    assert.equal((await call(startCourtVisit, input, "user_2")).status, 409);
-    assert.equal(entity.rowKey, result.visit);
+    assert.equal(publications, 0);
+
+    const competing = { status: "confirmed", initiated_by: "user_2", ext_reference: bookingID, booking_id: "booking_2" };
+    rows.set("match_1", competing);
+    assert.equal((await check(bookingID)).status, 409);
+    assert.equal(rows.get("match_1"), competing);
+    rows.clear();
+
+    assert.equal((await check(bookingID)).result.status, "confirmed");
+    assert.equal(rows.size, 1);
+    assert.equal(entity.rowKey, rows.get("match_1").booking_id);
     assert.equal(entity.ext_reference, bookingID);
     assert.equal(entity.ext_venue, "TestClub");
     assert.deepEqual(links.map(row => row.target), ["user_1", "club_1", "match_1"]);
     assert.equal(links[0].role, "booked_by");
-    assert.equal(links[0].rowKey, entity.rowKey);
-    assert.equal((await call(checkCourtVisit, result)).result.status, "confirmed");
+    assert.equal((await check(bookingID)).result.status, "confirmed");
     assert.equal(publications, 1);
 });

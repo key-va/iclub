@@ -18,9 +18,6 @@ async function read(table: TableClient, id: string) {
     }
 }
 
-export function selectionKey(id: string, caller: string) {
-    return id + "|" + caller;
-}
 
 export async function clearSelections(id: string) {
     const filter = odata`PartitionKey eq ${partition} and RowKey ge ${id + "|"} and RowKey lt ${id + "}"}`;
