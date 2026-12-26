@@ -104,7 +104,7 @@ svg {
 .round-icon-small{
     width: 3rem; height:3rem; margin:0.5rem;
     display: inline-flex; align-items: center; justify-content: center; line-height: 0;
-    border: 2px solid; border-radius: 9rem;
+    border: 2px solid white; border-radius: 9rem;
     background-position: center; background-size: cover;
 }
 
