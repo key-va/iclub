@@ -84,7 +84,6 @@
 				if (localStorage.getItem(storageKey) === visit) localStorage.removeItem(storageKey);
 				visit = '';
 				pending = undefined;
-				notice = status === 'confirmed' ? '' : 'Court check expired. Check Play Tennis before booking again.';
 				if (status === 'confirmed') onBookingChanged();
 			} else if (result?.status === 'pending') {
 				pending = result;
