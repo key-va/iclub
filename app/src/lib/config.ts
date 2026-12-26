@@ -17,4 +17,6 @@ export const API_URL: string = import.meta.env.VITE_API_URL ?? `https://${PREFIX
 
 export const APP_NAME = import.meta.env.VITE_NAME || 'Intra Club';
 export const APP_FOREGROUND = import.meta.env.VITE_FOREGROUND || '#FF1493';
+export const APP_FOREGROUND_TEXT = import.meta.env.VITE_FOREGROUND_TEXT || '#FFFFFF';
 export const APP_BACKGROUND = import.meta.env.VITE_BACKGROUND || '#00BFFF';
+export const APP_BACKGROUND_TEXT = import.meta.env.VITE_BACKGROUND_TEXT || '#FFFFFF';

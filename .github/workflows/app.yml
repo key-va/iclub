@@ -31,8 +31,8 @@ jobs:
             exit 1
           fi
           echo "group=$group" >> "$GITHUB_OUTPUT"
-          jq -e '(.name | length > 0 and (test("[\\r\\n]") | not)) and ([.foreground, .background] | all(test("^#[a-fA-F0-9]{6}$")))' config.json > /dev/null
-          jq -r '"VITE_NAME=\(.name)\nVITE_FOREGROUND=\(.foreground)\nVITE_BACKGROUND=\(.background)"' config.json >> "$GITHUB_OUTPUT"
+          jq -e '(.name | length > 0 and (test("[\\r\\n]") | not)) and ([.foreground, .background, .foreground_text, .background_text] | all(test("^#[a-fA-F0-9]{6}$")))' config.json > /dev/null
+          jq -r '"VITE_NAME=\(.name)\nVITE_FOREGROUND=\(.foreground)\nVITE_BACKGROUND=\(.background)\nVITE_FOREGROUND_TEXT=\(.foreground_text)\nVITE_BACKGROUND_TEXT=\(.background_text)"' config.json >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v4
         with:
@@ -55,7 +55,9 @@ jobs:
         env:
           VITE_NAME: ${{ steps.config.outputs.VITE_NAME }}
           VITE_FOREGROUND: ${{ steps.config.outputs.VITE_FOREGROUND }}
+          VITE_FOREGROUND_TEXT: ${{ steps.config.outputs.VITE_FOREGROUND_TEXT }}
           VITE_BACKGROUND: ${{ steps.config.outputs.VITE_BACKGROUND }}
+          VITE_BACKGROUND_TEXT: ${{ steps.config.outputs.VITE_BACKGROUND_TEXT }}
           VITE_PREFIX: ${{ steps.config.outputs.group }}
         run: npm run build
 

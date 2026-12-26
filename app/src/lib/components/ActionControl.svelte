@@ -292,7 +292,7 @@
 		width: 100vw;
 		height: 100vh;
 		background: var(--brand-foreground);
-		color: white;
+		color: var(--brand-foreground-text, white);
 		z-index: 10;
 		overflow: hidden;
 	}

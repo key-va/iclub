@@ -2,6 +2,8 @@
     "name": "Intra Club",
     "domain": "intra.club",
     "email": "bot@intra.club",
+    "foreground_text": "#FFFFFF",
+    "background_text": "#FFFFFF",
     "foreground": "#FF1493",
     "background": "#00BFFF",
     "cors_all_origins": false,

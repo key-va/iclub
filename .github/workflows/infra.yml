@@ -37,7 +37,7 @@ jobs:
           fi
           echo "group=$group" >> "$GITHUB_OUTPUT"
           jq -e --arg branch "$GITHUB_REF_NAME" '{
-            branding: {value: {name, email, foreground, background, hostname: .environments[$branch].hostname}},
+            branding: {value: {name, email, foreground, background, foreground_text, background_text, hostname: .environments[$branch].hostname}},
             domain: {value: .domain},
             corsAllOrigins: {value: .cors_all_origins}
           }' config.json > "$RUNNER_TEMP/parameters.json"

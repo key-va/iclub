@@ -32,7 +32,8 @@ export async function clubCreate(request: HttpRequest, context: InvocationContex
     if (hostname.length > 253 || !hostname.includes(".") || !hostname.split(".").every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) {
         return invalid("Enter the club website domain only, such as club.example.com");
     }
-    if (![foreground, background].every(value => typeof value === "string" && /^#[\da-f]{6}$/i.test(value))) return invalid("Choose valid six-digit hex colours for the text and background");
+    const colours = [foreground, background, ...[attributes.foreground_text, attributes.background_text].filter(value => value !== undefined)];
+    if (!colours.every(value => typeof value === "string" && /^#[\da-f]{6}$/i.test(value))) return invalid("Choose valid six-digit hex colours for the text and background");
     if (typeof admin_user_id !== "string" || !admin_user_id.startsWith("user_")) return invalid("Select an existing account as club administrator");
     const reserved = new Set(["pk", "rk", "partitionKey", "rowKey", "timestamp", "etag", "ts", "et", "__proto__", "constructor", "prototype", "caller_id", "device_id", "signature"]);
     for (const [key, value] of Object.entries(attributes)) {
