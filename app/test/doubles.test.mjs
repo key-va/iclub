@@ -168,7 +168,7 @@ test('external court bookings open the Play Tennis confirmation rather than a ne
     assert.ok(named.includes(summary.confirmedBooking(match).url));
 });
 
-test('match hash input replaces send with clear and the hint appears only as a bot message', async () => {
+test('match hash input replaces send with clear and the court tip stays out of chat', async () => {
     const { render } = await server.ssrLoadModule('svelte/server');
     const { local } = await server.ssrLoadModule('/src/lib/stores/local.ts');
     const { default: Thread } = await server.ssrLoadModule('/src/lib/components/messages/MessageThread.svelte');
@@ -180,11 +180,7 @@ test('match hash input replaces send with clear and the hint appears only as a b
     }
     assert.doesNotMatch(show('# '), /# tomorrow/);
     await loadGraph(guids, [{ pk: 'bot', rk: 'bot_test', name: 'Club Bot' }]);
-    const hinted = render(Thread, { props: { parentId: 'match_test', courtMode: true, courtHint: true, hideHeading: true } }).body;
-    assert.match(hinted, /Club Bot/);
-    assert.match(hinted, /court booking tip/);
-    assert.match(hinted, /Try typing # tomorrow 6pm in the message box to check court availability/);
-    assert.ok(hinted.indexOf('6pm') < hinted.indexOf('<input'));
+    assert.doesNotMatch(show(''), /Club Bot|court booking tip|# tomorrow 6pm/);
     assert.match(show(''), /aria-label="send"/);
     assert.match(show('See you at 7'), /aria-label="send"/);
 });

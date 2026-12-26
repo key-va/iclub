@@ -132,7 +132,7 @@
 	{@const day = weekday.format(new Date(pending.date + 'T00:00:00Z'))}
 	<RouteLink href={slot.booking_url} newTab
 		title={`${day} ${timeLabel(slot.start)} - ${timeLabel(slot.start + 90)}`}
-		description="could not be verified">
+		description="pending booking">
 		{#snippet icon()}<path d="M5 19 19 5M6 5h13v13" />{/snippet}
 	</RouteLink>
 {:else if search && canBook && (match.state === 'pending' || match.state === 'active')}

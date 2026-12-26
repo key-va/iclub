@@ -82,6 +82,7 @@
 	const courtVenue = $derived($publicClub?.entity.play_tennis_venue);
 	const hasCourtVenue = $derived(typeof courtVenue === 'string' && /^[a-z\d-]+$/i.test(courtVenue));
 	const canManageMatch = $derived(isPlayer || isLadderAdmin || isElimAdmin || isLeagueAdmin);
+	let helpOpen = $state(false);
 	let draft = $state('');
 	const query = $derived(parseCourtDay(draft));
 	const day = $derived(query?.date);
@@ -249,7 +250,7 @@
 		label={matchFormatSetting.values[matchFormat as keyof typeof matchFormatSetting.values]?.label} />
 {/snippet}
 
-<SummaryHelp {help}>
+<SummaryHelp {help} bind:open={helpOpen}>
 	{#snippet actions()}
 		{#if challenger && defender && showScores}
 			{#if correcting}
@@ -384,12 +385,15 @@
 </dialog>
 
 {#if !elim || challenger && defender}
-	<MessageThread parentId={matchId} showTime hideHeading courtMode courtHint={isPlayer && allowed} bind:text={draft}>
+	<MessageThread parentId={matchId} showTime hideHeading courtMode bind:text={draft}>
 		{#if searchNotice}<p class="description" role="status">{searchNotice}</p>{/if}
 		<MatchCourts {match} canManage={canManageMatch} canBook={isPlayer} search={courtSearch}
 			loading={!!day && allowed && !availability && !searchNotice}
 			searching={draft.trimStart().startsWith('#')}
 			onBookingChanged={() => { if (draft.trimStart().startsWith('#')) draft = ''; }} />
+		{#if helpOpen && allowed}
+			<HelpText topic="feature.match.message" optional />
+		{/if}
 	</MessageThread>
 {/if}
 <RouteLink
