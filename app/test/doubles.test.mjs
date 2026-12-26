@@ -164,7 +164,7 @@ test('external court bookings open the Play Tennis confirmation rather than a ne
         { pk: 'user', rk: 'user_player', name: 'Roshen Singh' }]);
     const named = render(Courts, { props: { match, canManage: false, canBook: false, onBookingChanged() {} } }).body;
     assert.match(named, /Booked by Roshen Singh/);
-    assert.match(named, /Court 2 • 2026-12-29 • 19:00–20:30/);
+    assert.match(named, /Court 2 • 19:00–20:30 • 2026-12-29/);
     assert.ok(named.includes(summary.confirmedBooking(match).url));
 });
 

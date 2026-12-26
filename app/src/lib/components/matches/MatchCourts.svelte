@@ -21,15 +21,17 @@
 
 	type Visit = { date: string; slot: CourtSlot; key: string };
 	let visit = $state<Visit>();
-	let phase = $state<'waiting' | 'checking' | 'seen' | 'missing' | 'error' | 'saving'>('waiting');
+	let phase = $state<'waiting' | 'checking' | 'seen' | 'error' | 'saving'>('waiting');
 	let reference = '';
 	let problem = $state('');
 	let dialog: HTMLDialogElement;
 	const key = $derived($local.caller_id + ':' + match.rk);
 
 	$effect(() => {
-		if (visit && visit.key === key && canBook && !booking) dialog.showModal();
-		else {
+		if (visit && visit.key === key && canBook && !booking) {
+			if (phase === 'seen' || phase === 'saving') dialog.showModal();
+			else dialog.close();
+		} else {
 			visit = undefined;
 			dialog.close();
 		}
@@ -43,7 +45,7 @@
 		problem = '';
 		const tab = window.open('about:blank', '_blank');
 		if (!tab) {
-			phase = 'missing';
+			visit = undefined;
 			problem = 'Allow new tabs to open Play Tennis.';
 			return;
 		}
@@ -70,14 +72,12 @@
 			const result = await checkCourtVisit(match.rk, current.date, current.slot, confirm ? reference : undefined);
 			if (current !== visit) return;
 			if (!result) throw new Error('Could not check Play Tennis.');
-			if (result.status === 'confirmed') closeVisit();
-			else if (result.status === 'seen') {
-				reference = result.reference;
-				phase = 'seen';
-			} else {
-				if (result.status === 'available') current.slot = result.slot;
-				phase = 'missing';
+			if (result.status !== 'seen') {
+				closeVisit();
+				return;
 			}
+			reference = result.reference;
+			phase = 'seen';
 		} catch (error) {
 			if (current !== visit) return;
 			problem = error instanceof Error ? error.message : 'Could not check Play Tennis.';
@@ -98,30 +98,28 @@
 		{@const day = weekday.format(new Date(date + 'T00:00:00Z'))}
 		<div class="row center" id="court-question" aria-live="polite">
 			<p><strong>
-				{#if problem}{problem}
-				{:else if phase === 'seen'}Court booking confirmed {day} at {timeLabel(slot.start).replace(':00', '')}?
-				{:else if phase === 'missing'}Court booking could not be found, did you confirm?
-				{:else if phase === 'waiting'}return here after booking on Play Tennis
-				{:else if phase === 'saving'}saving booking…
-				{:else}checking Play Tennis…
+				{#if phase === 'saving'}saving booking…
+				{:else}Did you confirm {slot.court_name} {timeLabel(slot.start).replace(':00', '')} {day}?
 				{/if}
 			</strong></p>
 		</div>
-		<div class="row center">
-			{#if phase === 'seen'}
-				<button class="pink" onclick={() => check(true)}><p>okay</p></button>
-				<button class="blue" onclick={closeVisit}><p>no, I could not book that slot</p></button>
-			{:else if phase !== 'saving'}
-				{#if phase === 'missing'}
-					<button class="pink" onclick={() => openCourt(date, slot)}><p>Try again</p></button>
-				{:else if phase !== 'checking'}
-					<button class="pink" onclick={() => check()}><p>check booking</p></button>
-				{/if}
-				<button class="blue" onclick={closeVisit}><p>{phase === 'missing' ? 'no, cancel' : 'cancel'}</p></button>
-			{/if}
-		</div>
+		{#if phase === 'seen'}
+			<div class="row center">
+				<button class="pink" onclick={() => check(true)}><p>yes, confirmed</p></button>
+				<button class="blue" onclick={closeVisit}><p>no, not booked</p></button>
+			</div>
+		{/if}
 	{/if}
 </dialog>
+
+{#if problem && !booking}
+	<p class="info" role="status">{problem}</p>
+	{#if visit && phase === 'error'}
+		<button class="blue" onclick={() => check()}><p>check booking</p></button>
+	{/if}
+{:else if visit && phase === 'checking'}
+	<p class="info" role="status">checking Play Tennis…</p>
+{/if}
 
 {#if booking?.url}
 	<RouteLink href={booking.url} newTab title={booking.booker ? `Booked by ${booking.booker}` : 'Court Booked'} description={String(booking.summary)}>

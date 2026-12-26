@@ -7,6 +7,13 @@ import {
 	nameOf
 } from '#lib/stores/guids.ts';
 
+function bookingSummary(value: unknown) {
+	// Stored summaries use court • date • time. Preserve unstructured legacy labels.
+	return typeof value === 'string'
+		? value.replace(/^(.+) • (\d{4}-\d{2}-\d{2}) • (.+)$/, '$1 • $3 • $2')
+		: value;
+}
+
 export function confirmedBooking(match: GuidRow) {
 	let legacy = match.court_booking_reference;
 	for (const link of relationsOf(match.rk)) {
@@ -22,10 +29,10 @@ export function confirmedBooking(match: GuidRow) {
 				? `https://play.tennis.com.au/court-hire/${venue}/Booking/BookingConfirmation/${reference}` : undefined;
 			const booker = relationsOf(booking.rk).find(row => row.role === 'booked_by' && row.rk.startsWith('user_'));
 			const name = booker && entityOf(booker.rk)?.name;
-			return { reference, summary: booking.summary, url, booker: name };
+			return { reference, summary: bookingSummary(booking.summary), url, booker: name };
 		}
 	}
-	if (legacy) return { reference: legacy, summary: match.court_booking_summary ?? legacy };
+	if (legacy) return { reference: legacy, summary: bookingSummary(match.court_booking_summary ?? legacy) };
 }
 
 export function isMatchPlayer(links: GuidRow[], callerId: string | null) {
